@@ -39,7 +39,7 @@ class EntryStoreTest {
         assertFalse(legacyFile.exists())
     }
 
-    @Test(expected = EncryptedFileException::class)
+    @Test(expected = EntryStorageException::class)
     fun `load fails when legacy cleanup cannot complete`() {
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
         val backingFile = temporaryLegacyFile(YamlCodec.encode(entries))
@@ -66,18 +66,73 @@ class EntryStoreTest {
         assertFalse(legacyFile.exists())
     }
 
-    @Test(expected = EncryptedFileException::class)
     fun `failed encrypted migration preserves legacy plaintext`() {
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
         val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
         val encryptedStore = FakeEncryptedTextStore(failWrites = true)
 
-        try {
-            entryStore(legacyFile, encryptedStore).load()
-        } finally {
-            assertTrue(legacyFile.exists())
-            assertEquals(YamlCodec.encode(entries), legacyFile.readText())
-        }
+        val exception =
+            kotlin.runCatching {
+                entryStore(legacyFile, encryptedStore).load()
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.MIGRATE, exception.operation)
+        assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
+        assertTrue(legacyFile.exists())
+        assertEquals(YamlCodec.encode(entries), legacyFile.readText())
+    }
+
+    @Test
+    fun `failed plaintext migration reports legacy migration failed and preserves plaintext`() {
+        val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
+        val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
+        val encryptedStore = FakeEncryptedTextStore(failWrites = true)
+
+        val exception =
+            kotlin.runCatching {
+                entryStore(legacyFile, encryptedStore).load()
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.MIGRATE, exception.operation)
+        assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
+        assertTrue(legacyFile.exists())
+        assertEquals(YamlCodec.encode(entries), legacyFile.readText())
+        assertFalse(exception.message!!.contains("alice@example.test"))
+        assertFalse(exception.message!!.contains("secret"))
+    }
+
+    @Test
+    fun `backup import reports read failure when document stream is missing`() {
+        val exception =
+            kotlin.runCatching {
+                entryStore(FakeDocumentStore()).importFrom(TestUri(), FileFormat.YAML)
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.BACKUP_READ, exception.operation)
+        assertEquals(StorageFailureReason.BACKUP_READ_FAILED, exception.reason)
+    }
+
+    @Test
+    fun `backup export reports write failure when document stream is missing`() {
+        val exception =
+            kotlin.runCatching {
+                entryStore(FailingDocumentStore()).exportTo(
+                    TestUri(),
+                    FileFormat.YAML,
+                    emptyList(),
+                )
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.BACKUP_WRITE, exception.operation)
+        assertEquals(StorageFailureReason.BACKUP_WRITE_FAILED, exception.reason)
     }
 
     @Test
@@ -190,10 +245,20 @@ class EntryStoreTest {
         }
 
         override fun migratePlaintext(plaintextFile: File): Boolean {
-            if (failWrites) return false
+            if (failWrites) {
+                throw EntryStorageException(
+                    operation = StorageOperation.MIGRATE,
+                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                )
+            }
             val plaintext = plaintextFile.readText()
             writeText(plaintext)
-            if (readText() != plaintext) return false
+            if (readText() != plaintext) {
+                throw EntryStorageException(
+                    operation = StorageOperation.MIGRATE,
+                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                )
+            }
             return plaintextFile.delete()
         }
     }
@@ -205,6 +270,14 @@ class EntryStoreTest {
 
         override fun write(uri: Uri, text: String) {
             documents[uri.toString()] = text
+        }
+    }
+
+    private class FailingDocumentStore : DocumentStore {
+        override fun read(uri: Uri): String? = null
+
+        override fun write(uri: Uri, text: String) {
+            throw IllegalStateException("test write failure")
         }
     }
 }

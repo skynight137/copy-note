@@ -60,15 +60,23 @@ internal constructor(
 
     override fun load(): List<Entry> {
         val encryptedStore = encryptedStoreProvider()
-        encryptedStore.readText()?.let {
+        encryptedStore.readText()?.let { encrypted ->
             removeLegacyFileIfPresent()
-            return YamlCodec.decode(it)
+            return YamlCodec.decode(encrypted)
         }
         if (!storeFile.exists()) return emptyList()
 
         val plaintext = storeFile.readText()
-        if (!encryptedStore.migratePlaintext(storeFile)) {
-            throw EncryptedFileException("Unable to migrate local data")
+        try {
+            encryptedStore.migratePlaintext(storeFile)
+        } catch (error: EntryStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.MIGRATE,
+                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                cause = error,
+            )
         }
         return YamlCodec.decode(plaintext)
     }
@@ -78,7 +86,12 @@ internal constructor(
     }
 
     override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
-        val text = documentStore.read(uri) ?: return emptyList()
+        val text =
+            documentStore.read(uri)
+                ?: throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_READ,
+                    reason = StorageFailureReason.BACKUP_READ_FAILED,
+                )
         return when (format) {
             FileFormat.YAML -> YamlCodec.decode(text)
             FileFormat.CSV -> CsvCodec.decode(text)
@@ -91,12 +104,23 @@ internal constructor(
                 FileFormat.YAML -> YamlCodec.encode(entries)
                 FileFormat.CSV -> CsvCodec.encode(entries)
             }
-        documentStore.write(uri, text)
+        try {
+            documentStore.write(uri, text)
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.BACKUP_WRITE,
+                reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                cause = error,
+            )
+        }
     }
 
     private fun removeLegacyFileIfPresent() {
         if (storeFile.exists() && !storeFile.delete()) {
-            throw EncryptedFileException("Unable to remove legacy local data")
+            throw EntryStorageException(
+                operation = StorageOperation.LOAD,
+                reason = StorageFailureReason.LEGACY_DELETE_FAILED,
+            )
         }
     }
 }

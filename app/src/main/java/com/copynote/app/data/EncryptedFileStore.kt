@@ -72,7 +72,15 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
 
     override fun readText(): String? {
         if (!encryptedFile.exists()) return null
-        return cipher.decrypt(encryptedFile.readBytes())
+        return try {
+            cipher.decrypt(encryptedFile.readBytes())
+        } catch (error: EncryptedFileException) {
+            throw EntryStorageException(
+                operation = StorageOperation.LOAD,
+                reason = StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
+                cause = error,
+            )
+        }
     }
 
     override fun writeText(value: String) {
@@ -84,10 +92,18 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
             }
         } catch (error: EncryptedFileException) {
             temporaryFile.delete()
-            throw error
+            throw EntryStorageException(
+                operation = StorageOperation.SAVE,
+                reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
+                cause = error,
+            )
         } catch (error: Exception) {
             temporaryFile.delete()
-            throw EncryptedFileException("Unable to write encrypted local data", error)
+            throw EntryStorageException(
+                operation = StorageOperation.SAVE,
+                reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
+                cause = error,
+            )
         }
     }
 
@@ -96,30 +112,47 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
         return try {
             val plaintext = plaintextFile.readText()
             writeText(plaintext)
-            if (readText() != plaintext) return false
+            if (readText() != plaintext) {
+                throw EntryStorageException(
+                    operation = StorageOperation.MIGRATE,
+                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                )
+            }
             plaintextFile.delete()
         } catch (_: Exception) {
-            false
+            throw EntryStorageException(
+                operation = StorageOperation.MIGRATE,
+                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+            )
         }
     }
 
     private fun loadOrCreateKey(): SecretKey {
-        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-        if (existingKey != null) return existingKey
+        try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            val existingKey = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+            if (existingKey != null) return existingKey
 
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-        generator.init(
-            KeyGenParameterSpec.Builder(
-                    KEY_ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return generator.generateKey()
+            val generator =
+                KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+            generator.init(
+                KeyGenParameterSpec.Builder(
+                        KEY_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+                    )
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+            return generator.generateKey()
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.LOAD,
+                reason = StorageFailureReason.KEYSTORE_UNAVAILABLE,
+                cause = error,
+            )
+        }
     }
 
     private companion object {
