@@ -1,0 +1,184 @@
+package com.copynote.app.ui
+
+import android.app.Application
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.net.Uri
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.copynote.app.data.EntryPersistence
+import com.copynote.app.data.EntryStore
+import com.copynote.app.data.FileFormat
+import com.copynote.app.model.Entry
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+interface ClipboardGateway {
+    fun copy(context: Context, label: String, text: String)
+}
+
+sealed interface ValidationResult {
+    data object Success : ValidationResult
+
+    data class Invalid(val message: String) : ValidationResult
+}
+
+private class AndroidClipboardGateway : ClipboardGateway {
+    override fun copy(context: Context, label: String, text: String) {
+        val clipboardManager =
+            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboardManager.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+}
+
+class EntryListViewModel(
+    application: Application,
+    private val store: EntryPersistence = EntryStore(application),
+    private val clipboard: ClipboardGateway = AndroidClipboardGateway(),
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
+    initialEntries: List<Entry>? = null,
+) : AndroidViewModel(application) {
+
+    private companion object {
+        const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
+    }
+
+    private val _entries = MutableStateFlow<List<Entry>>(emptyList())
+    val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val _message = MutableStateFlow<String?>(null)
+    val message: StateFlow<String?> = _message.asStateFlow()
+
+    init {
+        if (initialEntries != null) {
+            _entries.value = initialEntries
+        } else {
+            viewModelScope.launch(dispatcher) {
+                try {
+                    _entries.value = store.load()
+                } catch (_: Exception) {
+                    _message.value = STORAGE_ERROR_MESSAGE
+                }
+            }
+        }
+    }
+
+    /**
+     * Pinned first, then alphabetical by user — recompute on every read from the current entries +
+     * query state.
+     */
+    val visibleEntries: List<Entry>
+        get() {
+            val q = _query.value.trim().lowercase()
+            val filtered =
+                if (q.isEmpty()) _entries.value
+                else _entries.value.filter { it.user.lowercase().contains(q) }
+            return filtered.sortedWith(
+                compareByDescending<Entry> { it.pinned }.thenBy { it.user.lowercase() }
+            )
+        }
+
+    fun setQuery(q: String) {
+        _query.value = q
+    }
+
+    fun addEntry(user: String, pass: String): ValidationResult {
+        validateEntry(user, pass)?.let {
+            return it
+        }
+        val entry = Entry(user = user.trim(), pass = pass)
+        _entries.value = _entries.value + entry
+        persist()
+        return ValidationResult.Success
+    }
+
+    fun updateEntry(id: String, user: String, pass: String): ValidationResult {
+        validateEntry(user, pass)?.let {
+            return it
+        }
+        if (_entries.value.none { it.id == id }) return ValidationResult.Success
+
+        _entries.value =
+            _entries.value.map { if (it.id == id) it.copy(user = user.trim(), pass = pass) else it }
+        persist()
+        return ValidationResult.Success
+    }
+
+    fun deleteEntry(id: String) {
+        if (_entries.value.none { it.id == id }) return
+        _entries.value = _entries.value.filterNot { it.id == id }
+        persist()
+    }
+
+    fun togglePin(id: String) {
+        _entries.value =
+            _entries.value.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }
+        persist()
+    }
+
+    fun copyUser(id: String, context: Context) = copyField(id, context) { it.user }
+
+    fun copyPass(id: String, context: Context) = copyField(id, context) { it.pass }
+
+    private fun copyField(id: String, context: Context, field: (Entry) -> String) {
+        val entry = _entries.value.find { it.id == id } ?: return
+        clipboard.copy(context, "copy-note", field(entry))
+        val now = System.currentTimeMillis()
+        _entries.value = _entries.value.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
+        persist()
+        _message.value = "Copied"
+    }
+
+    fun clearMessage() {
+        _message.value = null
+    }
+
+    /** merge = false replaces the whole list; true appends imported rows. */
+    fun importFrom(uri: Uri, format: FileFormat, merge: Boolean) {
+        viewModelScope.launch(dispatcher) {
+            try {
+                val imported = store.importFrom(uri, format)
+                _entries.value = if (merge) _entries.value + imported else imported
+                store.save(_entries.value)
+                _message.value = "Imported ${imported.size} entries"
+            } catch (_: Exception) {
+                _message.value = STORAGE_ERROR_MESSAGE
+            }
+        }
+    }
+
+    fun exportTo(uri: Uri, format: FileFormat) {
+        viewModelScope.launch(dispatcher) {
+            try {
+                store.exportTo(uri, format, _entries.value)
+                _message.value = "Exported"
+            } catch (_: Exception) {
+                _message.value = STORAGE_ERROR_MESSAGE
+            }
+        }
+    }
+
+    private fun persist() {
+        viewModelScope.launch(dispatcher) {
+            try {
+                store.save(_entries.value)
+            } catch (_: Exception) {
+                _message.value = STORAGE_ERROR_MESSAGE
+            }
+        }
+    }
+
+    private fun validateEntry(user: String, pass: String): ValidationResult.Invalid? {
+        if (user.trim().isEmpty()) return ValidationResult.Invalid("User is required")
+        if (pass.trim().isEmpty()) return ValidationResult.Invalid("Password is required")
+        return null
+    }
+}

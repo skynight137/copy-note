@@ -1,0 +1,297 @@
+package com.copynote.app.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.copynote.app.data.FileFormat
+import com.copynote.app.model.Entry
+
+private enum class Action {
+    IMPORT,
+    EXPORT,
+}
+
+private sealed class Step {
+    data object None : Step()
+
+    data class ChooseFormat(val action: Action) : Step()
+
+    data class ChooseMergeMode(val format: FileFormat) : Step()
+}
+
+private sealed class EditorMode {
+    data object Add : EditorMode()
+
+    data class Edit(val entry: Entry) : EditorMode()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
+    val context = LocalContext.current
+    val query by viewModel.query.collectAsState()
+    val message by viewModel.message.collectAsState()
+    val entries by viewModel.entries.collectAsState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var step by remember { mutableStateOf<Step>(Step.None) }
+    var pendingFormat by remember { mutableStateOf(FileFormat.YAML) }
+    var pendingMerge by remember { mutableStateOf(false) }
+    var editorMode by remember { mutableStateOf<EditorMode?>(null) }
+    var editorError by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<Entry?>(null) }
+
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            uri?.let { viewModel.importFrom(it, pendingFormat, pendingMerge) }
+        }
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri?
+            ->
+            uri?.let { viewModel.exportTo(it, pendingFormat) }
+        }
+
+    LaunchedEffect(message) {
+        message?.let {
+            snackbarHostState.showSnackbar(it)
+            viewModel.clearMessage()
+        }
+    }
+
+    val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Copy Note") },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            editorError = null
+                            editorMode = EditorMode.Add
+                        }
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Add entry")
+                    }
+                    IconButton(onClick = { step = Step.ChooseFormat(Action.IMPORT) }) {
+                        Icon(Icons.Filled.FileDownload, contentDescription = "Import")
+                    }
+                    IconButton(onClick = { step = Step.ChooseFormat(Action.EXPORT) }) {
+                        Icon(Icons.Filled.FileUpload, contentDescription = "Export")
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = viewModel::setQuery,
+                label = { Text("Search") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+            )
+            val visible = viewModel.visibleEntries
+            if (visible.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Text("No entries yet. Tap Add to create one or Import to load a file.")
+                }
+            } else {
+                LazyColumn(modifier = Modifier.weight(1f)) {
+                    items(visible, key = { it.id }) { entry ->
+                        EntryRow(
+                            entry = entry,
+                            isLastUsed = entry.id == mostRecentId,
+                            onTogglePin = { viewModel.togglePin(entry.id) },
+                            onCopyUser = { viewModel.copyUser(entry.id, context) },
+                            onCopyPass = { viewModel.copyPass(entry.id, context) },
+                            onEdit = {
+                                editorError = null
+                                editorMode = EditorMode.Edit(entry)
+                            },
+                            onDelete = { pendingDelete = entry },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    when (val s = step) {
+        is Step.ChooseFormat ->
+            FormatDialog(
+                onDismiss = { step = Step.None },
+                onPick = { format ->
+                    pendingFormat = format
+                    step =
+                        if (s.action == Action.IMPORT) {
+                            Step.ChooseMergeMode(format)
+                        } else {
+                            exportLauncher.launch(
+                                if (format == FileFormat.YAML) "entries.yml" else "entries.csv"
+                            )
+                            Step.None
+                        }
+                },
+            )
+        is Step.ChooseMergeMode ->
+            MergeModeDialog(
+                onDismiss = { step = Step.None },
+                onPick = { merge ->
+                    pendingMerge = merge
+                    step = Step.None
+                    importLauncher.launch(arrayOf("*/*"))
+                },
+            )
+        Step.None -> Unit
+    }
+
+    editorMode?.let { mode ->
+        val entry = (mode as? EditorMode.Edit)?.entry
+        EntryEditorDialog(
+            initial = entry,
+            errorMessage = editorError,
+            onDismiss = {
+                editorError = null
+                editorMode = null
+            },
+            onSave = { user, pass ->
+                val result =
+                    if (entry == null) {
+                        viewModel.addEntry(user, pass)
+                    } else {
+                        viewModel.updateEntry(entry.id, user, pass)
+                    }
+                when (result) {
+                    ValidationResult.Success -> {
+                        editorError = null
+                        editorMode = null
+                    }
+                    is ValidationResult.Invalid -> editorError = result.message
+                }
+            },
+        )
+    }
+
+    pendingDelete?.let { entry ->
+        DeleteConfirmationDialog(
+            entry = entry,
+            onDismiss = { pendingDelete = null },
+            onConfirm = {
+                viewModel.deleteEntry(entry.id)
+                pendingDelete = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun FormatDialog(onDismiss: () -> Unit, onPick: (FileFormat) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Choose file format") },
+        text = { Text("YAML preserves pin state; CSV is spreadsheet-friendly.") },
+        confirmButton = { TextButton(onClick = { onPick(FileFormat.YAML) }) { Text("YAML") } },
+        dismissButton = { TextButton(onClick = { onPick(FileFormat.CSV) }) { Text("CSV") } },
+    )
+}
+
+@Composable
+private fun MergeModeDialog(onDismiss: () -> Unit, onPick: (Boolean) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Import mode") },
+        text = { Text("Replace the current list, or merge with it?") },
+        confirmButton = { TextButton(onClick = { onPick(false) }) { Text("Replace") } },
+        dismissButton = { TextButton(onClick = { onPick(true) }) { Text("Merge") } },
+    )
+}
+
+@Composable
+private fun EntryRow(
+    entry: Entry,
+    isLastUsed: Boolean,
+    onTogglePin: () -> Unit,
+    onCopyUser: () -> Unit,
+    onCopyPass: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var revealed by remember { mutableStateOf(false) }
+    val background = if (isLastUsed) Color(0xFFFFF3CD) else Color.Transparent
+
+    Row(
+        modifier =
+            Modifier.fillMaxWidth()
+                .background(background)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(entry.user, fontWeight = FontWeight.Medium)
+            Text(if (revealed) entry.pass else "•".repeat(entry.pass.length.coerceAtLeast(6)))
+        }
+        IconButton(onClick = { revealed = !revealed }) {
+            Icon(
+                if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = "Reveal password",
+            )
+        }
+        IconButton(onClick = onCopyUser) {
+            Icon(Icons.Filled.Person, contentDescription = "Copy user")
+        }
+        IconButton(onClick = onCopyPass) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy pass")
+        }
+        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit entry") }
+        IconButton(onClick = onDelete) {
+            Icon(
+                Icons.Filled.Delete,
+                contentDescription = "Delete entry",
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+        IconButton(onClick = onTogglePin) {
+            Icon(
+                if (entry.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                contentDescription = "Pin",
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeleteConfirmationDialog(entry: Entry, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Delete entry?") },
+        text = { Text("Delete the entry for ${entry.user}? This cannot be undone.") },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors =
+                    ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Text("Delete")
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

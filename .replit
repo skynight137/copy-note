@@ -16,7 +16,7 @@ mode = "sequential"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "gh auth setup-git && git push origin dev"
+args = "git push origin dev"
 
 [[workflows.workflow]]
 name = "init"
