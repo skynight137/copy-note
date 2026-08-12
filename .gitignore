@@ -133,6 +133,8 @@ local.properties
 AGENT.md
 to-do.txt
 
+# Local skills specific to this project
+.agents/skills/project/
 .agents/skills/**
 .bin
 skills-lock.json
