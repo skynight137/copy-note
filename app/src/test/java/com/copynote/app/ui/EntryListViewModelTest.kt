@@ -204,6 +204,16 @@ class EntryListViewModelTest {
         assertEquals("Unable to access local storage", viewModel.message.value)
     }
 
+    @Test
+    fun `android view model factory can construct the view model from an application`() {
+        val constructor =
+            EntryListViewModel::class.java.constructors.singleOrNull { candidate ->
+                candidate.parameterTypes.contentEquals(arrayOf(Application::class.java))
+            }
+
+        assertNotNull(constructor)
+    }
+
     private fun viewModel(
         initialEntries: List<Entry> = emptyList(),
         store: EntryPersistence = FakeEntryPersistence(),

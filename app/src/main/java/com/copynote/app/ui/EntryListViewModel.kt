@@ -44,6 +44,15 @@ class EntryListViewModel(
     initialEntries: List<Entry>? = null,
 ) : AndroidViewModel(application) {
 
+    constructor(application: Application) :
+        this(
+            application = application,
+            store = EntryStore(application),
+            clipboard = AndroidClipboardGateway(),
+            dispatcher = Dispatchers.IO,
+            initialEntries = null,
+        )
+
     private companion object {
         const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
     }
