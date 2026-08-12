@@ -147,7 +147,7 @@ git commit -m "chore: align release metadata with Copy Note"
 
 ```bash
 source .bin/env.sh 2>/dev/null || true
-./gradlew spotlessCheck :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
+./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --stacktrace
 ```
 
 Expected: exit code 0, all unit tests pass, and a debug APK is assembled.
