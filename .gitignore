@@ -133,7 +133,7 @@ local.properties
 AGENT.md
 to-do.txt
 
-.agents/
+.agents/skills/**
 .bin
 skills-lock.json
 attached_assets/
