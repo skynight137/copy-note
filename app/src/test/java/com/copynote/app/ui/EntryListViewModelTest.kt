@@ -156,6 +156,28 @@ class EntryListViewModelTest {
         assertEquals("Copied", viewModel.message.value)
         assertTrue(store.savedEntries.last().any { it.id == "alpha" && it.lastUsedAt != null })
         assertTrue(clipboard.wasUsed)
+        assertEquals(ClipboardSensitivity.PASSWORD, clipboard.lastSensitivity)
+    }
+
+    @Test
+    fun `copying a username uses normal clipboard sensitivity`() {
+        val clipboard = FakeClipboard()
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(
+                            id = "alpha",
+                            user = "alpha@example.test",
+                            pass = "alpha-pass",
+                        )
+                    ),
+                clipboard = clipboard,
+            )
+
+        viewModel.copyUser("alpha", application)
+
+        assertEquals(ClipboardSensitivity.NORMAL, clipboard.lastSensitivity)
     }
 
     @Test
@@ -456,9 +478,16 @@ class EntryListViewModelTest {
 
     private class FakeClipboard : ClipboardGateway {
         var wasUsed = false
+        var lastSensitivity: ClipboardSensitivity? = null
 
-        override fun copy(context: Context, label: String, text: String) {
+        override fun copy(
+            context: Context,
+            label: String,
+            text: String,
+            sensitivity: ClipboardSensitivity,
+        ) {
             wasUsed = true
+            lastSensitivity = sensitivity
         }
     }
 
@@ -549,5 +578,97 @@ class EntryListViewModelTest {
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
         override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    @Test
+    fun `cleanup clears the clipboard when the original item is still current`() {
+        val scheduler = FakeCleanupScheduler()
+        val cleanup = PasswordClipboardCleanup(scheduler)
+        val identity = Any()
+        var current: Any? = identity
+        var clearCount = 0
+
+        cleanup.schedule(identity, { current === it }) {
+            clearCount += 1
+            current = null
+        }
+        scheduler.run(0)
+
+        assertEquals(1, clearCount)
+        assertEquals(null, current)
+    }
+
+    @Test
+    fun `cleanup leaves a newer clipboard item untouched`() {
+        val scheduler = FakeCleanupScheduler()
+        val cleanup = PasswordClipboardCleanup(scheduler)
+        val first = Any()
+        val second = Any()
+        var current: Any? = first
+        var clearCount = 0
+
+        cleanup.schedule(first, { current === it }) { clearCount += 1 }
+        current = second
+        cleanup.schedule(second, { current === it }) { clearCount += 1 }
+
+        scheduler.run(0)
+        assertEquals(0, clearCount)
+        assertFalse(scheduler.tasks[0].wasRunAndActive)
+
+        scheduler.run(1)
+
+        assertEquals(1, clearCount)
+    }
+
+    @Test
+    fun `invalidating cleanup prevents a password callback from clearing a username`() {
+        val scheduler = FakeCleanupScheduler()
+        val cleanup = PasswordClipboardCleanup(scheduler)
+        val password = Any()
+        val username = Any()
+        var current: Any? = password
+        var clearCount = 0
+
+        cleanup.schedule(password, { current === it }) { clearCount += 1 }
+        current = username
+        cleanup.invalidate()
+        scheduler.run(0)
+
+        assertEquals(0, clearCount)
+        assertTrue(scheduler.tasks[0].wasCancelled)
+    }
+
+    @Test
+    fun `cleanup contains clipboard inspection failures`() {
+        val scheduler = FakeCleanupScheduler()
+        val cleanup = PasswordClipboardCleanup(scheduler)
+        var clearCount = 0
+
+        cleanup.schedule(Any(), { error("clipboard unavailable") }) { clearCount += 1 }
+
+        scheduler.run(0)
+
+        assertEquals(0, clearCount)
+    }
+
+    private class FakeCleanupScheduler : ClipboardCleanupScheduler {
+        val tasks = mutableListOf<FakeTask>()
+
+        override fun schedule(delayMillis: Long, action: () -> Unit): ClipboardCleanupHandle {
+            val task = FakeTask(action)
+            tasks += task
+            return ClipboardCleanupHandle { task.wasCancelled = true }
+        }
+
+        fun run(index: Int) {
+            val task = tasks[index]
+            task.wasRunAndActive = !task.wasCancelled
+            task.action()
+        }
+    }
+
+    private class FakeTask(val action: () -> Unit) {
+        var wasCancelled = false
+        var wasRunAndActive = false
     }
 }

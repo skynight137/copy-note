@@ -1,6 +1,6 @@
 # Plan: Prevent password exposure after copying
 
-**Status:** Agreed
+**Status:** Implemented; automated verification complete; device matrix pending
 **Task panel:** #1 — Prevent password exposure after copying
 **Target app:** Copy Note, Android Jetpack Compose
 
@@ -153,21 +153,21 @@ Perform device checks on at least one API 26–32 device/emulator and one API
 
 ## Acceptance criteria
 
-- [ ] `copyPass` marks clipboard content as sensitive.
-- [ ] `copyUser` remains available and is not marked as a password.
-- [ ] Password clipboard content is scheduled for cleanup after the configured
+- [x] `copyPass` marks clipboard content as sensitive.
+- [x] `copyUser` remains available and is not marked as a password.
+- [x] Password clipboard content is scheduled for cleanup after the configured
       delay.
-- [ ] Cleanup does not overwrite a newer clipboard value.
-- [ ] Cleanup does not clear a username or external-app clipboard value.
-- [ ] Multiple rapid password copies leave only the newest value eligible for
+- [x] Cleanup does not overwrite a newer clipboard value.
+- [x] Cleanup does not clear a username or external-app clipboard value.
+- [x] Multiple rapid password copies leave only the newest value eligible for
       cleanup.
-- [ ] No password appears in logs, notices, persisted data beyond the existing
+- [x] No password appears in logs, notices, persisted data beyond the existing
       entry storage, or test diagnostics.
-- [ ] Existing `lastUsedAt`, persistence, and `Copied` behavior remains intact.
-- [ ] API 26 remains supported.
-- [ ] Supported newer Android versions expose sensitive clipboard metadata.
-- [ ] README privacy guidance reflects the best-effort behavior.
-- [ ] Formatting, unit tests, lint, and debug APK compilation pass.
+- [x] Existing `lastUsedAt`, persistence, and `Copied` behavior remains intact.
+- [x] API 26 remains supported.
+- [x] Supported newer Android versions expose sensitive clipboard metadata.
+- [x] README privacy guidance reflects the best-effort behavior.
+- [x] Formatting, unit tests, lint, and debug APK compilation pass.
 
 ## Expected files
 

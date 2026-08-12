@@ -1,6 +1,6 @@
 # Validation plan: prevent password exposure after copying
 
-**Status:** Proposed
+**Status:** Automated verification complete; device matrix pending
 **Parent plan:** `.agents/plans/2026-08-12-prevent-password-exposure-after-copying.md`
 
 ## Automated tests
@@ -75,11 +75,15 @@ source .bin/env.sh
 
 ## Completion evidence
 
-Record:
+Automated verification completed on August 12, 2026:
 
-- Automated test results for classification, scheduling, stale callbacks, and
-  clipboard replacement.
+- Copy classification, delayed cleanup, stale callbacks, username invalidation,
+  and clipboard inspection failure handling are covered by JVM tests.
+- `./gradlew check :app:assembleDebug --no-daemon --stacktrace` passed,
+  including Spotless, unit tests, lint, and debug APK assembly.
+
+Still pending:
+
 - API levels used for manual checks.
-- Confirmation that username copying remains unchanged.
-- Confirmation that no newer clipboard value was cleared.
-- Formatting, lint, and debug APK build results.
+- Confirmation that username copying remains unchanged on device.
+- Confirmation that no newer clipboard value was cleared on device.

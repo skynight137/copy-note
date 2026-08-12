@@ -2,9 +2,13 @@ package com.copynote.app.ui
 
 import android.app.Application
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.copynote.app.data.EntryPersistence
@@ -24,8 +28,107 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+enum class ClipboardSensitivity {
+    NORMAL,
+    PASSWORD,
+}
+
 interface ClipboardGateway {
-    fun copy(context: Context, label: String, text: String)
+    fun copy(
+        context: Context,
+        label: String,
+        text: String,
+        sensitivity: ClipboardSensitivity = ClipboardSensitivity.NORMAL,
+    )
+}
+
+internal fun interface ClipboardCleanupHandle {
+    fun cancel()
+}
+
+internal interface ClipboardCleanupScheduler {
+    fun schedule(delayMillis: Long, action: () -> Unit): ClipboardCleanupHandle
+}
+
+private class MainThreadClipboardCleanupScheduler : ClipboardCleanupScheduler {
+    private val handler = Handler(Looper.getMainLooper())
+
+    override fun schedule(delayMillis: Long, action: () -> Unit): ClipboardCleanupHandle {
+        val runnable = Runnable(action)
+        handler.postDelayed(runnable, delayMillis)
+        return ClipboardCleanupHandle { handler.removeCallbacks(runnable) }
+    }
+}
+
+internal class PasswordClipboardCleanup(private val scheduler: ClipboardCleanupScheduler) {
+    private companion object {
+        const val CLEANUP_DELAY_MILLIS = 60_000L
+    }
+
+    private var generation = 0L
+    private var handle: ClipboardCleanupHandle? = null
+
+    fun schedule(identity: Any, isCurrent: (Any) -> Boolean, clear: () -> Unit) {
+        invalidate()
+        val scheduledGeneration = generation
+        handle =
+            scheduler.schedule(CLEANUP_DELAY_MILLIS) {
+                if (scheduledGeneration != generation) return@schedule
+                val stillCurrent = runCatching { isCurrent(identity) }.getOrDefault(false)
+                if (stillCurrent) {
+                    runCatching { clear() }
+                }
+                if (scheduledGeneration == generation) {
+                    handle = null
+                }
+            }
+    }
+
+    fun invalidate() {
+        generation += 1
+        handle?.cancel()
+        handle = null
+    }
+}
+
+internal class AndroidClipboardGateway(
+    scheduler: ClipboardCleanupScheduler = MainThreadClipboardCleanupScheduler()
+) : ClipboardGateway {
+    private val passwordCleanup = PasswordClipboardCleanup(scheduler)
+
+    override fun copy(
+        context: Context,
+        label: String,
+        text: String,
+        sensitivity: ClipboardSensitivity,
+    ) {
+        val clipboardManager =
+            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText(label, text)
+        if (
+            sensitivity == ClipboardSensitivity.PASSWORD &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        ) {
+            clip.description.extras?.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+        clipboardManager.setPrimaryClip(clip)
+
+        if (sensitivity == ClipboardSensitivity.PASSWORD) {
+            passwordCleanup.schedule(
+                identity = clip,
+                isCurrent = { currentClip -> clipboardManager.primaryClip === currentClip },
+                clear = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        clipboardManager.clearPrimaryClip()
+                    } else {
+                        clipboardManager.setPrimaryClip(ClipData.newPlainText("", ""))
+                    }
+                },
+            )
+        } else {
+            passwordCleanup.invalidate()
+        }
+    }
 }
 
 sealed interface ValidationResult {
@@ -42,14 +145,6 @@ data class StorageNotice(
     val text: String,
     val action: StorageRecoveryAction? = null,
 )
-
-private class AndroidClipboardGateway : ClipboardGateway {
-    override fun copy(context: Context, label: String, text: String) {
-        val clipboardManager =
-            context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        clipboardManager.setPrimaryClip(ClipData.newPlainText(label, text))
-    }
-}
 
 class EntryListViewModel(
     application: Application,
@@ -173,14 +268,21 @@ class EntryListViewModel(
         persist()
     }
 
-    fun copyUser(id: String, context: Context) = copyField(id, context) { it.user }
+    fun copyUser(id: String, context: Context) =
+        copyField(id, context, ClipboardSensitivity.NORMAL) { it.user }
 
-    fun copyPass(id: String, context: Context) = copyField(id, context) { it.pass }
+    fun copyPass(id: String, context: Context) =
+        copyField(id, context, ClipboardSensitivity.PASSWORD) { it.pass }
 
-    private fun copyField(id: String, context: Context, field: (Entry) -> String) {
+    private fun copyField(
+        id: String,
+        context: Context,
+        sensitivity: ClipboardSensitivity,
+        field: (Entry) -> String,
+    ) {
         val entry = _entries.value.find { it.id == id } ?: return
         recordDebug("copy entry field requested")
-        clipboard.copy(context, "copy-note", field(entry))
+        clipboard.copy(context, "copy-note", field(entry), sensitivity)
         val now = System.currentTimeMillis()
         _entries.value = _entries.value.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
         persist()

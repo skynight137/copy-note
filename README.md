@@ -14,6 +14,10 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Pin important entries to the top of the list.
 - Copy usernames or passwords with one tap.
 - Mask passwords until they are explicitly revealed.
+- Password copies are marked sensitive where Android supports it and the app
+  attempts to clear its clipboard value after a short delay. Android and other
+  apps may still keep clipboard history or previews, so avoid copying passwords
+  on shared or untrusted devices.
 - Import YAML or CSV files with replace or merge behavior.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
