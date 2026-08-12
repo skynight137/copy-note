@@ -1,47 +1,70 @@
-# Releasing
+# Releasing Copy Note
 
-This template uses semantic-release to version the Android app, update the root
-changelog, build the release APK, publish release assets, and back-merge `main`
-to `dev`.
+Copy Note uses the current repository template's semantic-release pipeline.
+The `dev` branch publishes prereleases, while releases from `main` publish
+stable versions:
 
-## Configure a copied project
+```text
+dev  ──> v1.1.6-dev.1
+main ──> v1.1.6
+```
 
-Update these values before the first release:
+## Release inputs
 
-- `rootProject.name` in `settings.gradle.kts`
-- `applicationId` and `namespace` in `app/build.gradle.kts`
-- `AppConfig.RELEASE_MANIFEST_URL` in
-  `app/src/main/java/com/example/baseapp/update/UpdateChecker.kt`
-- GitHub repository ownership in the release manifest template and repository
-  settings
-- `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` in GitHub Actions
-- Android signing secrets: `KEYSTORE_B64`, `KEYSTORE_PASSWORD`,
-  `KEYSTORE_ENTRY_ALIAS`, and `KEYSTORE_ENTRY_PASSWORD`
-- `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and the `GPG_FINGERPRINT` repository
-  variable
+The release workflow uses:
 
-Do not commit credentials, signing keys, or a production repository URL.
+- `KEYSTORE_B64` — base64-encoded `app/keystore.jks`
+- `KEYSTORE_PASSWORD`
+- `KEYSTORE_ENTRY_ALIAS`
+- `KEYSTORE_ENTRY_PASSWORD`
+- `GPG_PRIVATE_KEY`
+- `GPG_PASSPHRASE`
+- `GPG_FINGERPRINT` as the repository variable used to select the signing key
+
+Never commit credentials, signing keys, release tokens, or production-only
+URLs. Local release signing requires `app/keystore.jks`; debug builds do not
+require release credentials.
+
+## Release process
+
+Use Conventional Commits. `feat:` creates a minor release, `fix:` creates a
+patch release, and breaking-change markers create a major release. Docs,
+style, test, and chore commits do not create a release unless the release
+configuration explicitly says otherwise.
+
+Semantic-release:
+
+1. Determines the next version from commits since the last release.
+2. Updates `app/gradle.properties` and `CHANGELOG.md`.
+3. Runs `.github/scripts/prepare-release.sh`.
+4. Builds and signs `CopyNote-<version>.apk`.
+5. Creates the matching Git tag and GitHub release.
+6. Publishes `app-release.json` with the release URLs.
+
+Do not hand-edit the release version, push a `v*` tag manually, or rerun an
+old tag to validate a workflow change. A tag checks out the exact commit that
+created it.
 
 ## Release manifest
 
-The updater reads `/app-release.json`:
+The app update metadata is stored in `/app-release.json`:
 
 ```json
 {
-  "created_at": "2026-08-11T00:00:00Z",
+  "created_at": "2026-08-12T00:00:00Z",
   "description": "Release notes in Markdown.",
-  "download_url": "https://github.com/OWNER/REPOSITORY/releases/download/v1.0.0/base-app-1.0.0.apk",
-  "signature_download_url": "https://github.com/OWNER/REPOSITORY/releases/download/v1.0.0/base-app-1.0.0.apk.asc",
-  "version": "1.0.0"
+  "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
+  "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "version": "1.0.3"
 }
 ```
 
 `version` and `download_url` are required. The signature URL, description,
 and creation timestamp are optional.
 
-## Local checks
+## Local verification
 
-Run the following before opening a release pull request:
+Run the repository-managed toolchain before opening a release pull request:
 
 ```bash
 source .bin/env.sh 2>/dev/null || true
@@ -49,57 +72,26 @@ source .bin/env.sh 2>/dev/null || true
 npm ci
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
-bash -n init.sh .github/scripts/prepare-release.sh .github/scripts/publish-release-json.sh
+bash -n init.sh .github/scripts/*.sh
 ```
 
-## Local release signing test
-
-The release scripts accept the same GPG inputs used by CI:
-
-- `GPG_PRIVATE_KEY`: the ASCII-armored private signing key. Keep this as a
-  secret.
-- `GPG_PASSPHRASE`: the private key passphrase. Keep this as a secret.
-- `GPG_FINGERPRINT`: the full fingerprint of the signing key. This selects the
-  key and does not need to be secret.
-
-For a local test, set `GPG_PRIVATE_KEY`, `GPG_PASSPHRASE`, and
-`GPG_FINGERPRINT` in your shell or environment manager. Do not paste any of
-these values into chat, commit them, or put them in `.env` files.
-
-For GitHub Actions, configure `GPG_PRIVATE_KEY` and `GPG_PASSPHRASE` as
-repository secrets, and `GPG_FINGERPRINT` as a repository variable. The release
-workflow imports the private key and passes the fingerprint to the local
-release-preparation script.
-
-After sourcing the repository-managed Java 24 toolchain, run a local preparation
-test with a throwaway version:
-
-```bash
-source .bin/env.sh
-command -v gpg
-test -n "${GPG_PRIVATE_KEY:-}" -a -n "${GPG_PASSPHRASE:-}" \
-  -a -n "${GPG_FINGERPRINT:-}"
-bash ./.github/scripts/prepare-release.sh 0.1.1
-test -s app/build/outputs/apk/release/base-app-0.1.1.apk
-test -s app/build/outputs/apk/release/base-app-0.1.1.apk.asc
-```
-
-The script imports the key into an ephemeral GPG home that is deleted when the
-command exits, builds the release APK with Java 24, signs it, and updates the
-local release manifest. Since this is a real preparation step, restore
-`app/gradle.properties` and
-`app-release.json` afterward if the result is only a signing test:
-
-```bash
-git restore app/gradle.properties app-release.json
-```
-
-To validate semantic-release without publishing or pushing anything, use:
+To validate release planning without publishing or changing the repository:
 
 ```bash
 npx semantic-release --dry-run --no-ci
 ```
 
-The dry run does not create a tag, GitHub release, or release commit. A real
-local publish requires a GitHub token with repository contents and workflow
-permissions; do not add that token to source files or chat.
+For a real signed preparation test, configure the release secrets in the
+environment, source `.bin/env.sh`, and run:
+
+```bash
+bash .github/scripts/prepare-release.sh 0.1.1
+test -s app/build/outputs/apk/release/CopyNote-0.1.1.apk
+test -s app/build/outputs/apk/release/CopyNote-0.1.1.apk.asc
+```
+
+If this is only a throwaway test, restore generated metadata afterward:
+
+```bash
+git restore app/gradle.properties app-release.json
+```

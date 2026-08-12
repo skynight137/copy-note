@@ -1,16 +1,21 @@
-# Base App
+# Copy Note
 
-Base App is a minimal Android Compose starter template with a built-in release
-update check. It is designed to be copied and adapted for a new application.
+Copy Note is a local, offline Android account list for storing user and
+password entries. It provides a searchable list, pinning, one-tap copy
+actions, password reveal, and YAML/CSV import and export.
 
-## What is included
+Entries are persisted in encrypted app-private storage using Android Keystore
+backed AES-GCM encryption. Explicit YAML and CSV exports remain plaintext
+backups under the user's control.
 
-- A neutral Jetpack Compose starter screen
-- Semantic-versioned release metadata
-- An HTTPS update manifest checker
-- Visible loading, current, available, and error states
-- Generic semantic-release automation
-- Crowdin synchronization for Android strings
+## App behavior
+
+- Entries save automatically to encrypted local storage.
+- Legacy `entries.yml` data is migrated on first load.
+- Entries can be searched, edited, pinned, copied, and deleted.
+- Passwords are masked until the reveal action is selected.
+- YAML and RFC 4180 CSV files can be imported by replacing or merging the list.
+- YAML and CSV exports use Android's Storage Access Framework.
 
 ## Build locally
 
@@ -22,11 +27,23 @@ source .bin/env.sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-## Configure a copied project
+The debug APK is written to:
+`app/build/outputs/apk/debug/CopyNote-debug.apk`.
 
-See [docs/releasing.md](docs/releasing.md) for the values to change when
-adapting this template, including the application ID, update manifest URL,
-repository ownership, Crowdin project, and signing configuration.
+## Releases
+
+Releases use semantic-release and Conventional Commits:
+
+```text
+dev  ── releasable commit ──> prerelease
+main ── stable release ─────> release
+```
+
+Semantic-release updates the version metadata and changelog, builds the
+signed `CopyNote-<version>.apk`, publishes the GitHub release, and updates
+`app-release.json`. Do not hand-edit release versions or push release tags.
+See [docs/releasing.md](docs/releasing.md) for signing and verification
+details.
 
 ## Documentation
 
@@ -36,5 +53,5 @@ repository ownership, Crowdin project, and signing configuration.
 
 ## License
 
-Base App is distributed under the [GNU General Public License v3.0](LICENSE).
+Copy Note is distributed under the [GNU General Public License v3.0](LICENSE).
 See [NOTICE](NOTICE) for additional origin-identification terms.
