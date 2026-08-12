@@ -1,0 +1,1 @@
+- [Patch-added file endings](patch-file-newline.md) — verify terminal newlines because newly added Kotlin files can fail Spotless after compiling.
