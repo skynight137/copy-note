@@ -16,6 +16,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Mask passwords until they are explicitly revealed.
 - Import YAML or CSV files with replace or merge behavior.
 - Export YAML or CSV files through Android's file picker.
+- Export a credential-free app log for troubleshooting through the labeled
+  **Export app log** action.
 - Migrate legacy local data to encrypted storage automatically.
 
 ## Security and privacy
@@ -25,7 +27,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Legacy plaintext `entries.yml` data is migrated once after a successful
   encrypted write.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
-- Copy Note does not send entries to a server or log credential values.
+- Copy Note does not send entries to a server or log credential values. The
+  optional app log contains event metadata and sanitized error details only.
 
 ## Troubleshooting local storage
 
@@ -34,6 +37,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   choose a YAML or CSV backup.
 - Exported YAML and CSV files are plaintext. Protect them like any other
   credential backup.
+- If support asks for diagnostics, use **Export app log** in the top bar and
+  share only the resulting log file.
 - Reinstalling the app or clearing its data can remove the Android Keystore key,
   which may make existing encrypted local data unrecoverable.
 

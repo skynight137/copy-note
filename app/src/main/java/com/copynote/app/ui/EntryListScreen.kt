@@ -22,6 +22,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
 
+internal object DebugLogExportAction {
+    const val label = "Export app log"
+    const val fileName = "copy-note-debug.log"
+}
+
 private enum class Action {
     IMPORT,
     EXPORT,
@@ -116,8 +121,12 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     IconButton(onClick = { step = Step.ChooseFormat(Action.EXPORT) }) {
                         Icon(Icons.Filled.FileUpload, contentDescription = "Export")
                     }
-                    IconButton(onClick = { debugLogLauncher.launch("copy-note-debug.log") }) {
-                        Icon(Icons.Filled.BugReport, contentDescription = "Export debug log")
+                    TextButton(
+                        onClick = { debugLogLauncher.launch(DebugLogExportAction.fileName) }
+                    ) {
+                        Icon(Icons.Filled.BugReport, contentDescription = null)
+                        Spacer(Modifier.width(4.dp))
+                        Text(DebugLogExportAction.label)
                     }
                 },
             )

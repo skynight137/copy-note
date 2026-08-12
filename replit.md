@@ -1,6 +1,7 @@
 # Copy Note
 
 Offline Android account-list app built with Kotlin and Jetpack Compose. Local
-entries are encrypted; YAML and CSV import/export remain explicit user actions.
+entries are encrypted; YAML and CSV import/export plus the credential-free app
+log export remain explicit user actions.
 
 ## User preferences
