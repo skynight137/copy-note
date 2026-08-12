@@ -4,11 +4,15 @@ import android.app.Application
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
+import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.FileFormat
+import com.copynote.app.data.StorageFailureReason
+import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -205,6 +209,85 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `keystore failure explains that encrypted storage is unavailable`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.KEYSTORE_UNAVAILABLE)
+
+        assertSafeNotice(
+            "Encrypted local storage is unavailable. Restart the app and try again.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `unreadable encrypted data explains how to recover from backup`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE)
+
+        assertSafeNotice(
+            "Saved entries could not be opened. Import a YAML or CSV backup.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `legacy migration failure explains that original data was kept`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LEGACY_MIGRATION_FAILED)
+
+        assertSafeNotice(
+            "Existing local data could not be migrated. Your original data was kept.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `encrypted write failure explains that entries were not saved`() {
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store =
+                    FailingEntryPersistence(
+                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED),
+                    ),
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertSafeNotice("Entries could not be saved. Try again.", viewModel.message.value)
+    }
+
+    @Test
+    fun `backup read failure explains that another file is required`() {
+        val viewModel =
+            viewModel(
+                store =
+                    FailingEntryPersistence(
+                        importFailure = storageFailure(StorageFailureReason.BACKUP_READ_FAILED),
+                    ),
+            )
+
+        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
+
+        assertSafeNotice("The backup could not be opened. Choose another file.", viewModel.message.value)
+    }
+
+    @Test
+    fun `backup write failure explains that another location is required`() {
+        val viewModel =
+            viewModel(
+                store =
+                    FailingEntryPersistence(
+                        exportFailure = storageFailure(StorageFailureReason.BACKUP_WRITE_FAILED),
+                    ),
+            )
+
+        viewModel.exportTo(TestUri(), FileFormat.CSV)
+
+        assertSafeNotice(
+            "The backup could not be written. Choose another location.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
     fun `android view model factory can construct the view model from an application`() {
         val constructor =
             EntryListViewModel::class.java.constructors.singleOrNull { candidate ->
@@ -212,6 +295,37 @@ class EntryListViewModelTest {
             }
 
         assertNotNull(constructor)
+    }
+
+    private fun failingLoadViewModel(reason: StorageFailureReason): EntryListViewModel =
+        EntryListViewModel(
+            application = application,
+            store = FailingEntryPersistence(loadFailure = storageFailure(reason)),
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+    private fun storageFailure(reason: StorageFailureReason): EntryStorageException =
+        EntryStorageException(
+            operation =
+                when (reason) {
+                    StorageFailureReason.KEYSTORE_UNAVAILABLE,
+                    StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
+                        -> StorageOperation.LOAD
+                    StorageFailureReason.LEGACY_MIGRATION_FAILED -> StorageOperation.MIGRATE
+                    StorageFailureReason.ENCRYPTED_WRITE_FAILED -> StorageOperation.SAVE
+                    StorageFailureReason.BACKUP_READ_FAILED -> StorageOperation.BACKUP_READ
+                    StorageFailureReason.BACKUP_WRITE_FAILED -> StorageOperation.BACKUP_WRITE
+                    StorageFailureReason.LEGACY_DELETE_FAILED -> StorageOperation.LOAD
+                },
+            reason = reason,
+            cause = IllegalStateException("fixture alice@example.test secret"),
+        )
+
+    private fun assertSafeNotice(expected: String, actual: String?) {
+        assertEquals(expected, actual)
+        assertFalse(actual.orEmpty().contains("alice@example.test"))
+        assertFalse(actual.orEmpty().contains("secret"))
+        assertFalse(actual.orEmpty().contains("IllegalStateException"))
     }
 
     private fun viewModel(
@@ -250,17 +364,29 @@ class EntryListViewModelTest {
         }
     }
 
-    private class FailingEntryPersistence : EntryPersistence {
-        override fun load(): List<Entry> = emptyList()
-
-        override fun save(entries: List<Entry>) {
-            throw IllegalStateException("secret should not reach the UI")
+    private class FailingEntryPersistence(
+        private val loadFailure: EntryStorageException? = null,
+        private val saveFailure: Exception? =
+            IllegalStateException("secret should not reach the UI"),
+        private val importFailure: EntryStorageException? = null,
+        private val exportFailure: EntryStorageException? = null,
+    ) : EntryPersistence {
+        override fun load(): List<Entry> {
+            loadFailure?.let { throw it }
+            return emptyList()
         }
 
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+        override fun save(entries: List<Entry>) {
+            saveFailure?.let { throw it }
+        }
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
+            importFailure?.let { throw it }
+            return emptyList()
+        }
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
-            throw IllegalStateException("secret should not reach the UI")
+            exportFailure?.let { throw it }
         }
     }
 

@@ -9,7 +9,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.EntryStore
+import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.FileFormat
+import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.model.Entry
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
 
 interface ClipboardGateway {
     fun copy(context: Context, label: String, text: String)
@@ -73,6 +76,10 @@ class EntryListViewModel(
             viewModelScope.launch(dispatcher) {
                 try {
                     _entries.value = store.load()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: EntryStorageException) {
+                    _message.value = error.userMessage()
                 } catch (_: Exception) {
                     _message.value = STORAGE_ERROR_MESSAGE
                 }
@@ -158,6 +165,10 @@ class EntryListViewModel(
                 _entries.value = if (merge) _entries.value + imported else imported
                 store.save(_entries.value)
                 _message.value = "Imported ${imported.size} entries"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: EntryStorageException) {
+                _message.value = error.userMessage()
             } catch (_: Exception) {
                 _message.value = STORAGE_ERROR_MESSAGE
             }
@@ -169,6 +180,10 @@ class EntryListViewModel(
             try {
                 store.exportTo(uri, format, _entries.value)
                 _message.value = "Exported"
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: EntryStorageException) {
+                _message.value = error.userMessage()
             } catch (_: Exception) {
                 _message.value = STORAGE_ERROR_MESSAGE
             }
@@ -179,6 +194,10 @@ class EntryListViewModel(
         viewModelScope.launch(dispatcher) {
             try {
                 store.save(_entries.value)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: EntryStorageException) {
+                _message.value = error.userMessage()
             } catch (_: Exception) {
                 _message.value = STORAGE_ERROR_MESSAGE
             }
@@ -190,4 +209,20 @@ class EntryListViewModel(
         if (pass.trim().isEmpty()) return ValidationResult.Invalid("Password is required")
         return null
     }
+
+    private fun EntryStorageException.userMessage(): String =
+        when (reason) {
+            StorageFailureReason.KEYSTORE_UNAVAILABLE ->
+                "Encrypted local storage is unavailable. Restart the app and try again."
+            StorageFailureReason.ENCRYPTED_DATA_UNREADABLE ->
+                "Saved entries could not be opened. Import a YAML or CSV backup."
+            StorageFailureReason.LEGACY_MIGRATION_FAILED,
+            StorageFailureReason.LEGACY_DELETE_FAILED ->
+                "Existing local data could not be migrated. Your original data was kept."
+            StorageFailureReason.ENCRYPTED_WRITE_FAILED -> "Entries could not be saved. Try again."
+            StorageFailureReason.BACKUP_READ_FAILED ->
+                "The backup could not be opened. Choose another file."
+            StorageFailureReason.BACKUP_WRITE_FAILED ->
+                "The backup could not be written. Choose another location."
+        }
 }
