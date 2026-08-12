@@ -18,6 +18,8 @@ interface EntryPersistence {
     fun importFrom(uri: Uri, format: FileFormat): List<Entry>
 
     fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>)
+
+    fun exportDebugLog(uri: Uri, log: String)
 }
 
 internal interface DocumentStore {
@@ -96,6 +98,18 @@ internal constructor(
             }
         try {
             documentStore.write(uri, text)
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.BACKUP_WRITE,
+                reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                cause = error,
+            )
+        }
+    }
+
+    override fun exportDebugLog(uri: Uri, log: String) {
+        try {
+            documentStore.write(uri, log)
         } catch (error: Exception) {
             throw EntryStorageException(
                 operation = StorageOperation.BACKUP_WRITE,

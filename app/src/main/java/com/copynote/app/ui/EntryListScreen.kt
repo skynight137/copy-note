@@ -66,6 +66,11 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             ->
             uri?.let { viewModel.exportTo(it, pendingFormat) }
         }
+    val debugLogLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) {
+            uri: Uri? ->
+            uri?.let(viewModel::exportDebugLog)
+        }
 
     LaunchedEffect(notice) {
         val currentNotice = notice ?: return@LaunchedEffect
@@ -110,6 +115,9 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     }
                     IconButton(onClick = { step = Step.ChooseFormat(Action.EXPORT) }) {
                         Icon(Icons.Filled.FileUpload, contentDescription = "Export")
+                    }
+                    IconButton(onClick = { debugLogLauncher.launch("copy-note-debug.log") }) {
+                        Icon(Icons.Filled.BugReport, contentDescription = "Export debug log")
                     }
                 },
             )

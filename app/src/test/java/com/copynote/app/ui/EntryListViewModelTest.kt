@@ -296,6 +296,54 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `debug log export includes storage events without entry credentials`() {
+        val store = FakeEntryPersistence()
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store = store,
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+        viewModel.exportDebugLog(TestUri())
+
+        val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.contains("save requested"))
+        assertTrue(debugLog.contains("save succeeded"))
+        assertTrue(debugLog.contains("debug log export requested"))
+        assertFalse(debugLog.contains("alice@example.test"))
+        assertFalse(debugLog.contains("secret"))
+    }
+
+    @Test
+    fun `debug log export includes safe storage failure details`() {
+        val store =
+            FailingEntryPersistence(
+                saveFailure =
+                    EntryStorageException(
+                        operation = StorageOperation.SAVE,
+                        reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
+                        cause = IllegalStateException("filesystem write failed"),
+                    )
+            )
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store = store,
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+        viewModel.exportDebugLog(TestUri())
+
+        val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.contains("save failed"))
+        assertTrue(debugLog.contains("ENCRYPTED_WRITE_FAILED"))
+        assertTrue(debugLog.contains("filesystem write failed"))
+        assertFalse(debugLog.contains("alice@example.test"))
+        assertFalse(debugLog.contains("secret"))
+    }
+
+    @Test
     fun `unreadable encrypted data offers the import backup recovery action`() {
         val viewModel = failingLoadViewModel(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE)
 
@@ -419,6 +467,7 @@ class EntryListViewModelTest {
     private class FakeEntryPersistence(private val importedEntries: List<Entry> = emptyList()) :
         EntryPersistence {
         val savedEntries = mutableListOf<List<Entry>>()
+        var exportedDebugLog: String? = null
 
         override fun load(): List<Entry> = emptyList()
 
@@ -429,6 +478,10 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) {
+            exportedDebugLog = log
+        }
     }
 
     private class FakeClipboard : ClipboardGateway {
@@ -477,6 +530,8 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 
     private class FailingEntryPersistence(
@@ -486,6 +541,8 @@ class EntryListViewModelTest {
         private val importFailure: EntryStorageException? = null,
         private val exportFailure: EntryStorageException? = null,
     ) : EntryPersistence {
+        var exportedDebugLog: String? = null
+
         override fun load(): List<Entry> {
             loadFailure?.let { throw it }
             return emptyList()
@@ -503,6 +560,11 @@ class EntryListViewModelTest {
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
             exportFailure?.let { throw it }
         }
+
+        override fun exportDebugLog(uri: Uri, log: String) {
+            exportedDebugLog = log
+            exportFailure?.let { throw it }
+        }
     }
 
     private class FailingLoadEntryPersistence : EntryPersistence {
@@ -515,5 +577,7 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 }
