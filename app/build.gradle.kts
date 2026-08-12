@@ -28,12 +28,13 @@ dependencies {
 }
 
 android {
-    namespace = "com.example.baseapp"
+    namespace = "com.copynote.app"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.baseapp"
+        applicationId = "com.copynote.app"
         minSdk = 26
+        targetSdk = 37
         versionName = version.toString()
         versionCode = 1
         vectorDrawables.useSupportLibrary = true
