@@ -33,13 +33,24 @@ internal fun replaceFile(source: File, target: File) {
     }
 
     val hadTarget = target.exists()
-    if (hadTarget && !target.renameTo(backup) && !target.delete()) {
-        throw IOException("Unable to replace encrypted local data")
+    if (hadTarget && !target.renameTo(backup)) {
+        try {
+            target.copyTo(backup, overwrite = true)
+            if (!target.delete()) {
+                throw IOException("Unable to replace encrypted local data")
+            }
+        } catch (error: Exception) {
+            backup.delete()
+            throw IOException("Unable to replace encrypted local data", error)
+        }
     }
 
     try {
         if (!source.renameTo(target)) {
-            throw IOException("Unable to replace encrypted local data")
+            source.copyTo(target, overwrite = true)
+            if (!source.delete()) {
+                throw IOException("Unable to replace encrypted local data")
+            }
         }
     } catch (error: IOException) {
         target.delete()

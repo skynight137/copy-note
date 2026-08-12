@@ -97,6 +97,24 @@ class EncryptedFileStoreTest {
         assertFalse(source.exists())
     }
 
+    @Test
+    fun `copies replacement when renames are unavailable`() {
+        val directory = Files.createTempDirectory("copy-note-encrypted-copy-test").toFile()
+        val target =
+            RenameUnavailableFile(File(directory, "entries.enc").path).apply {
+                writeText("old")
+            }
+        val source =
+            RenameUnavailableFile(File(directory, "entries.enc.tmp").path).apply {
+                writeText("new")
+            }
+
+        replaceFile(source, target)
+
+        assertEquals("new", target.readText())
+        assertFalse(source.exists())
+    }
+
     private fun testCipher(): AesGcmCipher {
         val keyBytes = "0123456789abcdef0123456789abcdef".toByteArray(StandardCharsets.UTF_8)
         return AesGcmCipher(SecretKeySpec(keyBytes, "AES"))
@@ -107,5 +125,9 @@ class EncryptedFileStoreTest {
             if (destination.exists()) return false
             return super.renameTo(destination)
         }
+    }
+
+    private class RenameUnavailableFile(path: String) : File(path) {
+        override fun renameTo(destination: File): Boolean = false
     }
 }
