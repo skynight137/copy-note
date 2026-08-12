@@ -34,6 +34,15 @@ sealed interface ValidationResult {
     data class Invalid(val message: String) : ValidationResult
 }
 
+enum class StorageRecoveryAction(val label: String) {
+    IMPORT_BACKUP("Import backup"),
+}
+
+data class StorageNotice(
+    val text: String,
+    val action: StorageRecoveryAction? = null,
+)
+
 private class AndroidClipboardGateway : ClipboardGateway {
     override fun copy(context: Context, label: String, text: String) {
         val clipboardManager =
@@ -72,6 +81,9 @@ class EntryListViewModel(
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
 
+    private val _notice = MutableStateFlow<StorageNotice?>(null)
+    val notice: StateFlow<StorageNotice?> = _notice.asStateFlow()
+
     private val saveSequence = AtomicLong()
     private val saveMutex = Mutex()
 
@@ -85,9 +97,9 @@ class EntryListViewModel(
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: EntryStorageException) {
-                    _message.value = error.userMessage()
+                    setNotice(error.userNotice())
                 } catch (_: Exception) {
-                    _message.value = STORAGE_ERROR_MESSAGE
+                    setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
                 }
             }
         }
@@ -156,11 +168,16 @@ class EntryListViewModel(
         val now = System.currentTimeMillis()
         _entries.value = _entries.value.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
         persist()
-        _message.value = "Copied"
+        setNotice(StorageNotice("Copied"))
     }
 
     fun clearMessage() {
+        clearNotice()
+    }
+
+    fun clearNotice() {
         _message.value = null
+        _notice.value = null
     }
 
     /** merge = false replaces the whole list; true appends imported rows. */
@@ -170,13 +187,13 @@ class EntryListViewModel(
                 val imported = store.importFrom(uri, format)
                 _entries.value = if (merge) _entries.value + imported else imported
                 persist(_entries.value)
-                _message.value = "Imported ${imported.size} entries"
+                setNotice(StorageNotice("Imported ${imported.size} entries"))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: EntryStorageException) {
-                _message.value = error.userMessage()
+                setNotice(error.userNotice())
             } catch (_: Exception) {
-                _message.value = STORAGE_ERROR_MESSAGE
+                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
             }
         }
     }
@@ -185,13 +202,13 @@ class EntryListViewModel(
         viewModelScope.launch(dispatcher) {
             try {
                 store.exportTo(uri, format, _entries.value)
-                _message.value = "Exported"
+                setNotice(StorageNotice("Exported"))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: EntryStorageException) {
-                _message.value = error.userMessage()
+                setNotice(error.userNotice())
             } catch (_: Exception) {
-                _message.value = STORAGE_ERROR_MESSAGE
+                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
             }
         }
     }
@@ -209,9 +226,9 @@ class EntryListViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: EntryStorageException) {
-                _message.value = error.userMessage()
+                setNotice(error.userNotice())
             } catch (_: Exception) {
-                _message.value = STORAGE_ERROR_MESSAGE
+                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
             }
         }
     }
@@ -222,19 +239,35 @@ class EntryListViewModel(
         return null
     }
 
-    private fun EntryStorageException.userMessage(): String =
-        when (reason) {
-            StorageFailureReason.KEYSTORE_UNAVAILABLE ->
-                "Encrypted local storage is unavailable. Restart the app and try again."
-            StorageFailureReason.ENCRYPTED_DATA_UNREADABLE ->
-                "Saved entries could not be opened. Import a YAML or CSV backup."
-            StorageFailureReason.LEGACY_MIGRATION_FAILED,
-            StorageFailureReason.LEGACY_DELETE_FAILED ->
-                "Existing local data could not be migrated. Your original data was kept."
-            StorageFailureReason.ENCRYPTED_WRITE_FAILED -> "Entries could not be saved. Try again."
-            StorageFailureReason.BACKUP_READ_FAILED ->
-                "The backup could not be opened. Choose another file."
-            StorageFailureReason.BACKUP_WRITE_FAILED ->
-                "The backup could not be written. Choose another location."
-        }
+    private fun setNotice(notice: StorageNotice) {
+        _notice.value = notice
+        _message.value = notice.text
+    }
+
+    private fun EntryStorageException.userNotice(): StorageNotice {
+        val action =
+            when (reason) {
+                StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
+                StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                StorageFailureReason.LEGACY_DELETE_FAILED ->
+                    StorageRecoveryAction.IMPORT_BACKUP
+                else -> null
+            }
+        val text =
+            when (reason) {
+                StorageFailureReason.KEYSTORE_UNAVAILABLE ->
+                    "Encrypted local storage is unavailable. Restart the app and try again."
+                StorageFailureReason.ENCRYPTED_DATA_UNREADABLE ->
+                    "Saved entries could not be opened. Import a YAML or CSV backup."
+                StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                StorageFailureReason.LEGACY_DELETE_FAILED ->
+                    "Existing local data could not be migrated. Your original data was kept."
+                StorageFailureReason.ENCRYPTED_WRITE_FAILED -> "Entries could not be saved. Try again."
+                StorageFailureReason.BACKUP_READ_FAILED ->
+                    "The backup could not be opened. Choose another file."
+                StorageFailureReason.BACKUP_WRITE_FAILED ->
+                    "The backup could not be written. Choose another location."
+            }
+        return StorageNotice(text = text, action = action)
+    }
 }

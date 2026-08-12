@@ -27,6 +27,16 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values.
 
+## Troubleshooting local storage
+
+- Restarting the app is safe and does not reset or replace local data.
+- If encrypted entries cannot be opened, use the **Import backup** action and
+  choose a YAML or CSV backup.
+- Exported YAML and CSV files are plaintext. Protect them like any other
+  credential backup.
+- Reinstalling the app or clearing its data can remove the Android Keystore key,
+  which may make existing encrypted local data unrecoverable.
+
 ## Requirements
 
 For users:

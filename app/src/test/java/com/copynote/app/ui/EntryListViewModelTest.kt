@@ -293,6 +293,44 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `unreadable encrypted data offers the import backup recovery action`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE)
+
+        assertEquals(
+            StorageRecoveryAction.IMPORT_BACKUP,
+            viewModel.notice.value?.action,
+        )
+        assertEquals(
+            "Saved entries could not be opened. Import a YAML or CSV backup.",
+            viewModel.notice.value?.text,
+        )
+        assertEquals("Import backup", StorageRecoveryAction.IMPORT_BACKUP.label)
+    }
+
+    @Test
+    fun `legacy migration failure offers the import backup recovery action`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LEGACY_MIGRATION_FAILED)
+
+        assertEquals(StorageRecoveryAction.IMPORT_BACKUP, viewModel.notice.value?.action)
+    }
+
+    @Test
+    fun `encrypted write failure does not offer a recovery action`() {
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store =
+                    FailingEntryPersistence(
+                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED),
+                    ),
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals(null, viewModel.notice.value?.action)
+    }
+
+    @Test
     fun `rapid mutations serialize writes and persist the latest snapshot`() {
         val store = BlockingEntryPersistence()
         val executor = Executors.newFixedThreadPool(2)

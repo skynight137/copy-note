@@ -46,7 +46,7 @@ private sealed class EditorMode {
 fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val context = LocalContext.current
     val query by viewModel.query.collectAsState()
-    val message by viewModel.message.collectAsState()
+    val notice by viewModel.notice.collectAsState()
     val entries by viewModel.entries.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -67,11 +67,26 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             uri?.let { viewModel.exportTo(it, pendingFormat) }
         }
 
-    LaunchedEffect(message) {
-        message?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearMessage()
+    LaunchedEffect(notice) {
+        val currentNotice = notice ?: return@LaunchedEffect
+        val result =
+            snackbarHostState.showSnackbar(
+                message = currentNotice.text,
+                actionLabel = currentNotice.action?.label,
+                duration =
+                    if (currentNotice.action != null) {
+                        SnackbarDuration.Indefinite
+                    } else {
+                        SnackbarDuration.Short
+                    },
+            )
+        if (
+            result == SnackbarResult.ActionPerformed &&
+                currentNotice.action == StorageRecoveryAction.IMPORT_BACKUP
+        ) {
+            step = Step.ChooseFormat(Action.IMPORT)
         }
+        viewModel.clearNotice()
     }
 
     val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
