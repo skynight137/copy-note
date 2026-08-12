@@ -84,8 +84,6 @@ accept_licenses() {
 # ── 0. Preflight ──────────────────────────────────────────────────────────────
 step "Preflight"
 
-need_cmd node
-need_cmd npm
 need_cmd wget
 need_cmd unzip
 need_cmd tar
