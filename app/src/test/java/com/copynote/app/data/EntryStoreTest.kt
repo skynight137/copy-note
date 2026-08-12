@@ -251,7 +251,7 @@ class EntryStoreTest {
             text = value
         }
 
-        override fun migratePlaintext(plaintextFile: File): Boolean {
+        override fun migratePlaintext(plaintextFile: File) {
             if (failWrites) {
                 throw EntryStorageException(
                     operation = StorageOperation.MIGRATE,
@@ -266,7 +266,7 @@ class EntryStoreTest {
                     reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
                 )
             }
-            return plaintextFile.delete()
+            plaintextFile.delete()
         }
     }
 
