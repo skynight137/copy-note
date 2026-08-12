@@ -1,6 +1,8 @@
 package com.copynote.app.data
 
+import java.io.File
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,8 +82,30 @@ class EncryptedFileStoreTest {
         )
     }
 
+    @Test
+    fun `replaces an existing target when rename cannot overwrite it`() {
+        val directory = Files.createTempDirectory("copy-note-encrypted-write-test").toFile()
+        val target = File(directory, "entries.enc").apply { writeText("old") }
+        val source =
+            RenameWithoutOverwriteFile(File(directory, "entries.enc.tmp").path).apply {
+                writeText("new")
+            }
+
+        replaceFile(source, target)
+
+        assertEquals("new", target.readText())
+        assertFalse(source.exists())
+    }
+
     private fun testCipher(): AesGcmCipher {
         val keyBytes = "0123456789abcdef0123456789abcdef".toByteArray(StandardCharsets.UTF_8)
         return AesGcmCipher(SecretKeySpec(keyBytes, "AES"))
+    }
+
+    private class RenameWithoutOverwriteFile(path: String) : File(path) {
+        override fun renameTo(destination: File): Boolean {
+            if (destination.exists()) return false
+            return super.renameTo(destination)
+        }
     }
 }

@@ -24,6 +24,34 @@ internal interface EncryptedTextStore {
     fun migratePlaintext(plaintextFile: File)
 }
 
+internal fun replaceFile(source: File, target: File) {
+    if (source.renameTo(target)) return
+
+    val backup = File(target.parentFile, "${target.name}.bak")
+    if (backup.exists() && !backup.delete()) {
+        throw IOException("Unable to replace encrypted local data")
+    }
+
+    val hadTarget = target.exists()
+    if (hadTarget && !target.renameTo(backup) && !target.delete()) {
+        throw IOException("Unable to replace encrypted local data")
+    }
+
+    try {
+        if (!source.renameTo(target)) {
+            throw IOException("Unable to replace encrypted local data")
+        }
+    } catch (error: IOException) {
+        target.delete()
+        if (hadTarget && backup.exists()) {
+            backup.renameTo(target)
+        }
+        throw error
+    }
+
+    backup.delete()
+}
+
 internal class AesGcmCipher(private val key: SecretKey) {
 
     fun encrypt(value: String): ByteArray {
@@ -87,9 +115,7 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
         val temporaryFile = File(encryptedFile.parentFile, "${encryptedFile.name}.tmp")
         try {
             temporaryFile.writeBytes(cipher.encrypt(value))
-            if (!temporaryFile.renameTo(encryptedFile)) {
-                throw IOException("Unable to replace encrypted local data")
-            }
+            replaceFile(temporaryFile, encryptedFile)
         } catch (error: EncryptedFileException) {
             temporaryFile.delete()
             throw EntryStorageException(
