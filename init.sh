@@ -12,10 +12,6 @@ set -euo pipefail
 #  npx skills add "$skill" --y
 #done
 
-# GH Config
-git config --global user.name "skynight137"
-git config --global user.email "103868701+skynight137@users.noreply.github.com"
-
 # ── Version config ────────────────────────────────────────────────────────────
 JAVA_MAJOR="24"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
