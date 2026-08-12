@@ -7,7 +7,6 @@ import com.copynote.app.model.Entry
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,106 +15,72 @@ class EntryStoreTest {
     private val application = Application()
 
     @Test
-    fun `load reads entries from encrypted storage`() {
+    fun `load reads entries from app private storage`() {
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val encryptedStore = FakeEncryptedTextStore(YamlCodec.encode(entries))
-        val legacyFile = temporaryLegacyFile()
+        val localStore = FakeLocalTextStore(YamlCodec.encode(entries))
 
-        val loaded = entryStore(legacyFile, encryptedStore).load()
+        val loaded = entryStore(localStore).load()
 
         assertSamePersistedFields(entries, loaded)
-        assertFalse(legacyFile.exists())
     }
 
     @Test
-    fun `load removes a legacy file left beside readable encrypted data`() {
-        val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
-        val encryptedStore = FakeEncryptedTextStore(YamlCodec.encode(entries))
-
-        val loaded = entryStore(legacyFile, encryptedStore).load()
-
-        assertSamePersistedFields(entries, loaded)
-        assertFalse(legacyFile.exists())
+    fun `load returns an empty list when app data does not exist`() {
+        assertTrue(entryStore(FakeLocalTextStore()).load().isEmpty())
     }
 
     @Test
-    fun `load fails when legacy cleanup cannot complete`() {
+    fun `save writes entries as plaintext YAML app data`() {
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val backingFile = temporaryLegacyFile(YamlCodec.encode(entries))
-        val legacyFile = UndeletableFile(backingFile.path)
-        val encryptedStore = FakeEncryptedTextStore(YamlCodec.encode(entries))
+        val localStore = FakeLocalTextStore()
 
+        entryStore(localStore).save(entries)
+
+        assertEquals(YamlCodec.encode(entries), localStore.text)
+    }
+
+    @Test
+    fun `local read failure is classified as a load failure`() {
         val exception =
             kotlin
                 .runCatching {
-                    entryStore(legacyFile, encryptedStore).load()
+                    entryStore(FakeLocalTextStore(failReads = true)).load()
                 }
                 .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
         assertEquals(StorageOperation.LOAD, exception.operation)
-        assertEquals(StorageFailureReason.LEGACY_DELETE_FAILED, exception.reason)
-        assertTrue(legacyFile.exists())
+        assertEquals(StorageFailureReason.LOCAL_READ_FAILED, exception.reason)
+        assertEquals("Local storage operation failed", exception.message)
     }
 
     @Test
-    fun `load migrates legacy plaintext and removes it after encrypted replacement is readable`() {
-        val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
-        val encryptedStore = FakeEncryptedTextStore()
-
-        val loaded = entryStore(legacyFile, encryptedStore).load()
-
-        assertSamePersistedFields(entries, loaded)
-        assertEquals(YamlCodec.encode(entries), encryptedStore.text)
-        assertFalse(legacyFile.exists())
-    }
-
-    fun `failed encrypted migration preserves legacy plaintext`() {
-        val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
-        val encryptedStore = FakeEncryptedTextStore(failWrites = true)
-
+    fun `local write failure is classified as a save failure`() {
         val exception =
             kotlin
                 .runCatching {
-                    entryStore(legacyFile, encryptedStore).load()
+                    entryStore(FakeLocalTextStore(failWrites = true)).save(emptyList())
                 }
                 .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
-        assertEquals(StorageOperation.MIGRATE, exception.operation)
-        assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
-        assertTrue(legacyFile.exists())
-        assertEquals(YamlCodec.encode(entries), legacyFile.readText())
+        assertEquals(StorageOperation.SAVE, exception.operation)
+        assertEquals(StorageFailureReason.LOCAL_WRITE_FAILED, exception.reason)
         assertEquals("Local storage operation failed", exception.message)
     }
 
     @Test
-    fun `failed plaintext migration reports legacy migration failed and preserves plaintext`() {
+    fun `default store persists in the application files directory`() {
+        val directory = Files.createTempDirectory("copy-note-entry-store-default-test").toFile()
+        directory.deleteOnExit()
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
-        val legacyFile = temporaryLegacyFile(YamlCodec.encode(entries))
-        val encryptedStore = FakeEncryptedTextStore(failWrites = true)
 
-        val exception =
-            kotlin
-                .runCatching {
-                    entryStore(legacyFile, encryptedStore).load()
-                }
-                .exceptionOrNull()
+        EntryStore(TestApplication(directory)).save(entries)
 
-        assertTrue(exception is EntryStorageException)
-        exception as EntryStorageException
-        assertEquals(StorageOperation.MIGRATE, exception.operation)
-        assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
-        assertTrue(legacyFile.exists())
-        assertEquals(YamlCodec.encode(entries), legacyFile.readText())
-        assertEquals("Local storage operation failed", exception.message)
-        assertFalse(exception.toString().contains("alice@example.test"))
-        assertFalse(exception.toString().contains("secret"))
+        assertEquals(YamlCodec.encode(entries), File(directory, "entries.yml").readText())
+        assertSamePersistedFields(entries, EntryStore(TestApplication(directory)).load())
     }
 
     @Test
@@ -123,7 +88,8 @@ class EntryStoreTest {
         val exception =
             kotlin
                 .runCatching {
-                    entryStore(FakeDocumentStore()).importFrom(TestUri(), FileFormat.YAML)
+                    entryStore(FakeLocalTextStore(), FakeDocumentStore())
+                        .importFrom(TestUri(), FileFormat.YAML)
                 }
                 .exceptionOrNull()
 
@@ -138,7 +104,7 @@ class EntryStoreTest {
         val exception =
             kotlin
                 .runCatching {
-                    entryStore(NullOutputDocumentStore())
+                    entryStore(FakeLocalTextStore(), NullOutputDocumentStore())
                         .exportTo(
                             TestUri(),
                             FileFormat.YAML,
@@ -165,24 +131,16 @@ class EntryStoreTest {
                 )
             )
         val documentStore = FakeDocumentStore()
-        val entryStore = entryStore(documentStore)
+        val store = entryStore(FakeLocalTextStore(), documentStore)
         val uri = TestUri()
         documentStore.documents[uri.toString()] = YamlCodec.encode(entries)
 
-        val imported = entryStore.importFrom(uri, FileFormat.YAML)
-        entryStore.exportTo(uri, FileFormat.YAML, imported)
+        val imported = store.importFrom(uri, FileFormat.YAML)
+        store.exportTo(uri, FileFormat.YAML, imported)
 
         val exported = documentStore.documents[uri.toString()]!!
         assertSamePersistedFields(entries, YamlCodec.decode(exported))
-        assertFalse(exported.startsWith("entries.enc"))
-    }
-
-    @Test
-    fun `default store construction does not initialize keystore`() {
-        val directory = Files.createTempDirectory("copy-note-entry-store-default-test").toFile()
-        directory.deleteOnExit()
-
-        EntryStore(TestApplication(directory))
+        assertTrue(exported.startsWith("- user:"))
     }
 
     @Test
@@ -197,42 +155,22 @@ class EntryStoreTest {
                 )
             )
         val documentStore = FakeDocumentStore()
-        val entryStore = entryStore(documentStore)
+        val store = entryStore(FakeLocalTextStore(), documentStore)
         val uri = TestUri()
         documentStore.documents[uri.toString()] = CsvCodec.encode(entries)
 
-        val imported = entryStore.importFrom(uri, FileFormat.CSV)
-        entryStore.exportTo(uri, FileFormat.CSV, imported)
+        val imported = store.importFrom(uri, FileFormat.CSV)
+        store.exportTo(uri, FileFormat.CSV, imported)
 
         val exported = documentStore.documents[uri.toString()]!!
         assertSamePersistedFields(entries, CsvCodec.decode(exported))
         assertTrue(exported.startsWith("user,pass,"))
     }
 
-    private fun entryStore(documentStore: DocumentStore): EntryStore =
-        EntryStore(
-            context = application,
-            storeFile = temporaryLegacyFile(),
-            encryptedStoreProvider = { FakeEncryptedTextStore() },
-            documentStore = documentStore,
-        )
-
-    private fun entryStore(storeFile: File, encryptedStore: EncryptedTextStore): EntryStore =
-        EntryStore(
-            context = application,
-            storeFile = storeFile,
-            encryptedStoreProvider = { encryptedStore },
-            documentStore = FakeDocumentStore(),
-        )
-
-    private fun temporaryLegacyFile(contents: String? = null): File {
-        val directory = Files.createTempDirectory("copy-note-entry-store-test").toFile()
-        return File(directory, "entries.yml").apply {
-            if (contents != null) writeText(contents)
-            deleteOnExit()
-            directory.deleteOnExit()
-        }
-    }
+    private fun entryStore(
+        localStore: LocalTextStore,
+        documentStore: DocumentStore = FakeDocumentStore(),
+    ): EntryStore = EntryStore(localStore, documentStore)
 
     private fun assertSamePersistedFields(expected: List<Entry>, actual: List<Entry>) {
         assertEquals(
@@ -241,43 +179,35 @@ class EntryStoreTest {
         )
     }
 
-    private class UndeletableFile(path: String) : File(path) {
-        override fun delete(): Boolean = false
-    }
-
     private class TestApplication(private val directory: File) : Application() {
         override fun getFilesDir(): File = directory
     }
 
-    private class FakeEncryptedTextStore(
+    private class FakeLocalTextStore(
         initialText: String? = null,
+        private val failReads: Boolean = false,
         private val failWrites: Boolean = false,
-    ) : EncryptedTextStore {
+    ) : LocalTextStore {
         var text: String? = initialText
 
-        override fun readText(): String? = text
-
-        override fun writeText(value: String) {
-            if (failWrites) throw EncryptedFileException("test write failure")
-            text = value
+        override fun readText(): String? {
+            if (failReads) {
+                throw EntryStorageException(
+                    operation = StorageOperation.LOAD,
+                    reason = StorageFailureReason.LOCAL_READ_FAILED,
+                )
+            }
+            return text
         }
 
-        override fun migratePlaintext(plaintextFile: File) {
+        override fun writeText(value: String) {
             if (failWrites) {
                 throw EntryStorageException(
-                    operation = StorageOperation.MIGRATE,
-                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                    operation = StorageOperation.SAVE,
+                    reason = StorageFailureReason.LOCAL_WRITE_FAILED,
                 )
             }
-            val plaintext = plaintextFile.readText()
-            writeText(plaintext)
-            if (readText() != plaintext) {
-                throw EntryStorageException(
-                    operation = StorageOperation.MIGRATE,
-                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                )
-            }
-            plaintextFile.delete()
+            text = value
         }
     }
 

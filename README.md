@@ -18,14 +18,12 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
   **Export app log** action.
-- Migrate legacy local data to encrypted storage automatically.
+- Keep entries in app-private local data between app launches.
 
 ## Security and privacy
 
 - Entries remain in app-private local storage.
-- Internal storage uses Android Keystore-backed AES-GCM encryption.
-- Legacy plaintext `entries.yml` data is migrated once after a successful
-  encrypted write.
+- Internal storage uses the app-private `entries.yml` file and is not encrypted.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values. The
   optional app log contains event metadata and sanitized error details only.
@@ -33,14 +31,13 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 ## Troubleshooting local storage
 
 - Restarting the app is safe and does not reset or replace local data.
-- If encrypted entries cannot be opened, use the **Import backup** action and
-  choose a YAML or CSV backup.
+- If local entries cannot be opened, use the **Import backup** action and choose
+  a YAML or CSV backup.
 - Exported YAML and CSV files are plaintext. Protect them like any other
   credential backup.
 - If support asks for diagnostics, use **Export app log** in the top bar and
   share only the resulting log file.
-- Reinstalling the app or clearing its data can remove the Android Keystore key,
-  which may make existing encrypted local data unrecoverable.
+- Clearing app data or uninstalling the app removes the app-private entries.
 
 ## Requirements
 
@@ -91,8 +88,7 @@ source .bin/env.sh
 The test suite covers:
 
 - YAML and CSV round trips.
-- Encrypted storage helpers.
-- Legacy plaintext migration.
+- App-private local storage persistence.
 - Entry ordering, search, copy state, import, and persistence transitions.
 - Add, edit, delete, and Android ViewModel construction behavior.
 

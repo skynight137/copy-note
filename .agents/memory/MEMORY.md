@@ -1,2 +1,0 @@
-- [Android Keystore JVM tests](android-keystore-jvm-tests.md) — keep Keystore boundary coverage device-side and use pure crypto or injected stores in local tests.
-- [Android Keystore AES-GCM IV handling](android-keystore-gcm-iv.md) — let Keystore generate encryption IVs; use stored IVs only for decryption.

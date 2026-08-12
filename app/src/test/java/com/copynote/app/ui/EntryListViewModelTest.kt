@@ -214,18 +214,8 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `keystore failure explains that encrypted storage is unavailable`() {
-        val viewModel = failingLoadViewModel(StorageFailureReason.KEYSTORE_UNAVAILABLE)
-
-        assertSafeNotice(
-            "Encrypted local storage is unavailable. Restart the app and try again.",
-            viewModel.message.value,
-        )
-    }
-
-    @Test
-    fun `unreadable encrypted data explains how to recover from backup`() {
-        val viewModel = failingLoadViewModel(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE)
+    fun `local read failure explains how to recover from backup`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LOCAL_READ_FAILED)
 
         assertSafeNotice(
             "Saved entries could not be opened. Import a YAML or CSV backup.",
@@ -234,23 +224,13 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `legacy migration failure explains that original data was kept`() {
-        val viewModel = failingLoadViewModel(StorageFailureReason.LEGACY_MIGRATION_FAILED)
-
-        assertSafeNotice(
-            "Existing local data could not be migrated. Your original data was kept.",
-            viewModel.message.value,
-        )
-    }
-
-    @Test
-    fun `encrypted write failure explains that entries were not saved`() {
+    fun `local write failure explains that entries were not saved`() {
         val viewModel =
             viewModel(
                 initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
                 store =
                     FailingEntryPersistence(
-                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED)
+                        saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED)
                     ),
             )
 
@@ -322,7 +302,7 @@ class EntryListViewModelTest {
                 saveFailure =
                     EntryStorageException(
                         operation = StorageOperation.SAVE,
-                        reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
+                        reason = StorageFailureReason.LOCAL_WRITE_FAILED,
                         cause = IllegalStateException("filesystem write failed"),
                     )
             )
@@ -337,15 +317,15 @@ class EntryListViewModelTest {
 
         val debugLog = store.exportedDebugLog.orEmpty()
         assertTrue(debugLog.contains("save failed"))
-        assertTrue(debugLog.contains("ENCRYPTED_WRITE_FAILED"))
+        assertTrue(debugLog.contains("LOCAL_WRITE_FAILED"))
         assertTrue(debugLog.contains("filesystem write failed"))
         assertFalse(debugLog.contains("alice@example.test"))
         assertFalse(debugLog.contains("secret"))
     }
 
     @Test
-    fun `unreadable encrypted data offers the import backup recovery action`() {
-        val viewModel = failingLoadViewModel(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE)
+    fun `local read failure offers the import backup recovery action`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LOCAL_READ_FAILED)
 
         assertEquals(
             StorageRecoveryAction.IMPORT_BACKUP,
@@ -359,20 +339,13 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `legacy migration failure offers the import backup recovery action`() {
-        val viewModel = failingLoadViewModel(StorageFailureReason.LEGACY_MIGRATION_FAILED)
-
-        assertEquals(StorageRecoveryAction.IMPORT_BACKUP, viewModel.notice.value?.action)
-    }
-
-    @Test
-    fun `encrypted write failure does not offer a recovery action`() {
+    fun `local write failure does not offer a recovery action`() {
         val viewModel =
             viewModel(
                 initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
                 store =
                     FailingEntryPersistence(
-                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED)
+                        saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED)
                     ),
             )
 
@@ -432,13 +405,10 @@ class EntryListViewModelTest {
         EntryStorageException(
             operation =
                 when (reason) {
-                    StorageFailureReason.KEYSTORE_UNAVAILABLE,
-                    StorageFailureReason.ENCRYPTED_DATA_UNREADABLE -> StorageOperation.LOAD
-                    StorageFailureReason.LEGACY_MIGRATION_FAILED -> StorageOperation.MIGRATE
-                    StorageFailureReason.ENCRYPTED_WRITE_FAILED -> StorageOperation.SAVE
+                    StorageFailureReason.LOCAL_READ_FAILED -> StorageOperation.LOAD
+                    StorageFailureReason.LOCAL_WRITE_FAILED -> StorageOperation.SAVE
                     StorageFailureReason.BACKUP_READ_FAILED -> StorageOperation.BACKUP_READ
                     StorageFailureReason.BACKUP_WRITE_FAILED -> StorageOperation.BACKUP_WRITE
-                    StorageFailureReason.LEGACY_DELETE_FAILED -> StorageOperation.LOAD
                 },
             reason = reason,
             cause = IllegalStateException("fixture alice@example.test secret"),

@@ -37,44 +37,25 @@ private class ContentResolverDocumentStore(private val context: Context) : Docum
     }
 }
 
-/**
- * Handles both:
- * - internal persistence (entries.yml in app-private storage, so the list survives between app
- *   launches without re-importing every time)
- * - explicit load/export to a user-chosen file via Storage Access Framework
- */
 class EntryStore
 internal constructor(
-    context: Context,
-    private val storeFile: File,
-    private val encryptedStoreProvider: () -> EncryptedTextStore,
+    private val localStore: LocalTextStore,
     private val documentStore: DocumentStore,
 ) : EntryPersistence {
 
     constructor(
         context: Context
     ) : this(
-        context = context,
-        storeFile = File(context.filesDir, "entries.yml"),
-        encryptedStoreProvider = { EncryptedFileStore(context) },
+        localStore = PlainTextFileStore(File(context.filesDir, "entries.yml")),
         documentStore = ContentResolverDocumentStore(context),
     )
 
     override fun load(): List<Entry> {
-        val encryptedStore = encryptedStoreProvider()
-        encryptedStore.readText()?.let { encrypted ->
-            removeLegacyFileIfPresent()
-            return YamlCodec.decode(encrypted)
-        }
-        if (!storeFile.exists()) return emptyList()
-
-        val plaintext = storeFile.readText()
-        encryptedStore.migratePlaintext(storeFile)
-        return YamlCodec.decode(plaintext)
+        return localStore.readText()?.let(YamlCodec::decode).orEmpty()
     }
 
     override fun save(entries: List<Entry>) {
-        encryptedStoreProvider().writeText(YamlCodec.encode(entries))
+        localStore.writeText(YamlCodec.encode(entries))
     }
 
     override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
@@ -115,15 +96,6 @@ internal constructor(
                 operation = StorageOperation.BACKUP_WRITE,
                 reason = StorageFailureReason.BACKUP_WRITE_FAILED,
                 cause = error,
-            )
-        }
-    }
-
-    private fun removeLegacyFileIfPresent() {
-        if (storeFile.exists() && !storeFile.delete()) {
-            throw EntryStorageException(
-                operation = StorageOperation.LOAD,
-                reason = StorageFailureReason.LEGACY_DELETE_FAILED,
             )
         }
     }

@@ -37,7 +37,7 @@
 
 - [ ] **Step 1: Rewrite the root README around Copy Note**
 
-Document the actual app capabilities: encrypted local persistence, legacy `entries.yml` migration, search/list management, pinning, one-tap copy, password reveal, YAML/CSV import, and YAML/CSV export. Keep the current toolchain build command and link to the release/contribution docs.
+Document the actual app capabilities: app-private local persistence, search/list management, pinning, one-tap copy, password reveal, YAML/CSV import, and YAML/CSV export. Keep the current toolchain build command and link to the release/contribution docs.
 
 - [ ] **Step 2: Update the documentation index and release guide**
 

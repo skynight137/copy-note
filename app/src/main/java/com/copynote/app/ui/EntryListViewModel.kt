@@ -301,22 +301,24 @@ class EntryListViewModel(
 
     private fun recordDebug(event: String, error: Throwable? = null) {
         val errorDetails =
-            error?.let {
-                val classification =
-                    (it as? EntryStorageException)?.let { storageError ->
-                        " operation=${storageError.operation} reason=${storageError.reason}"
-                    }
-                        .orEmpty()
-                val causes =
-                    generateSequence(it) { cause -> cause.cause }
-                        .take(4)
-                        .joinToString(" <- ") { cause ->
-                            val message = cause.message?.replace(Regex("\\s+"), " ")?.take(240)
-                            if (message.isNullOrBlank()) cause::class.java.name
-                            else "${cause::class.java.name}: $message"
-                        }
-                " |$classification causes=$causes"
-            }
+            error
+                ?.let {
+                    val classification =
+                        (it as? EntryStorageException)
+                            ?.let { storageError ->
+                                " operation=${storageError.operation} reason=${storageError.reason}"
+                            }
+                            .orEmpty()
+                    val causes =
+                        generateSequence(it) { cause -> cause.cause }
+                            .take(4)
+                            .joinToString(" <- ") { cause ->
+                                val message = cause.message?.replace(Regex("\\s+"), " ")?.take(240)
+                                if (message.isNullOrBlank()) cause::class.java.name
+                                else "${cause::class.java.name}: $message"
+                            }
+                    " |$classification causes=$causes"
+                }
                 .orEmpty()
         synchronized(debugEvents) {
             if (debugEvents.size >= MAX_DEBUG_EVENTS) {
@@ -338,22 +340,14 @@ class EntryListViewModel(
     private fun EntryStorageException.userNotice(): StorageNotice {
         val action =
             when (reason) {
-                StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
-                StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                StorageFailureReason.LEGACY_DELETE_FAILED -> StorageRecoveryAction.IMPORT_BACKUP
+                StorageFailureReason.LOCAL_READ_FAILED -> StorageRecoveryAction.IMPORT_BACKUP
                 else -> null
             }
         val text =
             when (reason) {
-                StorageFailureReason.KEYSTORE_UNAVAILABLE ->
-                    "Encrypted local storage is unavailable. Restart the app and try again."
-                StorageFailureReason.ENCRYPTED_DATA_UNREADABLE ->
+                StorageFailureReason.LOCAL_READ_FAILED ->
                     "Saved entries could not be opened. Import a YAML or CSV backup."
-                StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                StorageFailureReason.LEGACY_DELETE_FAILED ->
-                    "Existing local data could not be migrated. Your original data was kept."
-                StorageFailureReason.ENCRYPTED_WRITE_FAILED ->
-                    "Entries could not be saved. Try again."
+                StorageFailureReason.LOCAL_WRITE_FAILED -> "Entries could not be saved. Try again."
                 StorageFailureReason.BACKUP_READ_FAILED ->
                     "The backup could not be opened. Choose another file."
                 StorageFailureReason.BACKUP_WRITE_FAILED ->
@@ -361,5 +355,4 @@ class EntryListViewModel(
             }
         return StorageNotice(text = text, action = action)
     }
-
 }
