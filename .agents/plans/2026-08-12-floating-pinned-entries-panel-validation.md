@@ -1,6 +1,6 @@
 # Validation plan: floating pinned entries panel
 
-**Status:** Proposed
+**Status:** Automated verification complete; device checks pending
 **Parent plan:** `.agents/plans/2026-08-12-floating-pinned-entries-panel.md`
 
 ## Purpose
@@ -62,10 +62,16 @@ Run on at least one Android emulator or device:
 
 ## Completion evidence
 
-Record:
+Automated verification completed on August 12, 2026:
 
-- The selected layout strategy and why it avoids nested scrolling.
-- Unit/Compose test results.
-- The `check` and debug APK build result.
+- The fixed panel uses one regular `LazyColumn` and a remembered
+  `LazyListState`; no nested vertical scrolling was introduced.
+- Search-filtered pinned content, collapsed/expanded state, copy actions, and
+  pin/unpin callbacks are wired to the existing ViewModel.
+- `./gradlew check :app:assembleDebug --no-daemon --stacktrace` passed,
+  including Spotless, unit tests, lint, and debug APK assembly.
+
+Still pending:
+
 - Device observations for empty, collapsed, expanded, scrolled, filtered, and
   pin/unpin states.

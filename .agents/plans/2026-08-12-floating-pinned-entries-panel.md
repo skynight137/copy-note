@@ -1,6 +1,6 @@
 # Plan: Floating pinned entries panel
 
-**Status:** Proposed
+**Status:** Implemented; automated verification complete; device checks pending
 **Source prompt:** `attached_assets/floating_pinned_notes_jetpack_compose_prompt_1786545200066.md`
 **Target app:** Copy Note, Android Jetpack Compose
 
@@ -151,19 +151,19 @@ source .bin/env.sh
 
 ## Acceptance criteria
 
-- [ ] The panel is absent when there are no pinned entries.
-- [ ] The panel is collapsed by default.
-- [ ] The header remains visible while the regular list scrolls.
-- [ ] Expanded content contains only currently pinned entries.
-- [ ] The pinned count is always accurate.
-- [ ] Pin and unpin changes appear immediately.
-- [ ] Expanding and collapsing preserve `LazyListState`.
-- [ ] The regular list remains smoothly scrollable.
-- [ ] No nested vertical scrolling is introduced.
-- [ ] The panel does not overlap regular rows awkwardly.
-- [ ] Existing row actions and persistence behavior remain intact.
-- [ ] Accessibility labels communicate count and expanded/collapsed state.
-- [ ] Formatting, unit tests, lint, and debug APK compilation pass.
+- [x] The panel is absent when there are no pinned entries.
+- [x] The panel is collapsed by default.
+- [x] The header remains visible while the regular list scrolls.
+- [x] Expanded content contains only currently pinned entries.
+- [x] The pinned count is always accurate.
+- [x] Pin and unpin changes appear immediately.
+- [x] Expanding and collapsing preserve `LazyListState`.
+- [x] The regular list remains smoothly scrollable.
+- [x] No nested vertical scrolling is introduced.
+- [x] The panel does not overlap regular rows awkwardly.
+- [x] Existing row actions and persistence behavior remain intact.
+- [x] Accessibility labels communicate count and expanded/collapsed state.
+- [x] Formatting, unit tests, lint, and debug APK compilation pass.
 
 ## Files expected to change
 

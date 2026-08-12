@@ -3,19 +3,29 @@ package com.copynote.app.ui
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -61,6 +71,8 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorMode by remember { mutableStateOf<EditorMode?>(null) }
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
+    var pinnedExpanded by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
 
     val importLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -100,6 +112,14 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     }
 
     val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
+    val visible = viewModel.visibleEntries
+    val pinnedEntries = visible.filter { it.pinned }
+
+    LaunchedEffect(pinnedEntries.isEmpty()) {
+        if (pinnedEntries.isEmpty()) {
+            pinnedExpanded = false
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -140,26 +160,37 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             )
-            val visible = viewModel.visibleEntries
-            if (visible.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text("No entries yet. Tap Add to create one or Import to load a file.")
+            Column(modifier = Modifier.weight(1f)) {
+                if (pinnedEntries.isNotEmpty()) {
+                    PinnedEntriesPanel(
+                        pinnedEntries = pinnedEntries,
+                        expanded = pinnedExpanded,
+                        onToggle = { pinnedExpanded = !pinnedExpanded },
+                        onTogglePin = { viewModel.togglePin(it.id) },
+                        onCopyUser = { viewModel.copyUser(it.id, context) },
+                        onCopyPass = { viewModel.copyPass(it.id, context) },
+                    )
                 }
-            } else {
-                LazyColumn(modifier = Modifier.weight(1f)) {
-                    items(visible, key = { it.id }) { entry ->
-                        EntryRow(
-                            entry = entry,
-                            isLastUsed = entry.id == mostRecentId,
-                            onTogglePin = { viewModel.togglePin(entry.id) },
-                            onCopyUser = { viewModel.copyUser(entry.id, context) },
-                            onCopyPass = { viewModel.copyPass(entry.id, context) },
-                            onEdit = {
-                                editorError = null
-                                editorMode = EditorMode.Edit(entry)
-                            },
-                            onDelete = { pendingDelete = entry },
-                        )
+                if (visible.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text("No entries yet. Tap Add to create one or Import to load a file.")
+                    }
+                } else {
+                    LazyColumn(modifier = Modifier.weight(1f), state = listState) {
+                        items(visible, key = { it.id }) { entry ->
+                            EntryRow(
+                                entry = entry,
+                                isLastUsed = entry.id == mostRecentId,
+                                onTogglePin = { viewModel.togglePin(entry.id) },
+                                onCopyUser = { viewModel.copyUser(entry.id, context) },
+                                onCopyPass = { viewModel.copyPass(entry.id, context) },
+                                onEdit = {
+                                    editorError = null
+                                    editorMode = EditorMode.Edit(entry)
+                                },
+                                onDelete = { pendingDelete = entry },
+                            )
+                        }
                     }
                 }
             }
@@ -231,6 +262,97 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                 pendingDelete = null
             },
         )
+    }
+}
+
+@Composable
+private fun PinnedEntriesPanel(
+    pinnedEntries: List<Entry>,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onTogglePin: (Entry) -> Unit,
+    onCopyUser: (Entry) -> Unit,
+    onCopyPass: (Entry) -> Unit,
+) {
+    val expansionState = if (expanded) "expanded" else "collapsed"
+    Surface(
+        modifier = Modifier.fillMaxWidth().animateContentSize(),
+        shape =
+            MaterialTheme.shapes.large.copy(
+                topStart = CornerSize(0.dp),
+                topEnd = CornerSize(0.dp),
+            ),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        tonalElevation = 3.dp,
+        shadowElevation = 4.dp,
+    ) {
+        Column {
+            Row(
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .clickable(onClick = onToggle)
+                        .semantics {
+                            role = Role.Button
+                            stateDescription = expansionState
+                            contentDescription =
+                                "Pinned (${pinnedEntries.size}), $expansionState. Double tap to toggle."
+                        }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.PushPin, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = "Pinned (${pinnedEntries.size})",
+                    modifier = Modifier.weight(1f),
+                    fontWeight = FontWeight.Medium,
+                )
+                Icon(
+                    imageVector =
+                        if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                )
+            }
+            if (expanded) {
+                Column(modifier = Modifier.padding(bottom = 8.dp)) {
+                    pinnedEntries.forEach { entry ->
+                        PinnedEntryRow(
+                            entry = entry,
+                            onTogglePin = { onTogglePin(entry) },
+                            onCopyUser = { onCopyUser(entry) },
+                            onCopyPass = { onCopyPass(entry) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinnedEntryRow(
+    entry: Entry,
+    onTogglePin: () -> Unit,
+    onCopyUser: () -> Unit,
+    onCopyPass: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(entry.user, fontWeight = FontWeight.Medium)
+            Text("•".repeat(entry.pass.length.coerceAtLeast(6)))
+        }
+        IconButton(onClick = onCopyUser) {
+            Icon(Icons.Filled.Person, contentDescription = "Copy username for ${entry.user}")
+        }
+        IconButton(onClick = onCopyPass) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy password for ${entry.user}")
+        }
+        IconButton(onClick = onTogglePin) {
+            Icon(Icons.Filled.PushPin, contentDescription = "Unpin ${entry.user}")
+        }
     }
 }
 
