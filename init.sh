@@ -3,14 +3,14 @@
 set -euo pipefail
 
 # skills
-npx -y skills
-for skill in \
-  affaan-m/everything-claude-code \
-  obra/superpowers \
-  # addyosmani/agent-skills
-do
-  npx skills add "$skill" --y
-done
+#npx -y skills
+#for skill in \
+#  affaan-m/everything-claude-code \
+#  obra/superpowers \
+#  addyosmani/agent-skills
+#do
+#  npx skills add "$skill" --y
+#done
 
 # GH Config
 git config --global user.name "skynight137"
