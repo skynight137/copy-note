@@ -32,7 +32,7 @@ class CsvCodecTest {
             lastUsedAt,user,pass,pinned
             1725000000123,"alice,admin@example.test","secret",true
             ,bob@example.test,"plain",false
-        """
+            """
                 .trimIndent()
                 .replace("\n", "\r\n")
 
@@ -60,7 +60,7 @@ class CsvCodecTest {
                 """
                 user,pass
                 alice@example.test,secret
-            """
+                """
                     .trimIndent()
             )
 
@@ -77,7 +77,7 @@ class CsvCodecTest {
                     """
                     username,password
                     alice@example.test,secret
-                """
+                    """
                         .trimIndent()
                 )
                 .isEmpty()
@@ -91,7 +91,7 @@ class CsvCodecTest {
                     """
                     user,pass
                     "alice@example.test,secret
-                """
+                    """
                         .trimIndent()
                 )
                 .isEmpty()

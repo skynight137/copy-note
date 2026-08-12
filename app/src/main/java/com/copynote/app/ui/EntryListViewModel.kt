@@ -8,11 +8,13 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.copynote.app.data.EntryPersistence
-import com.copynote.app.data.EntryStore
 import com.copynote.app.data.EntryStorageException
+import com.copynote.app.data.EntryStore
 import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.model.Entry
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,8 +23,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.util.concurrent.atomic.AtomicLong
-import kotlin.coroutines.cancellation.CancellationException
 
 interface ClipboardGateway {
     fun copy(context: Context, label: String, text: String)
@@ -35,7 +35,7 @@ sealed interface ValidationResult {
 }
 
 enum class StorageRecoveryAction(val label: String) {
-    IMPORT_BACKUP("Import backup"),
+    IMPORT_BACKUP("Import backup")
 }
 
 data class StorageNotice(
@@ -59,14 +59,15 @@ class EntryListViewModel(
     initialEntries: List<Entry>? = null,
 ) : AndroidViewModel(application) {
 
-    constructor(application: Application) :
-        this(
-            application = application,
-            store = EntryStore(application),
-            clipboard = AndroidClipboardGateway(),
-            dispatcher = Dispatchers.IO,
-            initialEntries = null,
-        )
+    constructor(
+        application: Application
+    ) : this(
+        application = application,
+        store = EntryStore(application),
+        clipboard = AndroidClipboardGateway(),
+        dispatcher = Dispatchers.IO,
+        initialEntries = null,
+    )
 
     private companion object {
         const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
@@ -249,8 +250,7 @@ class EntryListViewModel(
             when (reason) {
                 StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
                 StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                StorageFailureReason.LEGACY_DELETE_FAILED ->
-                    StorageRecoveryAction.IMPORT_BACKUP
+                StorageFailureReason.LEGACY_DELETE_FAILED -> StorageRecoveryAction.IMPORT_BACKUP
                 else -> null
             }
         val text =
@@ -262,7 +262,8 @@ class EntryListViewModel(
                 StorageFailureReason.LEGACY_MIGRATION_FAILED,
                 StorageFailureReason.LEGACY_DELETE_FAILED ->
                     "Existing local data could not be migrated. Your original data was kept."
-                StorageFailureReason.ENCRYPTED_WRITE_FAILED -> "Entries could not be saved. Try again."
+                StorageFailureReason.ENCRYPTED_WRITE_FAILED ->
+                    "Entries could not be saved. Try again."
                 StorageFailureReason.BACKUP_READ_FAILED ->
                     "The backup could not be opened. Choose another file."
                 StorageFailureReason.BACKUP_WRITE_FAILED ->

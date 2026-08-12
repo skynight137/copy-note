@@ -47,7 +47,7 @@ class YamlCodecTest {
               pinned: true
               lastUsedAt: null
 
-        """
+            """
                 .trimIndent()
 
         val entries = YamlCodec.decode(yaml)

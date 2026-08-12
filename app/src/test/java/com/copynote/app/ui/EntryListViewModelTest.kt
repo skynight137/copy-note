@@ -10,12 +10,12 @@ import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.asCoroutineDispatcher
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -250,7 +250,7 @@ class EntryListViewModelTest {
                 initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
                 store =
                     FailingEntryPersistence(
-                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED),
+                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED)
                     ),
             )
 
@@ -265,13 +265,16 @@ class EntryListViewModelTest {
             viewModel(
                 store =
                     FailingEntryPersistence(
-                        importFailure = storageFailure(StorageFailureReason.BACKUP_READ_FAILED),
-                    ),
+                        importFailure = storageFailure(StorageFailureReason.BACKUP_READ_FAILED)
+                    )
             )
 
         viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
 
-        assertSafeNotice("The backup could not be opened. Choose another file.", viewModel.message.value)
+        assertSafeNotice(
+            "The backup could not be opened. Choose another file.",
+            viewModel.message.value,
+        )
     }
 
     @Test
@@ -280,8 +283,8 @@ class EntryListViewModelTest {
             viewModel(
                 store =
                     FailingEntryPersistence(
-                        exportFailure = storageFailure(StorageFailureReason.BACKUP_WRITE_FAILED),
-                    ),
+                        exportFailure = storageFailure(StorageFailureReason.BACKUP_WRITE_FAILED)
+                    )
             )
 
         viewModel.exportTo(TestUri(), FileFormat.CSV)
@@ -321,7 +324,7 @@ class EntryListViewModelTest {
                 initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
                 store =
                     FailingEntryPersistence(
-                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED),
+                        saveFailure = storageFailure(StorageFailureReason.ENCRYPTED_WRITE_FAILED)
                     ),
             )
 
@@ -382,8 +385,7 @@ class EntryListViewModelTest {
             operation =
                 when (reason) {
                     StorageFailureReason.KEYSTORE_UNAVAILABLE,
-                    StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
-                        -> StorageOperation.LOAD
+                    StorageFailureReason.ENCRYPTED_DATA_UNREADABLE -> StorageOperation.LOAD
                     StorageFailureReason.LEGACY_MIGRATION_FAILED -> StorageOperation.MIGRATE
                     StorageFailureReason.ENCRYPTED_WRITE_FAILED -> StorageOperation.SAVE
                     StorageFailureReason.BACKUP_READ_FAILED -> StorageOperation.BACKUP_READ

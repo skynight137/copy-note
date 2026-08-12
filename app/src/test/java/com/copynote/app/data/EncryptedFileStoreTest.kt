@@ -43,9 +43,11 @@ class EncryptedFileStoreTest {
     fun `tampered ciphertext classification preserves a generic message`() {
         val cipher = testCipher()
         val exception =
-            kotlin.runCatching {
-                cipher.decrypt(byteArrayOf(12) + ByteArray(12) + ByteArray(1))
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    cipher.decrypt(byteArrayOf(12) + ByteArray(12) + ByteArray(1))
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EncryptedFileException)
         exception as EncryptedFileException
@@ -57,13 +59,15 @@ class EncryptedFileStoreTest {
     @Test
     fun `encrypted write failure is classified as encrypted write failed`() {
         val exception =
-            kotlin.runCatching {
-                throw EntryStorageException(
-                    operation = StorageOperation.SAVE,
-                    reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
-                    cause = IllegalStateException("test write failure"),
-                )
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    throw EntryStorageException(
+                        operation = StorageOperation.SAVE,
+                        reason = StorageFailureReason.ENCRYPTED_WRITE_FAILED,
+                        cause = IllegalStateException("test write failure"),
+                    )
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException

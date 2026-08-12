@@ -47,9 +47,11 @@ class EntryStoreTest {
         val encryptedStore = FakeEncryptedTextStore(YamlCodec.encode(entries))
 
         val exception =
-            kotlin.runCatching {
-                entryStore(legacyFile, encryptedStore).load()
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    entryStore(legacyFile, encryptedStore).load()
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
@@ -77,9 +79,11 @@ class EntryStoreTest {
         val encryptedStore = FakeEncryptedTextStore(failWrites = true)
 
         val exception =
-            kotlin.runCatching {
-                entryStore(legacyFile, encryptedStore).load()
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    entryStore(legacyFile, encryptedStore).load()
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
@@ -97,9 +101,11 @@ class EntryStoreTest {
         val encryptedStore = FakeEncryptedTextStore(failWrites = true)
 
         val exception =
-            kotlin.runCatching {
-                entryStore(legacyFile, encryptedStore).load()
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    entryStore(legacyFile, encryptedStore).load()
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
@@ -115,9 +121,11 @@ class EntryStoreTest {
     @Test
     fun `backup import reports read failure when document stream is missing`() {
         val exception =
-            kotlin.runCatching {
-                entryStore(FakeDocumentStore()).importFrom(TestUri(), FileFormat.YAML)
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    entryStore(FakeDocumentStore()).importFrom(TestUri(), FileFormat.YAML)
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException
@@ -128,13 +136,16 @@ class EntryStoreTest {
     @Test
     fun `backup export reports write failure when document stream is missing`() {
         val exception =
-            kotlin.runCatching {
-                entryStore(NullOutputDocumentStore()).exportTo(
-                    TestUri(),
-                    FileFormat.YAML,
-                    emptyList(),
-                )
-            }.exceptionOrNull()
+            kotlin
+                .runCatching {
+                    entryStore(NullOutputDocumentStore())
+                        .exportTo(
+                            TestUri(),
+                            FileFormat.YAML,
+                            emptyList(),
+                        )
+                }
+                .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         exception as EntryStorageException

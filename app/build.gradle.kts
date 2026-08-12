@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.spotless)
     signing
 }
 
@@ -56,16 +57,17 @@ android {
             }
 
             val keystoreFile = file("keystore.jks")
-            signingConfig = if (project.hasProperty("signAsDebug") || !keystoreFile.exists()) {
-                signingConfigs.getByName("debug")
-            } else {
-                signingConfigs.create("release") {
-                    storeFile = keystoreFile
-                    storePassword = System.getenv("KEYSTORE_PASSWORD")
-                    keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
-                    keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
+            signingConfig =
+                if (project.hasProperty("signAsDebug") || !keystoreFile.exists()) {
+                    signingConfigs.getByName("debug")
+                } else {
+                    signingConfigs.create("release") {
+                        storeFile = keystoreFile
+                        storePassword = System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
+                        keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
+                    }
                 }
-            }
         }
     }
 
@@ -95,5 +97,42 @@ base.archivesName.set(rootProject.name)
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_24
+    }
+}
+
+spotless {
+    kotlin {
+        target("**/*.kt")
+        targetExclude("**/build/**/*.kt")
+        ktfmt().kotlinlangStyle()
+    }
+    kotlinGradle {
+        target("**/*.kts")
+        targetExclude("**/build/**/*.kts")
+        ktfmt().kotlinlangStyle()
+    }
+    // Beyond Kotlin/Gradle-DSL: every other tracked file type, kept to
+    // trailing-whitespace + final-newline hygiene rather than a full
+    // reformat. Tried Spotless's real formatters first (Jackson for
+    // JSON/YAML, eclipseWtp for XML) and reverted them — Jackson
+    // re-serializes from a parsed model, so it silently deletes every
+    // YAML/JSON comment, and eclipseWtp's default profile flattens
+    // AndroidManifest.xml's hand-indented structure onto one
+    // attribute-per-line with no indent. Both made the repo look worse,
+    // not better, so whitespace-only it is: always safe, still a visible
+    // cleanup.
+    format("misc") {
+        target(
+            "*.json",
+            ".github/**/*.yml",
+            "app/src/**/*.xml",
+            "*.md",
+            "*.gitignore",
+            "*.properties",
+            "*.sh",
+        )
+        targetExclude("package-lock.json", "CHANGELOG.md")
+        trimTrailingWhitespace()
+        endWithNewline()
     }
 }

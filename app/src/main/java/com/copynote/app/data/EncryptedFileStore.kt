@@ -109,15 +109,16 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
 
     override fun migratePlaintext(plaintextFile: File) {
         if (!plaintextFile.exists()) return
-        val plaintext = try {
-            plaintextFile.readText()
-        } catch (error: Exception) {
-            throw EntryStorageException(
-                operation = StorageOperation.MIGRATE,
-                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                cause = error,
-            )
-        }
+        val plaintext =
+            try {
+                plaintextFile.readText()
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.MIGRATE,
+                    reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                    cause = error,
+                )
+            }
         try {
             writeText(plaintext)
             if (readText() != plaintext) {
