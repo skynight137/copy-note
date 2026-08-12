@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=github-repository.sh
+source "${SCRIPT_DIR}/github-repository.sh"
+
+assert_repository() {
+  local remote="$1"
+  local expected="$2"
+  local actual
+
+  actual="$(github_repository_from_remote "${remote}")"
+  if [[ "${actual}" != "${expected}" ]]; then
+    echo "Expected '${expected}' for remote '${remote}', got '${actual}'" >&2
+    exit 1
+  fi
+}
+
+assert_repository_name() {
+  local input="$1"
+  local expected="$2"
+  local actual
+
+  actual="$(github_repository_from_name "${input}")"
+  if [[ "${actual}" != "${expected}" ]]; then
+    echo "Expected '${expected}' for repository name '${input}', got '${actual}'" >&2
+    exit 1
+  fi
+}
+
+authenticated_remote="https://user""%3A""pass@github.com/skynight137/base-app.git"
+assert_repository \
+  "${authenticated_remote}" \
+  "skynight137/base-app"
+assert_repository \
+  "https://github.com/skynight137/base-app.git" \
+  "skynight137/base-app"
+assert_repository \
+  "git@github.com:skynight137/base-app.git" \
+  "skynight137/base-app"
+assert_repository \
+  "ssh://git@github.com/skynight137/base-app.git" \
+  "skynight137/base-app"
+
+if github_repository_from_remote "https://example.com/other/project.git" >/dev/null; then
+  echo "Expected non-GitHub remotes to be rejected" >&2
+  exit 1
+fi
+
+assert_repository_name "skynight137/base-app" "skynight137/base-app"
+if github_repository_from_name "token@gitlab.example:owner/repo" >/dev/null; then
+  echo "Expected malformed repository names to be rejected" >&2
+  exit 1
+fi
+
+[[ "$(github_repository_for_release "actions-owner/actions-repo" "https://wrong-owner/wrong-repo.git")" == "actions-owner/actions-repo" ]]
+[[ "$(github_repository_for_release "" "${authenticated_remote}")" == "skynight137/base-app" ]]
+[[ "$(github_repository_for_release "" "https://example.com/other/project.git")" == "OWNER/REPOSITORY" ]]
+[[ "$(github_repository_for_release "token@gitlab.example:owner/repo" "")" == "OWNER/REPOSITORY" ]]
+
+echo "GitHub repository parsing tests passed"
