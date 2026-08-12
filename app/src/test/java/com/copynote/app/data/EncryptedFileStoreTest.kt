@@ -3,9 +3,11 @@ package com.copynote.app.data
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
+import javax.crypto.Cipher
 import javax.crypto.spec.SecretKeySpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +32,15 @@ class EncryptedFileStoreTest {
         val second = cipher.encrypt(plaintext)
 
         assertFalse(first.contentEquals(second))
+    }
+
+    @Test
+    fun `encryption asks the cipher provider to generate the IV`() {
+        val initializer = RecordingCipherInitializer()
+
+        AesGcmCipher(testKey(), initializer).encrypt("sample text")
+
+        assertNull(initializer.encryptionIv)
     }
 
     @Test(expected = EncryptedFileException::class)
@@ -116,8 +127,29 @@ class EncryptedFileStoreTest {
     }
 
     private fun testCipher(): AesGcmCipher {
+        return AesGcmCipher(testKey())
+    }
+
+    private fun testKey(): SecretKeySpec {
         val keyBytes = "0123456789abcdef0123456789abcdef".toByteArray(StandardCharsets.UTF_8)
-        return AesGcmCipher(SecretKeySpec(keyBytes, "AES"))
+        return SecretKeySpec(keyBytes, "AES")
+    }
+
+    private class RecordingCipherInitializer : AesGcmCipherInitializer {
+        var encryptionIv: ByteArray? = ByteArray(0)
+
+        override fun initialize(mode: Int, key: javax.crypto.SecretKey, iv: ByteArray?): Cipher {
+            if (mode == Cipher.ENCRYPT_MODE) {
+                encryptionIv = iv
+            }
+            return Cipher.getInstance("AES/GCM/NoPadding").apply {
+                if (mode == Cipher.ENCRYPT_MODE) {
+                    init(mode, key)
+                } else {
+                    init(mode, key, javax.crypto.spec.GCMParameterSpec(128, requireNotNull(iv)))
+                }
+            }
+        }
     }
 
     private class RenameWithoutOverwriteFile(path: String) : File(path) {

@@ -7,7 +7,6 @@ import java.io.File
 import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
-import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -22,6 +21,26 @@ internal interface EncryptedTextStore {
     fun writeText(value: String)
 
     fun migratePlaintext(plaintextFile: File)
+}
+
+internal fun interface AesGcmCipherInitializer {
+    fun initialize(mode: Int, key: SecretKey, iv: ByteArray?): Cipher
+}
+
+private object DefaultAesGcmCipherInitializer : AesGcmCipherInitializer {
+    override fun initialize(mode: Int, key: SecretKey, iv: ByteArray?): Cipher {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        if (mode == Cipher.ENCRYPT_MODE) {
+            cipher.init(mode, key)
+        } else {
+            cipher.init(
+                mode,
+                key,
+                GCMParameterSpec(128, requireNotNull(iv)),
+            )
+        }
+        return cipher
+    }
 }
 
 internal fun replaceFile(source: File, target: File) {
@@ -63,14 +82,16 @@ internal fun replaceFile(source: File, target: File) {
     backup.delete()
 }
 
-internal class AesGcmCipher(private val key: SecretKey) {
+internal class AesGcmCipher(
+    private val key: SecretKey,
+    private val cipherInitializer: AesGcmCipherInitializer = DefaultAesGcmCipherInitializer,
+) {
 
     fun encrypt(value: String): ByteArray {
         return try {
-            val iv = ByteArray(IV_SIZE)
-            SecureRandom().nextBytes(iv)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(TAG_SIZE_BITS, iv))
+            val cipher = cipherInitializer.initialize(Cipher.ENCRYPT_MODE, key, null)
+            val iv = cipher.iv
+            require(iv.size == IV_SIZE) { "Unsupported IV size" }
             val ciphertext = cipher.doFinal(value.toByteArray(StandardCharsets.UTF_8))
             byteArrayOf(IV_SIZE.toByte()) + iv + ciphertext
         } catch (error: Exception) {
@@ -87,8 +108,7 @@ internal class AesGcmCipher(private val key: SecretKey) {
             require(encrypted.size > 1 + ivSize) { "Missing ciphertext" }
             val iv = encrypted.copyOfRange(1, 1 + ivSize)
             val ciphertext = encrypted.copyOfRange(1 + ivSize, encrypted.size)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(TAG_SIZE_BITS, iv))
+            val cipher = cipherInitializer.initialize(Cipher.DECRYPT_MODE, key, iv)
             String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8)
         } catch (error: EncryptedFileException) {
             throw error
@@ -99,8 +119,6 @@ internal class AesGcmCipher(private val key: SecretKey) {
 
     private companion object {
         const val IV_SIZE = 12
-        const val TAG_SIZE_BITS = 128
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
     }
 }
 
