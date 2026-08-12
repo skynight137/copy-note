@@ -67,17 +67,7 @@ internal constructor(
         if (!storeFile.exists()) return emptyList()
 
         val plaintext = storeFile.readText()
-        try {
-            encryptedStore.migratePlaintext(storeFile)
-        } catch (error: EntryStorageException) {
-            throw error
-        } catch (error: Exception) {
-            throw EntryStorageException(
-                operation = StorageOperation.MIGRATE,
-                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
-                cause = error,
-            )
-        }
+        encryptedStore.migratePlaintext(storeFile)
         return YamlCodec.decode(plaintext)
     }
 

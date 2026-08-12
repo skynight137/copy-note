@@ -40,33 +40,19 @@ class EncryptedFileStoreTest {
     }
 
     @Test
-    fun `decrypt failure is classified as encrypted data unreadable`() {
+    fun `tampered ciphertext classification preserves a generic message`() {
+        val cipher = testCipher()
         val exception =
             kotlin.runCatching {
-                val store = fakeEncryptedStore()
-                store.readText()
+                cipher.decrypt(byteArrayOf(12) + ByteArray(12) + ByteArray(1))
             }.exceptionOrNull()
 
-        assertTrue(exception is EntryStorageException)
-        exception as EntryStorageException
-        assertEquals(StorageOperation.LOAD, exception.operation)
-        assertEquals(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE, exception.reason)
-        assertEquals("Local storage operation failed", exception.message)
+        assertTrue(exception is EncryptedFileException)
+        exception as EncryptedFileException
+        assertEquals("Unable to decrypt local data", exception.message)
+        assertFalse(exception.message!!.contains("alice@example.test"))
+        assertFalse(exception.message!!.contains("sample"))
     }
-
-    private fun fakeEncryptedStore(): EncryptedTextStore =
-        object : EncryptedTextStore {
-            override fun readText(): String? {
-                throw EntryStorageException(
-                    operation = StorageOperation.LOAD,
-                    reason = StorageFailureReason.ENCRYPTED_DATA_UNREADABLE,
-                )
-            }
-
-            override fun writeText(value: String) = Unit
-
-            override fun migratePlaintext(plaintextFile: java.io.File): Boolean = false
-        }
 
     @Test
     fun `encrypted write failure is classified as encrypted write failed`() {
@@ -88,6 +74,71 @@ class EncryptedFileStoreTest {
             exception.toString().contains("alice@example.test") ||
                 exception.toString().contains("sample")
         )
+    }
+
+    @Test
+    fun `encrypted store boundary classifies unreadable ciphertext`() {
+        val context = FakeContext(tamperedEncryptedBytes = byteArrayOf(12) + ByteArray(12) + ByteArray(1))
+        val store = EncryptedFileStore(context)
+
+        val exception =
+            kotlin.runCatching {
+                store.readText()
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.LOAD, exception.operation)
+        assertEquals(StorageFailureReason.ENCRYPTED_DATA_UNREADABLE, exception.reason)
+        assertEquals("Local storage operation failed", exception.message)
+        assertFalse(exception.toString().contains("alice@example.test"))
+        assertFalse(exception.toString().contains("sample"))
+    }
+
+    @Test
+    fun `encrypted store boundary classifies write failures without leaking plaintext`() {
+        val context = FakeContext(failEncryptedWrite = true)
+        val store = EncryptedFileStore(context)
+        val plaintext = "user: alice@example.test\npass: sample"
+
+        val exception =
+            kotlin.runCatching {
+                store.writeText(plaintext)
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.SAVE, exception.operation)
+        assertEquals(StorageFailureReason.ENCRYPTED_WRITE_FAILED, exception.reason)
+        assertEquals("Local storage operation failed", exception.message)
+        assertFalse(exception.toString().contains("alice@example.test"))
+        assertFalse(exception.toString().contains("sample"))
+    }
+
+    private class FakeContext(
+        private val tamperedEncryptedBytes: ByteArray? = null,
+        private val failEncryptedWrite: Boolean = false,
+    ) : android.test.mock.MockContext() {
+        override fun getFilesDir(): java.io.File {
+            val dir = java.nio.file.Files.createTempDirectory("encrypted-store-test").toFile()
+            dir.deleteOnExit()
+            return dir
+        }
+
+        override fun getContentResolver(): android.content.ContentResolver {
+            throw UnsupportedOperationException()
+        }
+
+        override fun getApplicationContext(): android.content.Context = this
+
+        fun seedEncryptedFile(store: EncryptedFileStore) {
+            val fileField = EncryptedFileStore::class.java.getDeclaredField("encryptedFile")
+            fileField.isAccessible = true
+            val file = fileField.get(store) as File
+            if (tamperedEncryptedBytes != null) {
+                file.writeBytes(tamperedEncryptedBytes)
+            }
+        }
     }
 
     private fun testCipher(): AesGcmCipher {

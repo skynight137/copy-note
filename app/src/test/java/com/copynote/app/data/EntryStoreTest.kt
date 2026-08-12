@@ -39,18 +39,23 @@ class EntryStoreTest {
         assertFalse(legacyFile.exists())
     }
 
-    @Test(expected = EntryStorageException::class)
+    @Test
     fun `load fails when legacy cleanup cannot complete`() {
         val entries = listOf(Entry(user = "alice@example.test", pass = "secret"))
         val backingFile = temporaryLegacyFile(YamlCodec.encode(entries))
         val legacyFile = UndeletableFile(backingFile.path)
         val encryptedStore = FakeEncryptedTextStore(YamlCodec.encode(entries))
 
-        try {
-            entryStore(legacyFile, encryptedStore).load()
-        } finally {
-            assertTrue(legacyFile.exists())
-        }
+        val exception =
+            kotlin.runCatching {
+                entryStore(legacyFile, encryptedStore).load()
+            }.exceptionOrNull()
+
+        assertTrue(exception is EntryStorageException)
+        exception as EntryStorageException
+        assertEquals(StorageOperation.LOAD, exception.operation)
+        assertEquals(StorageFailureReason.LEGACY_DELETE_FAILED, exception.reason)
+        assertTrue(legacyFile.exists())
     }
 
     @Test
@@ -82,6 +87,7 @@ class EntryStoreTest {
         assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
         assertTrue(legacyFile.exists())
         assertEquals(YamlCodec.encode(entries), legacyFile.readText())
+        assertEquals("Local storage operation failed", exception.message)
     }
 
     @Test
@@ -101,8 +107,9 @@ class EntryStoreTest {
         assertEquals(StorageFailureReason.LEGACY_MIGRATION_FAILED, exception.reason)
         assertTrue(legacyFile.exists())
         assertEquals(YamlCodec.encode(entries), legacyFile.readText())
-        assertFalse(exception.message!!.contains("alice@example.test"))
-        assertFalse(exception.message!!.contains("secret"))
+        assertEquals("Local storage operation failed", exception.message)
+        assertFalse(exception.toString().contains("alice@example.test"))
+        assertFalse(exception.toString().contains("secret"))
     }
 
     @Test
@@ -122,7 +129,7 @@ class EntryStoreTest {
     fun `backup export reports write failure when document stream is missing`() {
         val exception =
             kotlin.runCatching {
-                entryStore(FailingDocumentStore()).exportTo(
+                entryStore(NullOutputDocumentStore()).exportTo(
                     TestUri(),
                     FileFormat.YAML,
                     emptyList(),
@@ -273,11 +280,15 @@ class EntryStoreTest {
         }
     }
 
-    private class FailingDocumentStore : DocumentStore {
-        override fun read(uri: Uri): String? = null
+    private class NullOutputDocumentStore : DocumentStore {
+        override fun read(uri: Uri): String? = ""
 
         override fun write(uri: Uri, text: String) {
-            throw IllegalStateException("test write failure")
+            val stream: java.io.OutputStream? = null
+            stream?.bufferedWriter()?.use { it.write(text) }
+            if (stream == null) {
+                throw IllegalStateException("openOutputStream returned null")
+            }
         }
     }
 }

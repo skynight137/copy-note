@@ -21,7 +21,7 @@ internal interface EncryptedTextStore {
 
     fun writeText(value: String)
 
-    fun migratePlaintext(plaintextFile: File): Boolean
+    fun migratePlaintext(plaintextFile: File)
 }
 
 internal class AesGcmCipher(private val key: SecretKey) {
@@ -107,10 +107,18 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
         }
     }
 
-    override fun migratePlaintext(plaintextFile: File): Boolean {
-        if (!plaintextFile.exists()) return false
-        return try {
-            val plaintext = plaintextFile.readText()
+    override fun migratePlaintext(plaintextFile: File) {
+        if (!plaintextFile.exists()) return
+        val plaintext = try {
+            plaintextFile.readText()
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.MIGRATE,
+                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                cause = error,
+            )
+        }
+        try {
             writeText(plaintext)
             if (readText() != plaintext) {
                 throw EntryStorageException(
@@ -118,11 +126,24 @@ class EncryptedFileStore(context: Context) : EncryptedTextStore {
                     reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
                 )
             }
-            plaintextFile.delete()
-        } catch (_: Exception) {
+            if (!plaintextFile.delete()) {
+                throw EntryStorageException(
+                    operation = StorageOperation.MIGRATE,
+                    reason = StorageFailureReason.LEGACY_DELETE_FAILED,
+                )
+            }
+        } catch (error: EntryStorageException) {
+            if (error.reason == StorageFailureReason.LEGACY_DELETE_FAILED) throw error
             throw EntryStorageException(
                 operation = StorageOperation.MIGRATE,
                 reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                cause = error.cause ?: error,
+            )
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.MIGRATE,
+                reason = StorageFailureReason.LEGACY_MIGRATION_FAILED,
+                cause = error,
             )
         }
     }
