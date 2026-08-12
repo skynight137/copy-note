@@ -30,33 +30,33 @@ assert_repository_name() {
   fi
 }
 
-authenticated_remote="https://user""%3A""pass@github.com/skynight137/base-app.git"
+authenticated_remote="https://user""%3A""pass@github.com/skynight137/app-note.git"
 assert_repository \
   "${authenticated_remote}" \
-  "skynight137/base-app"
+  "skynight137/app-note"
 assert_repository \
-  "https://github.com/skynight137/base-app.git" \
-  "skynight137/base-app"
+  "https://github.com/skynight137/app-note.git" \
+  "skynight137/app-note"
 assert_repository \
-  "git@github.com:skynight137/base-app.git" \
-  "skynight137/base-app"
+  "git@github.com:skynight137/app-note.git" \
+  "skynight137/app-note"
 assert_repository \
-  "ssh://git@github.com/skynight137/base-app.git" \
-  "skynight137/base-app"
+  "ssh://git@github.com/skynight137/app-note.git" \
+  "skynight137/app-note"
 
 if github_repository_from_remote "https://example.com/other/project.git" >/dev/null; then
   echo "Expected non-GitHub remotes to be rejected" >&2
   exit 1
 fi
 
-assert_repository_name "skynight137/base-app" "skynight137/base-app"
+assert_repository_name "skynight137/app-note" "skynight137/app-note"
 if github_repository_from_name "token@gitlab.example:owner/repo" >/dev/null; then
   echo "Expected malformed repository names to be rejected" >&2
   exit 1
 fi
 
 [[ "$(github_repository_for_release "actions-owner/actions-repo" "https://wrong-owner/wrong-repo.git")" == "actions-owner/actions-repo" ]]
-[[ "$(github_repository_for_release "" "${authenticated_remote}")" == "skynight137/base-app" ]]
+[[ "$(github_repository_for_release "" "${authenticated_remote}")" == "skynight137/app-note" ]]
 [[ "$(github_repository_for_release "" "https://example.com/other/project.git")" == "OWNER/REPOSITORY" ]]
 [[ "$(github_repository_for_release "token@gitlab.example:owner/repo" "")" == "OWNER/REPOSITORY" ]]
 

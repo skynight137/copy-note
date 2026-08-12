@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        # Base App bug report
+        # Copy Note bug report
 
         Before creating a new bug report, please keep the following in mind:
 

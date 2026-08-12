@@ -50,7 +50,7 @@
       {
         "assets": [
           {
-            "path": "app/build/outputs/apk/release/base-app-*.apk*"
+            "path": "app/build/outputs/apk/release/CopyNote-*.apk*"
           }
         ],
         "successComment": false
