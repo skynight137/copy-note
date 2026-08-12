@@ -19,6 +19,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 
 interface ClipboardGateway {
@@ -68,6 +71,9 @@ class EntryListViewModel(
 
     private val _message = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _message.asStateFlow()
+
+    private val saveSequence = AtomicLong()
+    private val saveMutex = Mutex()
 
     init {
         if (initialEntries != null) {
@@ -163,7 +169,7 @@ class EntryListViewModel(
             try {
                 val imported = store.importFrom(uri, format)
                 _entries.value = if (merge) _entries.value + imported else imported
-                store.save(_entries.value)
+                persist(_entries.value)
                 _message.value = "Imported ${imported.size} entries"
             } catch (error: CancellationException) {
                 throw error
@@ -190,10 +196,16 @@ class EntryListViewModel(
         }
     }
 
-    private fun persist() {
+    private fun persist(entries: List<Entry> = _entries.value) {
+        val snapshot = entries.toList()
+        val sequence = saveSequence.incrementAndGet()
         viewModelScope.launch(dispatcher) {
             try {
-                store.save(_entries.value)
+                saveMutex.withLock {
+                    if (sequence == saveSequence.get()) {
+                        store.save(snapshot)
+                    }
+                }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: EntryStorageException) {

@@ -4,13 +4,18 @@ import android.app.Application
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
-import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.EntryPersistence
+import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -288,6 +293,36 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `rapid mutations serialize writes and persist the latest snapshot`() {
+        val store = BlockingEntryPersistence()
+        val executor = Executors.newFixedThreadPool(2)
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            val viewModel =
+                EntryListViewModel(
+                    application = application,
+                    store = store,
+                    dispatcher = dispatcher,
+                    initialEntries = emptyList(),
+                )
+
+            viewModel.addEntry("first@example.test", "first secret")
+            assertTrue(store.firstWriteStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.addEntry("second@example.test", "second secret")
+            store.secondWriteStarted.await(250, TimeUnit.MILLISECONDS)
+            store.releaseFirstWrite.countDown()
+
+            assertTrue(store.allWritesFinished.await(2, TimeUnit.SECONDS))
+            assertEquals(1, store.maxActiveWrites)
+            assertEquals(viewModel.entries.value, store.savedEntries.last())
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
     fun `android view model factory can construct the view model from an application`() {
         val constructor =
             EntryListViewModel::class.java.constructors.singleOrNull { candidate ->
@@ -362,6 +397,46 @@ class EntryListViewModelTest {
         override fun copy(context: Context, label: String, text: String) {
             wasUsed = true
         }
+    }
+
+    private class BlockingEntryPersistence : EntryPersistence {
+        val firstWriteStarted = CountDownLatch(1)
+        val secondWriteStarted = CountDownLatch(1)
+        val releaseFirstWrite = CountDownLatch(1)
+        val allWritesFinished = CountDownLatch(2)
+        val savedEntries = mutableListOf<List<Entry>>()
+        var maxActiveWrites = 0
+            private set
+
+        private val writeCount = AtomicInteger()
+        private var activeWrites = 0
+
+        override fun load(): List<Entry> = emptyList()
+
+        override fun save(entries: List<Entry>) {
+            val writeNumber =
+                synchronized(this) {
+                    activeWrites += 1
+                    maxActiveWrites = maxOf(maxActiveWrites, activeWrites)
+                    writeCount.incrementAndGet()
+                }
+            try {
+                if (writeNumber == 1) {
+                    firstWriteStarted.countDown()
+                    releaseFirstWrite.await(2, TimeUnit.SECONDS)
+                } else {
+                    secondWriteStarted.countDown()
+                }
+                synchronized(this) { savedEntries += entries.toList() }
+            } finally {
+                synchronized(this) { activeWrites -= 1 }
+                allWritesFinished.countDown()
+            }
+        }
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
     }
 
     private class FailingEntryPersistence(
