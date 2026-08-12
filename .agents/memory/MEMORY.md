@@ -1,0 +1,1 @@
+- [Android Keystore JVM tests](android-keystore-jvm-tests.md) — keep Keystore boundary coverage device-side and use pure crypto or injected stores in local tests.
