@@ -181,6 +181,58 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `disabling clipboard privacy copies passwords without password sensitivity`() {
+        val clipboard = FakeClipboard()
+        val preferences = InMemoryClipboardPrivacyPreferences()
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(
+                            id = "alpha",
+                            user = "alpha@example.test",
+                            pass = "alpha-pass",
+                        )
+                    ),
+                clipboard = clipboard,
+                clipboardPrivacyPreferences = preferences,
+            )
+
+        viewModel.setClipboardPrivacyEnabled(false)
+        viewModel.copyPass("alpha", application)
+
+        assertEquals(false, viewModel.clipboardPrivacyEnabled.value)
+        assertEquals(false, preferences.isEnabled())
+        assertEquals(ClipboardSensitivity.NORMAL, clipboard.lastSensitivity)
+    }
+
+    @Test
+    fun `clipboard privacy setting can be enabled again`() {
+        val clipboard = FakeClipboard()
+        val preferences = InMemoryClipboardPrivacyPreferences(enabled = false)
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(
+                            id = "alpha",
+                            user = "alpha@example.test",
+                            pass = "alpha-pass",
+                        )
+                    ),
+                clipboard = clipboard,
+                clipboardPrivacyPreferences = preferences,
+            )
+
+        viewModel.setClipboardPrivacyEnabled(true)
+        viewModel.copyPass("alpha", application)
+
+        assertEquals(true, viewModel.clipboardPrivacyEnabled.value)
+        assertEquals(true, preferences.isEnabled())
+        assertEquals(ClipboardSensitivity.PASSWORD, clipboard.lastSensitivity)
+    }
+
+    @Test
     fun `replace import discards existing entries and persists imported rows`() {
         val imported = listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
         val store = FakeEntryPersistence(importedEntries = imported)
@@ -447,11 +499,14 @@ class EntryListViewModelTest {
         initialEntries: List<Entry> = emptyList(),
         store: EntryPersistence = FakeEntryPersistence(),
         clipboard: FakeClipboard = FakeClipboard(),
+        clipboardPrivacyPreferences: ClipboardPrivacyPreferences =
+            InMemoryClipboardPrivacyPreferences(),
     ): EntryListViewModel =
         EntryListViewModel(
             application = application,
             store = store,
             clipboard = clipboard,
+            clipboardPrivacyPreferences = clipboardPrivacyPreferences,
             dispatcher = Dispatchers.Unconfined,
             initialEntries = initialEntries,
         )

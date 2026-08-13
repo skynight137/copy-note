@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.copynote.app.data.EntryPersistence
@@ -40,6 +41,34 @@ interface ClipboardGateway {
         text: String,
         sensitivity: ClipboardSensitivity = ClipboardSensitivity.NORMAL,
     )
+
+    fun setPrivacyEnabled(enabled: Boolean) {}
+}
+
+interface ClipboardPrivacyPreferences {
+    fun isEnabled(): Boolean
+
+    fun setEnabled(enabled: Boolean)
+}
+
+internal class InMemoryClipboardPrivacyPreferences(private var enabled: Boolean = true) :
+    ClipboardPrivacyPreferences {
+    override fun isEnabled(): Boolean = enabled
+
+    override fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
+    }
+}
+
+private class AndroidClipboardPrivacyPreferences(context: Context) : ClipboardPrivacyPreferences {
+    private val preferences =
+        context.getSharedPreferences("copy-note-preferences", Context.MODE_PRIVATE)
+
+    override fun isEnabled(): Boolean = preferences.getBoolean("clipboard_privacy_enabled", true)
+
+    override fun setEnabled(enabled: Boolean) {
+        preferences.edit().putBoolean("clipboard_privacy_enabled", enabled).apply()
+    }
 }
 
 internal fun interface ClipboardCleanupHandle {
@@ -96,6 +125,12 @@ internal class AndroidClipboardGateway(
 ) : ClipboardGateway {
     private val passwordCleanup = PasswordClipboardCleanup(scheduler)
 
+    override fun setPrivacyEnabled(enabled: Boolean) {
+        if (!enabled) {
+            passwordCleanup.invalidate()
+        }
+    }
+
     override fun copy(
         context: Context,
         label: String,
@@ -109,7 +144,9 @@ internal class AndroidClipboardGateway(
             sensitivity == ClipboardSensitivity.PASSWORD &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         ) {
-            clip.description.extras?.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            val extras = clip.description.extras ?: PersistableBundle()
+            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            clip.description.extras = extras
         }
         clipboardManager.setPrimaryClip(clip)
 
@@ -150,6 +187,8 @@ class EntryListViewModel(
     application: Application,
     private val store: EntryPersistence = EntryStore(application),
     private val clipboard: ClipboardGateway = AndroidClipboardGateway(),
+    private val clipboardPrivacyPreferences: ClipboardPrivacyPreferences =
+        InMemoryClipboardPrivacyPreferences(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     initialEntries: List<Entry>? = null,
 ) : AndroidViewModel(application) {
@@ -160,6 +199,7 @@ class EntryListViewModel(
         application = application,
         store = EntryStore(application),
         clipboard = AndroidClipboardGateway(),
+        clipboardPrivacyPreferences = AndroidClipboardPrivacyPreferences(application),
         dispatcher = Dispatchers.IO,
         initialEntries = null,
     )
@@ -181,11 +221,15 @@ class EntryListViewModel(
     private val _notice = MutableStateFlow<StorageNotice?>(null)
     val notice: StateFlow<StorageNotice?> = _notice.asStateFlow()
 
+    private val _clipboardPrivacyEnabled = MutableStateFlow(clipboardPrivacyPreferences.isEnabled())
+    val clipboardPrivacyEnabled: StateFlow<Boolean> = _clipboardPrivacyEnabled.asStateFlow()
+
     private val saveSequence = AtomicLong()
     private val saveMutex = Mutex()
     private val debugEvents = mutableListOf<String>()
 
     init {
+        clipboard.setPrivacyEnabled(_clipboardPrivacyEnabled.value)
         if (initialEntries != null) {
             _entries.value = initialEntries
             recordDebug("view model initialized with ${initialEntries.size} entries")
@@ -226,6 +270,13 @@ class EntryListViewModel(
 
     fun setQuery(q: String) {
         _query.value = q
+    }
+
+    fun setClipboardPrivacyEnabled(enabled: Boolean) {
+        if (_clipboardPrivacyEnabled.value == enabled) return
+        clipboardPrivacyPreferences.setEnabled(enabled)
+        _clipboardPrivacyEnabled.value = enabled
+        clipboard.setPrivacyEnabled(enabled)
     }
 
     fun addEntry(user: String, pass: String): ValidationResult {
@@ -272,7 +323,17 @@ class EntryListViewModel(
         copyField(id, context, ClipboardSensitivity.NORMAL) { it.user }
 
     fun copyPass(id: String, context: Context) =
-        copyField(id, context, ClipboardSensitivity.PASSWORD) { it.pass }
+        copyField(
+            id,
+            context,
+            if (_clipboardPrivacyEnabled.value) {
+                ClipboardSensitivity.PASSWORD
+            } else {
+                ClipboardSensitivity.NORMAL
+            },
+        ) {
+            it.pass
+        }
 
     private fun copyField(
         id: String,

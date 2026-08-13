@@ -63,6 +63,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val query by viewModel.query.collectAsState()
     val notice by viewModel.notice.collectAsState()
     val entries by viewModel.entries.collectAsState()
+    val clipboardPrivacyEnabled by viewModel.clipboardPrivacyEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var step by remember { mutableStateOf<Step>(Step.None) }
@@ -115,6 +116,10 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val visible = viewModel.visibleEntries
     val pinnedEntries = visible.filter { it.pinned }
 
+    LaunchedEffect(query) {
+        listState.scrollToItem(0)
+    }
+
     LaunchedEffect(pinnedEntries.isEmpty()) {
         if (pinnedEntries.isEmpty()) {
             pinnedExpanded = false
@@ -148,6 +153,19 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                         Spacer(Modifier.width(4.dp))
                         Text(DebugLogExportAction.label)
                     }
+                    TextButton(
+                        onClick = {
+                            viewModel.setClipboardPrivacyEnabled(!clipboardPrivacyEnabled)
+                        }
+                    ) {
+                        Icon(
+                            if (clipboardPrivacyEnabled) Icons.Filled.Security
+                            else Icons.Filled.NoEncryption,
+                            contentDescription = null,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(if (clipboardPrivacyEnabled) "Privacy on" else "Privacy off")
+                    }
                 },
             )
         },
@@ -158,6 +176,16 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                 onValueChange = viewModel::setQuery,
                 label = { Text("Search") },
                 singleLine = true,
+                trailingIcon =
+                    if (query.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { viewModel.setQuery("") }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                            }
+                        }
+                    } else {
+                        null
+                    },
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
@@ -314,8 +342,15 @@ private fun PinnedEntriesPanel(
                 )
             }
             if (expanded) {
-                Column(modifier = Modifier.padding(bottom = 8.dp)) {
-                    pinnedEntries.forEach { entry ->
+                val panelListState = rememberLazyListState()
+                LaunchedEffect(pinnedEntries.map { it.id }) {
+                    panelListState.scrollToItem(0)
+                }
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp).padding(bottom = 8.dp),
+                    state = panelListState,
+                ) {
+                    items(pinnedEntries, key = { it.id }) { entry ->
                         PinnedEntryRow(
                             entry = entry,
                             onTogglePin = { onTogglePin(entry) },
