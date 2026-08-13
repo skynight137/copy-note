@@ -1,7 +1,152 @@
-# Copy Note
+# Copy Note — Project Context
 
-Offline Android account-list app built with Kotlin and Jetpack Compose. Local
-entries are stored in app-private data; YAML and CSV import/export plus the
-credential-free app log export remain explicit user actions.
+Short, implementation-focused context for working in this repository. Keep
+product behavior, requirements, release instructions, and contribution policy
+in their canonical documents instead of duplicating them here.
+
+## Canonical references
+
+- Product scope, behavior, privacy, requirements, build, and verification:
+  [[README]]
+- Documentation index: [[docs/README]]
+- Release automation and signing: [[docs/releasing]]
+- Contribution workflow: [[CONTRIBUTING]]
+- Replit environment and workflows: [[.replit]]
+
+## Stack
+
+- **Platform:** Android application, module [[app]]
+- **Language:** Kotlin; Gradle Kotlin DSL
+- **UI:** Jetpack Compose with Material 3
+- **State:** AndroidX Lifecycle `ViewModel` with Kotlin `StateFlow`
+- **Persistence:** app-private plaintext file storage through
+  [[app/src/main/java/com/copynote/app/data/PlainTextFileStore.kt]]
+- **Import/export:** YAML and CSV codecs using Kotlin serialization where
+  applicable; codec implementations live in
+  [[app/src/main/java/com/copynote/app/data]]
+- **System integration:** Android Storage Access Framework for user-selected
+  backup files and an Android clipboard gateway
+- **Testing:** JVM unit tests under
+  [[app/src/test/java/com/copynote/app]]
+- **Dependency and plugin source of truth:** [[gradle/libs.versions.toml]]
+- **Module/build configuration:** [[settings.gradle.kts]] and
+  [[app/build.gradle.kts]]
+
+Use [[README#Requirements|development requirements]] for the supported JDK,
+Android SDK, and tooling versions. Do not maintain a second version list here.
+
+## Project structure
+
+```text
+CopyNote/
+├── app/
+│   ├── src/main/
+│   │   ├── AndroidManifest.xml
+│   │   ├── java/com/copynote/app/
+│   │   │   ├── MainActivity.kt
+│   │   │   ├── model/
+│   │   │   ├── data/
+│   │   │   └── ui/
+│   │   └── res/values/strings.xml
+│   ├── src/test/java/
+│   ├── build.gradle.kts
+│   └── proguard-rules.pro
+├── gradle/libs.versions.toml
+├── docs/
+├── build.gradle.kts
+├── settings.gradle.kts
+├── package.json
+└── README.md
+```
+
+### Where changes belong
+
+- **Domain model:** [[app/src/main/java/com/copynote/app/model/Entry.kt]]
+- **Local storage and document I/O:** [[app/src/main/java/com/copynote/app/data/EntryStore.kt]]
+  and the other files in [[app/src/main/java/com/copynote/app/data]]
+- **Serialization formats:** [[app/src/main/java/com/copynote/app/data/YamlCodec.kt]]
+  and [[app/src/main/java/com/copynote/app/data/CsvCodec.kt]]
+- **Screen state, validation, persistence coordination, and clipboard policy:**
+  [[app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt]]
+- **Compose rendering and user interaction:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
+  and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
+- **Application composition root:** [[app/src/main/java/com/copynote/app/MainActivity.kt]]
+- **Tests:** mirror the production package under
+  [[app/src/test/java/com/copynote/app]]
+
+## Architecture decisions
+
+### 1. Local-first, offline storage
+
+Entries are owned by the device and persisted through an app-private
+`entries.yml` file. There is intentionally no server, cloud account, database,
+or sync layer. YAML/CSV backup access happens only after an explicit user file
+picker action.
+
+**Why:** privacy and reliable offline access are core product constraints.
+The user-facing security and recovery implications belong in
+[[README#Security and privacy|security and privacy]] and
+[[README#Troubleshooting local storage|storage troubleshooting]].
+
+### 2. Keep format codecs separate from storage orchestration
+
+`EntryStore` coordinates local files and user-selected documents. `YamlCodec`
+and `CsvCodec` encode/decode entry lists independently of Android UI state.
+Adding a format should follow the existing `FileFormat` plus codec pattern and
+include round-trip tests.
+
+**Why:** format parsing stays deterministic and testable, while Android
+`Context`, `Uri`, and file-provider concerns remain in the data boundary.
+
+### 3. ViewModel owns application state and side effects
+
+`EntryListViewModel` exposes observable state and handles validation, ordering,
+CRUD transitions, asynchronous I/O, import/export, clipboard actions, and
+sanitized debug events. Compose functions render state and send user intents;
+they should not become a second persistence or business-logic layer.
+
+**Why:** the single-screen app remains easy to reason about, and stateful
+behavior can be tested without rendering Compose UI.
+
+### 4. Depend on small interfaces at Android boundaries
+
+Storage, clipboard behavior, privacy preferences, and dispatchers are injected
+through narrow interfaces or constructor parameters. `MainActivity` remains a
+small composition root that installs the theme and entry-list screen.
+
+**Why:** Android APIs and asynchronous behavior can be replaced with test
+doubles, as demonstrated by the ViewModel and storage tests, without adding a
+dependency-injection framework for this small application.
+
+### 5. Treat clipboard handling as a platform capability, not domain state
+
+Clipboard sensitivity and cleanup live behind `ClipboardGateway`; the ViewModel
+decides when a password copy is sensitive based on the user preference. The
+clipboard is never treated as durable application storage.
+
+**Why:** Android clipboard behavior varies by OS version and other apps may
+retain clipboard history. Product-facing limitations are documented in
+[[README#Features|Features]] and [[README#Security and privacy|Security and privacy]].
+
+### 6. Keep build and release policy declarative
+
+Gradle configuration and dependency versions are Kotlin DSL plus the version
+catalog. Formatting, lint, tests, packaging, semantic-release, and signing are
+configured in the existing build/release files rather than encoded as agent
+conventions in this document.
+
+**Why:** one executable source of truth prevents the project context from
+drifting away from the build.
+
+## Working rule for future changes
+
+1. Read the relevant canonical reference above before changing documented
+   behavior.
+2. Preserve the model → data → ViewModel → Compose direction of dependencies.
+3. Add or update tests beside the layer whose behavior changed.
+4. Update this file only when stack, structure, or an architectural decision
+   changes; link to other Markdown documents instead of copying their content.
 
 ## User preferences
+
+No additional user preferences recorded.
