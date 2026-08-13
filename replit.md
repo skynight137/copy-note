@@ -13,6 +13,14 @@ in their canonical documents instead of duplicating them here.
 - Contribution workflow: [[CONTRIBUTING]]
 - Replit environment and workflows: [[.replit]]
 
+## Skill bootstrap
+
+[[init.sh]] installs external skill repositories by owner under
+`.agents/skills/<owner>` and organizes the existing Replit trees under
+`.agents/skills/replit/skills` and `.agents/skills/replit/secondary_skills`.
+References in the copied Replit tree are normalized to those destinations;
+generated skill contents are intentionally excluded by [[.gitignore]].
+
 ## Stack
 
 - **Platform:** Android application, module [[app]]

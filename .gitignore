@@ -135,7 +135,8 @@ to-do.txt
 
 # Local skills specific to this project
 .agents/skills/project/
-.agents/skills/**
+# Generated skill trees are fully managed by init.sh and never committed.
+.agents/skills
 .bin
 skills-lock.json
 attached_assets/
