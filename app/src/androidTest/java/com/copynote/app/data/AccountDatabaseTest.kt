@@ -58,6 +58,22 @@ class AccountDatabaseTest {
     }
 
     @Test
+    fun numericAccountPrefixSearchMatchesTheIndexedTextValue() {
+        val repository = SQLiteAccountRepository(context)
+        repository.replaceAll(
+            sequenceOf(
+                Entry(id = "account-120", user = "120", pass = "secret"),
+                Entry(id = "account-1200", user = "1200", pass = "other"),
+            )
+        )
+
+        assertEquals(
+            listOf("120", "1200"),
+            repository.page("120", 0, 50).entries.map { it.user },
+        )
+    }
+
+    @Test
     fun rowMutationsSurviveReopeningTheDatabase() {
         val repository = SQLiteAccountRepository(context)
         val entry = Entry(id = "account", user = "5010", pass = "secret")

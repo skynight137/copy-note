@@ -53,7 +53,7 @@ internal object SearchHelpCopy {
     const val title = "Search help"
     const val message =
         "Search uses the local account index. Enter the beginning of an account number or username, " +
-            "such as 5010 or alice."
+            "such as 5010 or alice. Use ^120 to jump to the 120th account in sorted order."
 }
 
 private enum class Action {

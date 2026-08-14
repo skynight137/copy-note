@@ -138,6 +138,25 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `caret-prefixed index opens the one-based account position`() {
+        val entries =
+            (1..800).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "%03d".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel = viewModel(initialEntries = entries)
+
+        viewModel.setQuery("^120")
+
+        assertEquals("", viewModel.query.value)
+        assertEquals("account-120", viewModel.page.value.openedId)
+        assertEquals("120", viewModel.page.value.rows[viewModel.page.value.openedIndex!!].user)
+    }
+
+    @Test
     fun `pinning keeps the entry in its current list position`() {
         val entries =
             listOf(
@@ -153,12 +172,12 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `paging keeps the rendered account window bounded`() {
+    fun `paging retains every loaded row through an 800 account import`() {
         val entries =
-            (0..200).map { index ->
+            (1..800).map { index ->
                 Entry(
                     id = "account-$index",
-                    user = "account-$index",
+                    user = "%03d".format(index),
                     pass = "password-$index",
                 )
             }
@@ -166,8 +185,9 @@ class EntryListViewModelTest {
 
         repeat(20) { viewModel.loadNextPage() }
 
-        assertTrue(viewModel.page.value.rows.size <= 150)
-        assertTrue(viewModel.page.value.offset > 0)
+        assertEquals(800, viewModel.page.value.rows.size)
+        assertEquals("001", viewModel.page.value.rows.first().user)
+        assertEquals("800", viewModel.page.value.rows.last().user)
     }
 
     @Test

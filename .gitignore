@@ -130,9 +130,6 @@ node_modules/
 local.properties
 
 .cxx
-AGENT.md
-to-do.txt
-/s.js
 
 # Local skills specific to this project
 .agents/skills/project/
