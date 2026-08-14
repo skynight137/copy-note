@@ -63,7 +63,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val query by viewModel.query.collectAsState()
     val notice by viewModel.notice.collectAsState()
     val entries by viewModel.entries.collectAsState()
-    val clipboardPrivacyEnabled by viewModel.clipboardPrivacyEnabled.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var step by remember { mutableStateOf<Step>(Step.None) }
@@ -72,7 +71,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorMode by remember { mutableStateOf<EditorMode?>(null) }
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
-    var pinnedExpanded by rememberSaveable { mutableStateOf(false) }
+    var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -114,16 +113,10 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
 
     val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
     val visible = viewModel.visibleEntries
-    val pinnedEntries = visible.filter { it.pinned }
+    val pinnedEntries = entries.filter { it.pinned }.sortedBy { it.user.lowercase() }
 
     LaunchedEffect(query) {
         listState.scrollToItem(0)
-    }
-
-    LaunchedEffect(pinnedEntries.isEmpty()) {
-        if (pinnedEntries.isEmpty()) {
-            pinnedExpanded = false
-        }
     }
 
     Scaffold(
@@ -153,19 +146,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                         Spacer(Modifier.width(4.dp))
                         Text(DebugLogExportAction.label)
                     }
-                    TextButton(
-                        onClick = {
-                            viewModel.setClipboardPrivacyEnabled(!clipboardPrivacyEnabled)
-                        }
-                    ) {
-                        Icon(
-                            if (clipboardPrivacyEnabled) Icons.Filled.Security
-                            else Icons.Filled.NoEncryption,
-                            contentDescription = null,
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text(if (clipboardPrivacyEnabled) "Privacy on" else "Privacy off")
-                    }
                 },
             )
         },
@@ -189,16 +169,15 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
-                if (pinnedEntries.isNotEmpty()) {
-                    PinnedEntriesPanel(
-                        pinnedEntries = pinnedEntries,
-                        expanded = pinnedExpanded,
-                        onToggle = { pinnedExpanded = !pinnedExpanded },
-                        onTogglePin = { viewModel.togglePin(it.id) },
-                        onCopyUser = { viewModel.copyUser(it.id, context) },
-                        onCopyPass = { viewModel.copyPass(it.id, context) },
-                    )
-                }
+                PinnedEntriesPanel(
+                    pinnedEntries = pinnedEntries,
+                    currentEntryId = mostRecentId,
+                    expanded = pinnedExpanded,
+                    onToggle = { pinnedExpanded = !pinnedExpanded },
+                    onTogglePin = { viewModel.togglePin(it.id) },
+                    onCopyUser = { viewModel.copyUser(it.id, context) },
+                    onCopyPass = { viewModel.copyPass(it.id, context) },
+                )
                 if (visible.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text("No entries yet. Tap Add to create one or Import to load a file.")
@@ -296,6 +275,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
 @Composable
 private fun PinnedEntriesPanel(
     pinnedEntries: List<Entry>,
+    currentEntryId: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
     onTogglePin: (Entry) -> Unit,
@@ -323,7 +303,8 @@ private fun PinnedEntriesPanel(
                             role = Role.Button
                             stateDescription = expansionState
                             contentDescription =
-                                "Pinned (${pinnedEntries.size}), $expansionState. Double tap to toggle."
+                                "Quick access, ${pinnedEntries.size} pinned accounts, " +
+                                    "$expansionState. Double tap to toggle."
                         }
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -331,7 +312,7 @@ private fun PinnedEntriesPanel(
                 Icon(Icons.Filled.PushPin, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "Pinned (${pinnedEntries.size})",
+                    text = "Quick access (${pinnedEntries.size})",
                     modifier = Modifier.weight(1f),
                     fontWeight = FontWeight.Medium,
                 )
@@ -342,21 +323,27 @@ private fun PinnedEntriesPanel(
                 )
             }
             if (expanded) {
-                val panelListState = rememberLazyListState()
-                LaunchedEffect(pinnedEntries.map { it.id }) {
-                    panelListState.scrollToItem(0)
-                }
-                LazyColumn(
-                    modifier = Modifier.heightIn(max = 320.dp).padding(bottom = 8.dp),
-                    state = panelListState,
-                ) {
-                    items(pinnedEntries, key = { it.id }) { entry ->
-                        PinnedEntryRow(
-                            entry = entry,
-                            onTogglePin = { onTogglePin(entry) },
-                            onCopyUser = { onCopyUser(entry) },
-                            onCopyPass = { onCopyPass(entry) },
-                        )
+                if (pinnedEntries.isEmpty()) {
+                    Text(
+                        text = "Pin accounts here to switch between them quickly.",
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                } else {
+                    val panelListState = rememberLazyListState()
+                    LazyColumn(
+                        modifier = Modifier.heightIn(max = 320.dp).padding(bottom = 8.dp),
+                        state = panelListState,
+                    ) {
+                        items(pinnedEntries, key = { it.id }) { entry ->
+                            PinnedEntryRow(
+                                entry = entry,
+                                isCurrent = entry.id == currentEntryId,
+                                onTogglePin = { onTogglePin(entry) },
+                                onCopyUser = { onCopyUser(entry) },
+                                onCopyPass = { onCopyPass(entry) },
+                            )
+                        }
                     }
                 }
             }
@@ -367,6 +354,7 @@ private fun PinnedEntriesPanel(
 @Composable
 private fun PinnedEntryRow(
     entry: Entry,
+    isCurrent: Boolean,
     onTogglePin: () -> Unit,
     onCopyUser: () -> Unit,
     onCopyPass: () -> Unit,
@@ -378,6 +366,14 @@ private fun PinnedEntryRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(entry.user, fontWeight = FontWeight.Medium)
             Text("•".repeat(entry.pass.length.coerceAtLeast(6)))
+            if (isCurrent) {
+                Text(
+                    text = "Current",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
         IconButton(onClick = onCopyUser) {
             Icon(Icons.Filled.Person, contentDescription = "Copy username for ${entry.user}")
@@ -460,7 +456,9 @@ private fun EntryRow(
         IconButton(onClick = onTogglePin) {
             Icon(
                 if (entry.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                contentDescription = "Pin",
+                contentDescription =
+                    if (entry.pinned) "Unpin ${entry.user} from quick access"
+                    else "Pin ${entry.user} for quick access",
             )
         }
     }

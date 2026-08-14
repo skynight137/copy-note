@@ -74,7 +74,7 @@ CopyNote/
   and the other files in [[app/src/main/java/com/copynote/app/data]]
 - **Serialization formats:** [[app/src/main/java/com/copynote/app/data/YamlCodec.kt]]
   and [[app/src/main/java/com/copynote/app/data/CsvCodec.kt]]
-- **Screen state, validation, persistence coordination, and clipboard policy:**
+- **Screen state, validation, persistence coordination, and clipboard actions:**
   [[app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt]]
 - **Compose rendering and user interaction:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
   and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
@@ -118,8 +118,8 @@ behavior can be tested without rendering Compose UI.
 
 ### 4. Depend on small interfaces at Android boundaries
 
-Storage, clipboard behavior, privacy preferences, and dispatchers are injected
-through narrow interfaces or constructor parameters. `MainActivity` remains a
+Storage, clipboard behavior, and dispatchers are injected through narrow
+interfaces or constructor parameters. `MainActivity` remains a
 small composition root that installs the theme and entry-list screen.
 
 **Why:** Android APIs and asynchronous behavior can be replaced with test
@@ -128,13 +128,11 @@ dependency-injection framework for this small application.
 
 ### 5. Treat clipboard handling as a platform capability, not domain state
 
-Clipboard sensitivity and cleanup live behind `ClipboardGateway`; the ViewModel
-decides when a password copy is sensitive based on the user preference. The
-clipboard is never treated as durable application storage.
+Copy operations live behind `ClipboardGateway`; the clipboard is never treated
+as durable application storage.
 
-**Why:** Android clipboard behavior varies by OS version and other apps may
-retain clipboard history. Product-facing limitations are documented in
-[[README#Features|Features]] and [[README#Security and privacy|Security and privacy]].
+**Why:** clipboard contents are controlled by Android and other apps, not by
+Copy Note's local entry store.
 
 ### 6. Keep build and release policy declarative
 

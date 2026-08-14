@@ -14,12 +14,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Pin important entries to the top of the list.
 - Copy usernames or passwords with one tap.
 - Mask passwords until they are explicitly revealed.
-- Clipboard Privacy is enabled by default and can be switched on or off from
-  the top bar. When enabled, password copies are marked sensitive where Android
-  supports it and the app attempts to clear its current clipboard value after a
-  short delay. Android and other apps may still keep clipboard history or
-  previews, which Copy Note cannot erase; avoid copying passwords on shared or
-  untrusted devices.
+- Use the Quick access panel to keep frequently switched accounts together.
+  Pin an account with the pin button, then copy its username or password from
+  the panel without searching.
 - Import YAML or CSV files with replace or merge behavior.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
