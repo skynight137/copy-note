@@ -1,6 +1,7 @@
 package com.copynote.app.data
 
 import com.copynote.app.model.Entry
+import java.io.Reader
 
 /**
  * Reads/writes entries as a YAML list of mappings:
@@ -13,65 +14,76 @@ import com.copynote.app.model.Entry
 object YamlCodec {
 
     fun encode(entries: List<Entry>): String {
-        if (entries.isEmpty()) return ""
-        val sb = StringBuilder()
-        for (e in entries) {
-            sb.append("- user: ").append(quote(e.user)).append('\n')
-            sb.append("  pass: ").append(quote(e.pass)).append('\n')
-            sb.append("  pinned: ").append(e.pinned).append('\n')
-            sb.append("  lastUsedAt: ").append(e.lastUsedAt?.toString() ?: "null").append('\n')
-        }
-        return sb.toString()
+        return buildString { encode(entries.asSequence(), this) }
     }
 
-    fun decode(text: String): List<Entry> {
-        val entries = mutableListOf<Entry>()
-        var user = ""
-        var pass = ""
-        var pinned = false
-        var lastUsedAt: Long? = null
-        var inItem = false
-
-        fun flush() {
-            if (inItem) {
-                entries.add(
-                    Entry(user = user, pass = pass, pinned = pinned, lastUsedAt = lastUsedAt)
-                )
-            }
+    fun encode(entries: Sequence<Entry>, sink: Appendable) {
+        entries.forEach { entry ->
+            sink.append("- user: ").append(quote(entry.user)).append('\n')
+            sink.append("  pass: ").append(quote(entry.pass)).append('\n')
+            sink.append("  pinned: ").append(entry.pinned.toString()).append('\n')
+            sink
+                .append("  lastUsedAt: ")
+                .append(entry.lastUsedAt?.toString() ?: "null")
+                .append('\n')
         }
+    }
 
-        fun applyField(fieldLine: String) {
-            val idx = fieldLine.indexOf(':')
-            if (idx <= 0) return
-            val key = fieldLine.substring(0, idx).trim()
-            val value = fieldLine.substring(idx + 1).trim()
-            when (key) {
-                "user" -> user = unquote(value)
-                "pass" -> pass = unquote(value)
-                "pinned" -> pinned = value.toBooleanStrictOrNull() ?: false
-                "lastUsedAt" -> lastUsedAt = value.toLongOrNull()
-            }
-        }
+    fun decode(text: String): List<Entry> = decode(text.reader()).toList()
 
-        for (rawLine in text.lines()) {
-            val line = rawLine.trimEnd()
-            if (line.isBlank() || line.trimStart().startsWith("#")) continue
+    fun decode(reader: Reader): Sequence<Entry> = sequence {
+        reader.buffered().use { buffered ->
+            var user = ""
+            var pass = ""
+            var pinned = false
+            var lastUsedAt: Long? = null
+            var inItem = false
 
-            val trimmedStart = line.trimStart()
-            if (trimmedStart.startsWith("- ")) {
-                flush()
-                inItem = true
+            fun reset() {
                 user = ""
                 pass = ""
                 pinned = false
                 lastUsedAt = null
-                applyField(trimmedStart.removePrefix("- ").trim())
-            } else {
-                applyField(trimmedStart)
+                inItem = true
             }
+
+            fun applyField(fieldLine: String) {
+                val idx = fieldLine.indexOf(':')
+                if (idx <= 0) return
+                val key = fieldLine.substring(0, idx).trim()
+                val value = fieldLine.substring(idx + 1).trim()
+                when (key) {
+                    "user" -> user = unquote(value)
+                    "pass" -> pass = unquote(value)
+                    "pinned" -> pinned = value.toBooleanStrictOrNull() ?: false
+                    "lastUsedAt" -> lastUsedAt = value.toLongOrNull()
+                }
+            }
+
+            fun flush(): Entry? =
+                if (inItem) {
+                    Entry(user = user, pass = pass, pinned = pinned, lastUsedAt = lastUsedAt)
+                } else {
+                    null
+                }
+
+            var rawLine = buffered.readLine()
+            while (rawLine != null) {
+                val line = rawLine.trimEnd()
+                if (line.isNotBlank() && !line.trimStart().startsWith("#")) {
+                    val trimmedStart = line.trimStart()
+                    if (trimmedStart.startsWith("- ")) {
+                        flush()?.let { yield(it) }
+                        reset()
+                        applyField(trimmedStart.removePrefix("- ").trim())
+                    } else {
+                        applyField(trimmedStart)
+                    }
+                }
+                rawLine = buffered.readLine()
+            }
+            flush()?.let { yield(it) }
         }
-        flush()
-        return entries
     }
 
     private fun quote(value: String): String {

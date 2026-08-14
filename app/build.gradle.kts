@@ -11,6 +11,9 @@ plugins {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 
     implementation(libs.androidx.ktx)
     implementation(libs.runtime.ktx)
@@ -38,6 +41,7 @@ android {
         targetSdk = 37
         versionName = version.toString()
         versionCode = 1
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }
 

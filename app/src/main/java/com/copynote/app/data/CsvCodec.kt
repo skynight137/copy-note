@@ -1,6 +1,8 @@
 package com.copynote.app.data
 
 import com.copynote.app.model.Entry
+import java.io.PushbackReader
+import java.io.Reader
 
 /**
  * RFC 4180 compliant CSV read/write: any value containing a comma, quote, or newline is wrapped in
@@ -12,50 +14,111 @@ object CsvCodec {
     private val HEADER = listOf("user", "pass", "pinned", "lastUsedAt")
 
     fun encode(entries: List<Entry>): String {
-        val sb = StringBuilder()
-        sb.append(HEADER.joinToString(",")).append('\n')
-        for (e in entries) {
-            sb.append(field(e.user)).append(',')
-            sb.append(field(e.pass)).append(',')
-            sb.append(e.pinned).append(',')
-            sb.append(e.lastUsedAt?.toString() ?: "").append('\n')
-        }
-        return sb.toString()
+        return buildString { encode(entries.asSequence(), this) }
     }
 
-    fun decode(text: String): List<Entry> {
-        val rows = parseRows(text)
-        if (rows.isEmpty()) return emptyList()
+    fun encode(entries: Sequence<Entry>, sink: Appendable) {
+        sink.append(HEADER.joinToString(",")).append('\n')
+        entries.forEach { entry ->
+            sink.append(field(entry.user)).append(',')
+            sink.append(field(entry.pass)).append(',')
+            sink.append(entry.pinned.toString()).append(',')
+            sink.append(entry.lastUsedAt?.toString() ?: "").append('\n')
+        }
+    }
 
-        val header = rows.first().map { it.trim().lowercase() }
-        val userIdx = header.indexOf("user")
-        val passIdx = header.indexOf("pass")
-        val pinnedIdx = header.indexOf("pinned")
-        val lastUsedIdx = header.indexOf("lastusedat")
-        if (userIdx < 0 || passIdx < 0) return emptyList()
+    fun decode(text: String): List<Entry> = decode(text.reader()).toList()
 
-        return rows
-            .drop(1)
-            .filter { row -> row.any { it.isNotBlank() } }
-            .map { row ->
-                Entry(
-                    user = row.getOrElse(userIdx) { "" },
-                    pass = row.getOrElse(passIdx) { "" },
-                    pinned =
-                        pinnedIdx
-                            .takeIf { it >= 0 }
-                            ?.let { row.getOrNull(it)?.toBooleanStrictOrNull() } ?: false,
-                    lastUsedAt =
-                        lastUsedIdx.takeIf { it >= 0 }?.let { row.getOrNull(it)?.toLongOrNull() },
-                )
+    fun decode(reader: Reader): Sequence<Entry> {
+        val rows = parseRows(reader)
+        return sequence {
+            val iterator = rows.iterator()
+            if (!iterator.hasNext()) return@sequence
+            val header = iterator.next().map { it.trim().lowercase() }
+            val userIdx = header.indexOf("user")
+            val passIdx = header.indexOf("pass")
+            val pinnedIdx = header.indexOf("pinned")
+            val lastUsedIdx = header.indexOf("lastusedat")
+            if (userIdx < 0 || passIdx < 0) return@sequence
+
+            while (iterator.hasNext()) {
+                val row = iterator.next()
+                if (row.any { it.isNotBlank() }) {
+                    yield(
+                        Entry(
+                            user = row.getOrElse(userIdx) { "" },
+                            pass = row.getOrElse(passIdx) { "" },
+                            pinned =
+                                pinnedIdx
+                                    .takeIf { it >= 0 }
+                                    ?.let { row.getOrNull(it)?.toBooleanStrictOrNull() } ?: false,
+                            lastUsedAt =
+                                lastUsedIdx
+                                    .takeIf { it >= 0 }
+                                    ?.let {
+                                        row.getOrNull(it)?.toLongOrNull()
+                                    },
+                        )
+                    )
+                }
             }
+        }
     }
 
     /**
      * Minimal RFC 4180 state-machine parser: handles quoted fields with embedded commas/newlines
      * and doubled ("") quotes.
      */
-    private fun parseRows(text: String): List<List<String>> {
+    private fun parseRows(reader: Reader): Sequence<List<String>> = sequence {
+        var field = StringBuilder()
+        var row = mutableListOf<String>()
+        var inQuotes = false
+        val input = PushbackReader(reader.buffered(), 1)
+        var value = input.read()
+        while (value >= 0) {
+            val c = value.toChar()
+            if (inQuotes) {
+                if (c == '"') {
+                    val next = input.read()
+                    if (next == '"'.code) {
+                        field.append('"')
+                    } else {
+                        inQuotes = false
+                        if (next >= 0) {
+                            input.unread(next)
+                        }
+                    }
+                } else {
+                    field.append(c)
+                }
+            } else {
+                when (c) {
+                    '"' -> inQuotes = true
+                    ',' -> {
+                        row.add(field.toString())
+                        field = StringBuilder()
+                    }
+                    '\n' -> {
+                        row.add(field.toString())
+                        field = StringBuilder()
+                        yield(row)
+                        row = mutableListOf()
+                    }
+                    '\r' -> Unit
+                    else -> field.append(c)
+                }
+            }
+            value = input.read()
+        }
+        if (inQuotes) return@sequence
+        if (field.isNotEmpty() || row.isNotEmpty()) {
+            row.add(field.toString())
+            yield(row)
+        }
+    }
+
+    @Suppress("unused")
+    private fun parseRowsLegacy(text: String): List<List<String>> {
         val rows = mutableListOf<List<String>>()
         var field = StringBuilder()
         var row = mutableListOf<String>()

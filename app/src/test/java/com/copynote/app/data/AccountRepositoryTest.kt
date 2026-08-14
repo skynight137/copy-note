@@ -1,0 +1,83 @@
+package com.copynote.app.data
+
+import android.net.Uri
+import com.copynote.app.model.Entry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class AccountRepositoryTest {
+
+    @Test
+    fun `page searches by account prefix and reports bounded continuation`() {
+        val repository =
+            repositoryWith(
+                Entry(id = "account-5000", user = "5000", pass = "a"),
+                Entry(id = "account-5010", user = "5010", pass = "b"),
+                Entry(id = "other", user = "other", pass = "c"),
+            )
+
+        assertEquals(
+            listOf("5000", "5010"),
+            repository.page(query = "50", offset = 0, limit = 50).entries.map { it.user },
+        )
+        assertTrue(repository.page(query = "50", offset = 0, limit = 1).hasNext)
+    }
+
+    @Test
+    fun `open window returns target and nearby rows in pinned first order`() {
+        val repository =
+            repositoryWith(
+                Entry(id = "account-5000", user = "5000", pass = "a"),
+                Entry(id = "account-5010", user = "5010", pass = "b"),
+                Entry(id = "account-5020", user = "5020", pass = "c"),
+            )
+
+        val window = repository.openWindow(id = "account-5010", radius = 1)
+
+        assertEquals("5010", window.entries[window.targetIndex].user)
+        assertEquals(listOf("5000", "5010", "5020"), window.entries.map { it.user })
+    }
+
+    @Test
+    fun `pin and last used mutations preserve every entry field`() {
+        val original =
+            Entry(
+                id = "account",
+                user = "Account",
+                pass = "secret",
+                pinned = false,
+                lastUsedAt = null,
+            )
+        val repository = repositoryWith(original)
+
+        repository.setPinned(original.id, true)
+        repository.markUsed(original.id, 42)
+
+        assertEquals(
+            original.copy(pinned = true, lastUsedAt = 42),
+            repository.page("", 0, 50).entries.single(),
+        )
+    }
+
+    private fun repositoryWith(vararg entries: Entry): AccountRepository =
+        LegacyAccountRepository(
+            store =
+                object : EntryPersistence {
+                    private var saved = entries.toList()
+
+                    override fun load(): List<Entry> = saved
+
+                    override fun save(entries: List<Entry>) {
+                        saved = entries
+                    }
+
+                    override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+                    override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+                    override fun exportDebugLog(uri: Uri, log: String) = Unit
+                },
+            initialEntries = entries.toList(),
+        )
+}

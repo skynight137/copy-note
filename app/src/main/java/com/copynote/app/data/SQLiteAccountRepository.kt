@@ -1,0 +1,246 @@
+package com.copynote.app.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import com.copynote.app.model.Entry
+import java.io.File
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.nio.charset.StandardCharsets
+import kotlin.text.Appendable
+
+class SQLiteAccountRepository
+private constructor(
+    private val database: AccountDatabase,
+    private val legacyFile: File,
+    private val importReader: (Uri) -> java.io.Reader,
+    private val exportWriter: (Uri) -> java.io.Writer,
+) : AccountRepository {
+
+    constructor(
+        context: Context
+    ) : this(
+        database = AccountDatabase(context, File(context.filesDir, LEGACY_FILE_NAME)),
+        legacyFile = File(context.filesDir, LEGACY_FILE_NAME),
+        importReader = { uri ->
+            context.contentResolver.openInputStream(uri)?.let {
+                InputStreamReader(it, StandardCharsets.UTF_8)
+            }
+                ?: throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_READ,
+                    reason = StorageFailureReason.BACKUP_READ_FAILED,
+                )
+        },
+        exportWriter = { uri ->
+            context.contentResolver.openOutputStream(uri)?.let {
+                OutputStreamWriter(it, StandardCharsets.UTF_8)
+            }
+                ?: throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_WRITE,
+                    reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                )
+        },
+    )
+
+    override fun page(query: String, offset: Int, limit: Int): AccountPage {
+        require(offset >= 0) { "offset must be non-negative" }
+        require(limit > 0) { "limit must be positive" }
+        return withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            val total = this.database.countMatches(database, query)
+            val entries = this.database.queryPage(database, query, offset, limit)
+            AccountPage(
+                entries = entries,
+                totalMatches = total,
+                offset = offset,
+                hasNext = offset + entries.size < total,
+            )
+        }
+    }
+
+    override fun pinned(limit: Int): List<Entry> =
+        withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            this.database.queryPinned(database, limit)
+        }
+
+    override fun openWindow(id: String, radius: Int): AccountWindow =
+        withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
+            require(radius >= 0) { "radius must be non-negative" }
+            val database = database.writableDatabase
+            database.ensureReady()
+            val target =
+                this.database.find(database, id)
+                    ?: return@withStorage AccountWindow(emptyList(), -1)
+            val position = this.database.countBefore(database, target)
+            val start = (position - radius).coerceAtLeast(0)
+            AccountWindow(
+                entries = this.database.queryWindow(database, start, radius * 2 + 1),
+                targetIndex = position - start,
+            )
+        }
+
+    override fun save(entry: Entry) {
+        withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            database.beginTransaction()
+            try {
+                database.delete("entries", "id = ?", arrayOf(entry.id))
+                this.database.insert(database, entry)
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+        }
+    }
+
+    override fun delete(id: String) {
+        withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            database.delete("entries", "id = ?", arrayOf(id))
+        }
+    }
+
+    override fun setPinned(id: String, pinned: Boolean) {
+        updateRow(id, "pinned", if (pinned) 1 else 0)
+    }
+
+    override fun markUsed(id: String, timestamp: Long) {
+        updateRow(id, "last_used_at", timestamp)
+    }
+
+    override fun replaceAll(entries: Sequence<Entry>) {
+        withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            database.beginTransaction()
+            try {
+                this.database.clear(database)
+                entries.forEach { this.database.insert(database, it) }
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+        }
+    }
+
+    override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> {
+        val reader =
+            try {
+                importReader(uri)
+            } catch (error: EntryStorageException) {
+                throw error
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_READ,
+                    reason = StorageFailureReason.BACKUP_READ_FAILED,
+                    cause = error,
+                )
+            }
+        return try {
+            when (format) {
+                FileFormat.YAML -> YamlCodec.decode(reader)
+                FileFormat.CSV -> CsvCodec.decode(reader)
+            }
+        } catch (error: Exception) {
+            reader.close()
+            throw EntryStorageException(
+                operation = StorageOperation.BACKUP_READ,
+                reason = StorageFailureReason.BACKUP_READ_FAILED,
+                cause = error,
+            )
+        }
+    }
+
+    override fun export(format: FileFormat, sink: Appendable) {
+        withStorage(StorageOperation.BACKUP_WRITE, StorageFailureReason.BACKUP_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            val rows = this@SQLiteAccountRepository.database.orderedEntries(database)
+            when (format) {
+                FileFormat.YAML -> YamlCodec.encode(rows, sink)
+                FileFormat.CSV -> CsvCodec.encode(rows, sink)
+            }
+        }
+    }
+
+    override fun exportTo(uri: Uri, format: FileFormat) {
+        val writer =
+            try {
+                exportWriter(uri)
+            } catch (error: EntryStorageException) {
+                throw error
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_WRITE,
+                    reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                    cause = error,
+                )
+            }
+        try {
+            export(format, writer)
+            writer.flush()
+        } catch (error: EntryStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.BACKUP_WRITE,
+                reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                cause = error,
+            )
+        } finally {
+            writer.close()
+        }
+    }
+
+    private fun updateRow(id: String, column: String, value: Any) {
+        withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            database.execSQL("UPDATE entries SET $column = ? WHERE id = ?", arrayOf(value, id))
+        }
+    }
+
+    private fun <T> withStorage(
+        operation: StorageOperation,
+        reason: StorageFailureReason,
+        block: () -> T,
+    ): T {
+        return try {
+            block()
+        } catch (error: EntryStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw EntryStorageException(operation = operation, reason = reason, cause = error)
+        }
+    }
+
+    private fun SQLiteDatabase.ensureReady() {
+        database.ensureMigrated {
+            try {
+                if (!legacyFile.exists()) {
+                    emptySequence()
+                } else {
+                    YamlCodec.decode(legacyFile.bufferedReader(StandardCharsets.UTF_8))
+                }
+            } catch (error: EntryStorageException) {
+                throw error
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.LOAD,
+                    reason = StorageFailureReason.LOCAL_READ_FAILED,
+                    cause = error,
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val LEGACY_FILE_NAME = "entries.yml"
+    }
+}
