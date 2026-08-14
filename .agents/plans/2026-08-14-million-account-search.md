@@ -27,7 +27,7 @@ description: Make local account lookup, paging, and bookmark navigation responsi
 - Preserve YAML and CSV import/export as user-selected plaintext backup operations.
 - Preserve password masking in the list/editor and never include account usernames or passwords in debug logs or user-facing storage errors.
 - Preserve pin state and last-used state across migration, CRUD, imports, exports, and app restarts.
-- Search is case-insensitive and supports account-number or username prefix lookup; an empty query returns the first page in the existing pinned-first, case-insensitive user order.
+- Search is case-insensitive and supports account-number or username prefix lookup; an empty query returns the first page in stable, case-insensitive user order. Pinning only adds an account to Quick access and does not reorder the main list.
 - Use bounded pages of 50 rows and a 25-row account window on either side of an opened bookmark; never materialize the full account table in Compose state.
 - Every task ends with a real test/compile command, `git diff --check`, staged diff review, and a Conventional Commit.
 
@@ -51,7 +51,7 @@ description: Make local account lookup, paging, and bookmark navigation responsi
 - Produces: `AccountRepository`, used by the ViewModel in Task 2.
 - `AccountRepository.page(query: String, offset: Int, limit: Int): AccountPage` returns at most `limit` rows, total matches, and `hasNext`.
 - `AccountRepository.pinned(limit: Int): List<Entry>` returns pinned rows ordered by normalized user.
-- `AccountRepository.openWindow(id: String, radius: Int): AccountWindow` returns the target row plus nearby rows in the same pinned-first/user order and the target index within that window.
+- `AccountRepository.openWindow(id: String, radius: Int): AccountWindow` returns the target row plus nearby rows in the same stable user order and the target index within that window.
 - `AccountRepository.save(entry: Entry)`, `delete(id: String)`, `setPinned(id: String, pinned: Boolean)`, and `markUsed(id: String, timestamp: Long)` update only the affected SQLite row.
 - `AccountRepository.replaceAll(entries: Sequence<Entry>)` writes a replacement dataset in batches and does not expose the complete dataset to the UI.
 - `AccountRepository.export(format: FileFormat, sink: Appendable)` streams rows in order for YAML/CSV backup generation.
@@ -72,7 +72,7 @@ assertEquals(
 )
 ```
 
-Also cover pinned-first ordering, case-insensitive matching, empty results, row-level pin/last-used updates, and preservation of all `Entry` fields.
+Also cover stable user ordering independent of pin state, case-insensitive matching, empty results, row-level pin/last-used updates, and preservation of all `Entry` fields.
 
 - [ ] **Step 2: Run the contract tests and confirm they fail**
 
@@ -98,7 +98,7 @@ pinned INTEGER NOT NULL DEFAULT 0,
 last_used_at INTEGER NULL
 ```
 
-Add indexes for `user_normalized` and `(pinned, user_normalized, id)`. Normalize with `lower(Locale.ROOT)`. Implement prefix search with an escaped `user_normalized LIKE :prefix || '%'`, bounded `LIMIT/OFFSET`, a count query for `totalMatches`, and the same pinned-first/user ordering used by the current ViewModel. Implement `openWindow` by calculating the target's ordered position and querying the bounded window around it.
+Add indexes for `user_normalized` and `(user_normalized, id)`. Normalize with `lower(Locale.ROOT)`. Implement prefix search with an escaped `user_normalized LIKE :prefix || '%'`, bounded `LIMIT/OFFSET`, a count query for `totalMatches`, and stable case-insensitive user ordering independent of pin state. Implement `openWindow` by calculating the target's ordered position and querying the bounded window around it.
 
 Keep database I/O behind `AccountRepository`; no `SQLiteDatabase` or cursor may be referenced by Compose code or tests for the ViewModel.
 
@@ -240,7 +240,7 @@ Record the commit hash and verification evidence before starting Task 3.
 
 **Interfaces:**
 - Consumes: `AccountPageState`, `pinnedEntries`, `setQuery`, `loadNextPage`, `openEntry`, and existing clipboard/editor actions from Task 2.
-- Produces: a UI that renders no more than the current bounded page, announces loading/empty/error states, loads the next page near the list end, and shows the opened account in context.
+- Produces: a UI that renders no more than the current bounded page, announces loading/empty/error states, loads the next page near the list end, and shows the opened account at its stable list position in context.
 
 - [ ] **Step 1: Write failing UI-contract tests**
 
@@ -274,7 +274,7 @@ Expected: FAIL because the new search copy and state messages do not exist.
 
 Change the search label to identify account numbers/usernames. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
 
-Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
+Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Keep pinning as a Quick access action rather than a list-order mutation. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
 
 Ensure editor saves, deletes, pin toggles, imports, and backup exports remain available without forcing a full-table reload. Keep password masking and accessibility semantics on all account rows.
 

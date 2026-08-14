@@ -25,11 +25,11 @@ class AccountRepositoryTest {
     }
 
     @Test
-    fun `open window returns target and nearby rows in pinned first order`() {
+    fun `open window returns target and nearby rows in stable username order`() {
         val repository =
             repositoryWith(
                 Entry(id = "account-5000", user = "5000", pass = "a"),
-                Entry(id = "account-5010", user = "5010", pass = "b"),
+                Entry(id = "account-5010", user = "5010", pass = "b", pinned = true),
                 Entry(id = "account-5020", user = "5020", pass = "c"),
             )
 
@@ -37,6 +37,23 @@ class AccountRepositoryTest {
 
         assertEquals("5010", window.entries[window.targetIndex].user)
         assertEquals(listOf("5000", "5010", "5020"), window.entries.map { it.user })
+    }
+
+    @Test
+    fun `pinning does not change the main list position`() {
+        val repository =
+            repositoryWith(
+                Entry(id = "zeta", user = "zeta", pass = "z"),
+                Entry(id = "alpha", user = "alpha", pass = "a"),
+            )
+
+        repository.setPinned("zeta", true)
+
+        assertEquals(
+            listOf("alpha", "zeta"),
+            repository.page("", 0, 50).entries.map { it.user },
+        )
+        assertEquals(listOf("zeta"), repository.pinned(50).map { it.user })
     }
 
     @Test

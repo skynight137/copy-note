@@ -26,11 +26,7 @@ internal class LegacyAccountRepository(
                 .filter {
                     normalized.isEmpty() || it.user.lowercase(Locale.ROOT).startsWith(normalized)
                 }
-                .sortedWith(
-                    compareByDescending<Entry> { it.pinned }
-                        .thenBy { it.user.lowercase(Locale.ROOT) }
-                        .thenBy { it.id }
-                )
+                .sortedWith(compareBy<Entry> { it.user.lowercase(Locale.ROOT) }.thenBy { it.id })
                 .toList()
         val rows = matching.drop(offset).take(limit)
         return AccountPage(

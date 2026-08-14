@@ -27,8 +27,8 @@ generated skill contents are intentionally excluded by [[.gitignore]].
 - **Language:** Kotlin; Gradle Kotlin DSL
 - **UI:** Jetpack Compose with Material 3
 - **State:** AndroidX Lifecycle `ViewModel` with Kotlin `StateFlow`
-- **Persistence:** app-private plaintext file storage through
-  [[app/src/main/java/com/copynote/app/data/PlainTextFileStore.kt]]
+- **Persistence:** app-private indexed storage through the account repository;
+  legacy YAML is migrated once and YAML/CSV remain explicit backup formats.
 - **Import/export:** YAML and CSV codecs using Kotlin serialization where
   applicable; codec implementations live in
   [[app/src/main/java/com/copynote/app/data]]

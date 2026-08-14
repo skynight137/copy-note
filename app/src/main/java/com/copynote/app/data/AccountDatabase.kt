@@ -27,7 +27,7 @@ internal class AccountDatabase(
                 .trimIndent()
         )
         database.execSQL("CREATE INDEX entries_user_normalized ON entries(user_normalized)")
-        database.execSQL("CREATE INDEX entries_order ON entries(pinned, user_normalized, id)")
+        database.execSQL("CREATE INDEX entries_order ON entries(user_normalized, id)")
         database.execSQL(
             "CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)"
         )
@@ -38,6 +38,10 @@ internal class AccountDatabase(
             database.execSQL(
                 "CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)"
             )
+        }
+        if (oldVersion < 3) {
+            database.execSQL("DROP INDEX IF EXISTS entries_order")
+            database.execSQL("CREATE INDEX entries_order ON entries(user_normalized, id)")
         }
     }
 
@@ -125,17 +129,13 @@ internal class AccountDatabase(
     fun countBefore(database: SQLiteDatabase, entry: Entry): Int {
         val selection =
             """
-            pinned > ? OR
-            (pinned = ? AND user_normalized < ?) OR
-            (pinned = ? AND user_normalized = ? AND id < ?)
+            user_normalized < ? OR
+            (user_normalized = ? AND id < ?)
             """
                 .trimIndent()
         val args =
             arrayOf(
-                if (entry.pinned) "0" else "1",
-                if (entry.pinned) "1" else "0",
                 entry.user.lowercase(java.util.Locale.ROOT),
-                if (entry.pinned) "1" else "0",
                 entry.user.lowercase(java.util.Locale.ROOT),
                 entry.id,
             )
@@ -251,9 +251,9 @@ internal class AccountDatabase(
 
     companion object {
         private const val DATABASE_NAME = "accounts.db"
-        private const val DATABASE_VERSION = 2
+        private const val DATABASE_VERSION = 3
         private const val MIGRATION_KEY = "legacy_yaml_migrated"
-        private const val ORDER_BY = "pinned DESC, user_normalized ASC, id ASC"
+        private const val ORDER_BY = "user_normalized ASC, id ASC"
         private val ENTRY_COLUMNS =
             arrayOf("id", "user", "user_normalized", "pass", "pinned", "last_used_at")
     }

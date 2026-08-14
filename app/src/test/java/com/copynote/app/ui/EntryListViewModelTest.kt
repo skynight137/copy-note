@@ -115,7 +115,7 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `visible entries put pinned rows first and filter users case insensitively`() {
+    fun `visible entries keep username order and filter users case insensitively`() {
         val entries =
             listOf(
                 Entry(id = "zeta", user = "zeta@example.test", pass = "zeta-pass"),
@@ -129,12 +129,27 @@ class EntryListViewModelTest {
             )
         val viewModel = viewModel(initialEntries = entries)
 
-        assertEquals(listOf("pinned", "alpha", "zeta"), viewModel.visibleEntries.map { it.id })
+        assertEquals(listOf("alpha", "pinned", "zeta"), viewModel.visibleEntries.map { it.id })
 
         viewModel.setQuery("ALPHA")
 
         assertEquals(listOf("alpha"), viewModel.visibleEntries.map { it.id })
         assertEquals(entries, viewModel.entries.value)
+    }
+
+    @Test
+    fun `pinning keeps the entry in its current list position`() {
+        val entries =
+            listOf(
+                Entry(id = "zeta", user = "zeta@example.test", pass = "zeta-pass"),
+                Entry(id = "alpha", user = "alpha@example.test", pass = "alpha-pass"),
+            )
+        val viewModel = viewModel(initialEntries = entries)
+
+        viewModel.togglePin("zeta")
+
+        assertEquals(listOf("alpha", "zeta"), viewModel.visibleEntries.map { it.id })
+        assertEquals(listOf("zeta"), viewModel.pinnedEntries.value.map { it.id })
     }
 
     @Test

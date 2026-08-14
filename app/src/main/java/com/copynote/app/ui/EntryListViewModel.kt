@@ -20,11 +20,11 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -220,6 +220,7 @@ class EntryListViewModel(
         val existing = findEntry(id) ?: return ValidationResult.Success
         val updated = existing.copy(user = user.trim(), pass = pass)
         updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+        replacePinnedEntry(updated)
         persistMutation("save") { accountRepository.save(updated) }
         return ValidationResult.Success
     }
@@ -228,6 +229,7 @@ class EntryListViewModel(
         recordDebug("delete entry requested")
         if (findEntry(id) == null) return
         updateRows { rows -> rows.filterNot { it.id == id } }
+        removePinnedEntry(id)
         persistMutation("delete") { accountRepository.delete(id) }
     }
 
@@ -236,6 +238,7 @@ class EntryListViewModel(
         val entry = findEntry(id) ?: return
         val pinned = !entry.pinned
         updateRows { rows -> rows.map { if (it.id == id) it.copy(pinned = pinned) else it } }
+        replacePinnedEntry(entry.copy(pinned = pinned))
         persistMutation("set pin") { accountRepository.setPinned(id, pinned) }
     }
 
@@ -252,7 +255,9 @@ class EntryListViewModel(
         recordDebug("copy entry field requested")
         clipboard.copy(context, "copy-note", field(entry))
         val now = System.currentTimeMillis()
-        updateRows { rows -> rows.map { if (it.id == id) it.copy(lastUsedAt = now) else it } }
+        val updated = entry.copy(lastUsedAt = now)
+        updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+        replacePinnedEntry(updated)
         persistMutation("mark used") { accountRepository.markUsed(id, now) }
         setNotice(StorageNotice("Copied"))
     }
@@ -402,12 +407,14 @@ class EntryListViewModel(
     }
 
     private fun updateRows(transform: (List<Entry>) -> List<Entry>) {
-        val rows = transform(_page.value.rows)
+        val previousRows = _page.value.rows
+        val rows = transform(previousRows)
         _page.value = _page.value.copy(rows = rows, error = null)
         _entries.value = rows
         _pinnedEntries.value =
-            rows
-                .filter { it.pinned }
+            (_pinnedEntries.value.filterNot { entry ->
+                    (previousRows + rows).any { changed -> changed.id == entry.id }
+                } + rows.filter { it.pinned })
                 .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
     }
 
@@ -415,7 +422,19 @@ class EntryListViewModel(
         _page.value.rows.firstOrNull { it.id == id }
             ?: _pinnedEntries.value.firstOrNull { it.id == id }
 
+    private fun replacePinnedEntry(entry: Entry) {
+        _pinnedEntries.value =
+            (_pinnedEntries.value.filterNot { it.id == entry.id } +
+                    listOfNotNull(entry.takeIf { it.pinned }))
+                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
+    }
+
+    private fun removePinnedEntry(id: String) {
+        _pinnedEntries.value = _pinnedEntries.value.filterNot { it.id == id }
+    }
+
     private fun persistMutation(operation: String, action: () -> Unit) {
+        recordDebug("$operation requested")
         viewModelScope.launch(dispatcher) {
             try {
                 mutationMutex.withLock {

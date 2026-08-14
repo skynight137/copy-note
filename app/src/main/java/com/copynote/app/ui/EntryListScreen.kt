@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
 internal object DebugLogExportAction {
@@ -66,8 +70,10 @@ private sealed class EditorMode {
 fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val context = LocalContext.current
     val query by viewModel.query.collectAsState()
+    val page by viewModel.page.collectAsState()
     val notice by viewModel.notice.collectAsState()
     val entries by viewModel.entries.collectAsState()
+    val pinnedEntries by viewModel.pinnedEntries.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var step by remember { mutableStateOf<Step>(Step.None) }
@@ -77,7 +83,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
-    var pendingJumpId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -119,21 +124,23 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
 
     val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
     val visible = viewModel.visibleEntries
-    val pinnedEntries = entries.filter { it.pinned }.sortedBy { it.user.lowercase() }
 
-    LaunchedEffect(query, pendingJumpId) {
-        val jumpId = pendingJumpId
-        if (jumpId != null && query.isNotEmpty()) return@LaunchedEffect
+    LaunchedEffect(query) {
+        listState.scrollToItem(0)
+    }
 
-        if (jumpId == null) {
-            listState.scrollToItem(0)
-        } else {
-            val index = visible.indexOfFirst { it.id == jumpId }
-            if (index >= 0) {
-                listState.animateScrollToItem(index)
-            }
-            pendingJumpId = null
+    LaunchedEffect(page.openedId, page.openedIndex, page.isLoading) {
+        val openedIndex = page.openedIndex
+        if (!page.isLoading && page.openedId != null && openedIndex != null) {
+            listState.animateScrollToItem(openedIndex)
         }
+    }
+
+    LaunchedEffect(listState, visible.size, page.hasNext, page.isLoading) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .distinctUntilChanged()
+            .filter { lastVisibleIndex -> lastVisibleIndex >= visible.size - 10 }
+            .collectLatest { viewModel.loadNextPage() }
     }
 
     Scaffold(
@@ -171,7 +178,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             OutlinedTextField(
                 value = query,
                 onValueChange = viewModel::setQuery,
-                label = { Text("Search") },
+                label = { Text("Search account number or username") },
                 singleLine = true,
                 trailingIcon =
                     if (query.isNotEmpty()) {
@@ -194,14 +201,21 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     onTogglePin = { viewModel.togglePin(it.id) },
                     onCopyUser = { viewModel.copyUser(it.id, context) },
                     onCopyPass = { viewModel.copyPass(it.id, context) },
-                    onJumpToEntry = {
-                        pendingJumpId = it.id
-                        viewModel.setQuery("")
-                    },
+                    onJumpToEntry = { viewModel.openEntry(it.id) },
                 )
-                if (visible.isEmpty()) {
+                if (page.isLoading && visible.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text("No entries yet. Tap Add to create one or Import to load a file.")
+                        CircularProgressIndicator()
+                    }
+                } else if (visible.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            if (query.isEmpty()) {
+                                "No entries yet. Tap Add to create one or Import to load a file."
+                            } else {
+                                "No accounts match \"$query\"."
+                            }
+                        )
                     }
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f), state = listState) {

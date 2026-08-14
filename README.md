@@ -11,15 +11,16 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 
 - Add, edit, and delete entries without preparing an import file.
 - Search entries case-insensitively.
-- Pin important entries to the top of the list.
+- Pin important entries to the Quick access panel without changing their
+  position in the main list.
 - Copy usernames or passwords with one tap.
 - Mask passwords until they are explicitly revealed.
 - Use the Quick access panel to keep frequently switched accounts together.
   Pin each account once with the pin button, then tap **Open** to jump to it or
   **User**/**Pass** to copy credentials without searching. Opening an account
-  clears the search and shows its surrounding rows so you can continue to the
-  next account. The panel stays at the top of the screen and marks the account
-  most recently used.
+  clears the search, goes to its position, and shows surrounding rows so you
+  can continue to the next account. The panel stays at the top of the screen
+  and marks the account most recently used.
 - Import YAML or CSV files with replace or merge behavior.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
@@ -29,7 +30,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 ## Security and privacy
 
 - Entries remain in app-private local storage.
-- Internal storage uses the app-private `entries.yml` file and is not encrypted.
+- Internal storage uses an app-private indexed database and is not encrypted.
+  Existing `entries.yml` data is migrated once and retained as a recovery
+  source.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values. The
   optional app log contains event metadata and sanitized error details only.
