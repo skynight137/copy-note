@@ -90,10 +90,19 @@ internal class LegacyAccountRepository(
         }
     }
 
-    override fun replaceAll(entries: Sequence<Entry>) {
+    override fun replaceAll(entries: Sequence<Entry>): Int {
         val replacement = entries.toList()
         this.entries = replacement.toMutableList()
         store.save(replacement)
+        return replacement.size
+    }
+
+    override fun appendAll(entries: Sequence<Entry>): Int {
+        val imported = entries.toList()
+        if (imported.isEmpty()) return 0
+        currentEntries().addAll(imported)
+        store.save(currentEntries())
+        return imported.size
     }
 
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> =
@@ -108,5 +117,9 @@ internal class LegacyAccountRepository(
 
     override fun exportTo(uri: Uri, format: FileFormat) {
         store.exportTo(uri, format, currentEntries())
+    }
+
+    override fun exportDebugLog(uri: Uri, log: String) {
+        store.exportDebugLog(uri, log)
     }
 }

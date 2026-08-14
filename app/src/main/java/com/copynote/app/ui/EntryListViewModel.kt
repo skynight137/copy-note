@@ -6,10 +6,14 @@ import android.content.Context
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.copynote.app.data.AccountPage
+import com.copynote.app.data.AccountRepository
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.EntryStore
 import com.copynote.app.data.FileFormat
+import com.copynote.app.data.LegacyAccountRepository
+import com.copynote.app.data.SQLiteAccountRepository
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.model.Entry
 import java.util.concurrent.atomic.AtomicLong
@@ -19,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,9 +56,22 @@ data class StorageNotice(
     val action: StorageRecoveryAction? = null,
 )
 
+data class AccountPageState(
+    val rows: List<Entry> = emptyList(),
+    val query: String = "",
+    val offset: Int = 0,
+    val totalMatches: Int = 0,
+    val hasNext: Boolean = false,
+    val isLoading: Boolean = false,
+    val openedId: String? = null,
+    val openedIndex: Int? = null,
+    val error: String? = null,
+)
+
 class EntryListViewModel(
     application: Application,
-    private val store: EntryPersistence = EntryStore(application),
+    private val store: EntryPersistence? = null,
+    repository: AccountRepository? = null,
     private val clipboard: ClipboardGateway = AndroidClipboardGateway(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     initialEntries: List<Entry>? = null,
@@ -62,19 +81,36 @@ class EntryListViewModel(
         application: Application
     ) : this(
         application = application,
-        store = EntryStore(application),
+        repository = SQLiteAccountRepository(application),
         clipboard = AndroidClipboardGateway(),
         dispatcher = Dispatchers.IO,
         initialEntries = null,
     )
 
     private companion object {
+        const val PAGE_SIZE = 50
+        const val PINNED_LIMIT = 50
+        const val BOOKMARK_RADIUS = 25
         const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
         const val MAX_DEBUG_EVENTS = 200
     }
 
+    private val accountRepository: AccountRepository =
+        repository
+            ?: LegacyAccountRepository(
+                store = store ?: EntryStore(application),
+                initialEntries = initialEntries,
+            )
+    private val preserveLegacyEntriesSnapshot = initialEntries != null
+
+    private val _page = MutableStateFlow(AccountPageState())
+    val page: StateFlow<AccountPageState> = _page.asStateFlow()
+
     private val _entries = MutableStateFlow<List<Entry>>(emptyList())
     val entries: StateFlow<List<Entry>> = _entries.asStateFlow()
+
+    private val _pinnedEntries = MutableStateFlow<List<Entry>>(emptyList())
+    val pinnedEntries: StateFlow<List<Entry>> = _pinnedEntries.asStateFlow()
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -85,51 +121,82 @@ class EntryListViewModel(
     private val _notice = MutableStateFlow<StorageNotice?>(null)
     val notice: StateFlow<StorageNotice?> = _notice.asStateFlow()
 
-    private val saveSequence = AtomicLong()
-    private val saveMutex = Mutex()
+    private val requestGeneration = AtomicLong()
+    private val mutationMutex = Mutex()
+    private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
 
     init {
         if (initialEntries != null) {
-            _entries.value = initialEntries
-            recordDebug("view model initialized with ${initialEntries.size} entries")
+            try {
+                applyPage(accountRepository.page("", 0, PAGE_SIZE))
+                _entries.value = initialEntries
+                recordDebug("view model initialized with ${initialEntries.size} entries")
+            } catch (error: Exception) {
+                handleStorageFailure("load failed", error)
+            }
         } else {
             recordDebug("load requested")
-            viewModelScope.launch(dispatcher) {
-                try {
-                    val loaded = store.load()
-                    _entries.value = loaded
-                    recordDebug("load succeeded: ${loaded.size} entries")
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: EntryStorageException) {
-                    recordDebug("load failed", error)
-                    setNotice(error.userNotice())
-                } catch (error: Exception) {
-                    recordDebug("load failed", error)
-                    setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
-                }
-            }
+            requestPage("", 0, append = false, preserveOpened = false)
         }
     }
 
     /**
-     * Pinned first, then alphabetical by user — recompute on every read from the current entries +
-     * query state.
+     * The currently loaded bounded page. It is retained as a compatibility property for callers
+     * that predate [AccountPageState].
      */
     val visibleEntries: List<Entry>
-        get() {
-            val q = _query.value.trim().lowercase()
-            val filtered =
-                if (q.isEmpty()) _entries.value
-                else _entries.value.filter { it.user.lowercase().contains(q) }
-            return filtered.sortedWith(
-                compareByDescending<Entry> { it.pinned }.thenBy { it.user.lowercase() }
-            )
-        }
+        get() = _page.value.rows
 
-    fun setQuery(q: String) {
-        _query.value = q
+    fun setQuery(value: String) {
+        _query.value = value
+        requestPage(value, 0, append = false, preserveOpened = false)
+    }
+
+    fun loadNextPage() {
+        val current = _page.value
+        if (current.isLoading || !current.hasNext) return
+        requestPage(
+            current.query,
+            current.offset + current.rows.size,
+            append = true,
+            preserveOpened = true,
+        )
+    }
+
+    fun openEntry(id: String) {
+        val generation = requestGeneration.incrementAndGet()
+        _query.value = ""
+        _page.value =
+            _page.value.copy(
+                query = "",
+                isLoading = true,
+                openedId = id,
+                openedIndex = null,
+                error = null,
+            )
+        viewModelScope.launch(dispatcher) {
+            try {
+                val window = accountRepository.openWindow(id, BOOKMARK_RADIUS)
+                if (generation != requestGeneration.get()) return@launch
+                applyPage(
+                    AccountPage(
+                        entries = window.entries,
+                        totalMatches = window.entries.size,
+                        offset = 0,
+                        hasNext = false,
+                    ),
+                    openedId = id,
+                    openedIndex = window.targetIndex.takeIf { it >= 0 },
+                )
+                recordDebug("open account succeeded")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation == requestGeneration.get())
+                    handleStorageFailure("open failed", error)
+            }
+        }
     }
 
     fun addEntry(user: String, pass: String): ValidationResult {
@@ -139,8 +206,8 @@ class EntryListViewModel(
             return it
         }
         val entry = Entry(user = user.trim(), pass = pass)
-        _entries.value = _entries.value + entry
-        persist()
+        updateRows { rows -> rows + entry }
+        persistMutation("save") { accountRepository.save(entry) }
         return ValidationResult.Success
     }
 
@@ -150,26 +217,26 @@ class EntryListViewModel(
             recordDebug("update entry rejected: ${it.message}")
             return it
         }
-        if (_entries.value.none { it.id == id }) return ValidationResult.Success
-
-        _entries.value =
-            _entries.value.map { if (it.id == id) it.copy(user = user.trim(), pass = pass) else it }
-        persist()
+        val existing = findEntry(id) ?: return ValidationResult.Success
+        val updated = existing.copy(user = user.trim(), pass = pass)
+        updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+        persistMutation("save") { accountRepository.save(updated) }
         return ValidationResult.Success
     }
 
     fun deleteEntry(id: String) {
         recordDebug("delete entry requested")
-        if (_entries.value.none { it.id == id }) return
-        _entries.value = _entries.value.filterNot { it.id == id }
-        persist()
+        if (findEntry(id) == null) return
+        updateRows { rows -> rows.filterNot { it.id == id } }
+        persistMutation("delete") { accountRepository.delete(id) }
     }
 
     fun togglePin(id: String) {
         recordDebug("toggle pin requested")
-        _entries.value =
-            _entries.value.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }
-        persist()
+        val entry = findEntry(id) ?: return
+        val pinned = !entry.pinned
+        updateRows { rows -> rows.map { if (it.id == id) it.copy(pinned = pinned) else it } }
+        persistMutation("set pin") { accountRepository.setPinned(id, pinned) }
     }
 
     fun copyUser(id: String, context: Context) = copyField(id, context) { it.user }
@@ -181,12 +248,12 @@ class EntryListViewModel(
         context: Context,
         field: (Entry) -> String,
     ) {
-        val entry = _entries.value.find { it.id == id } ?: return
+        val entry = findEntry(id) ?: return
         recordDebug("copy entry field requested")
         clipboard.copy(context, "copy-note", field(entry))
         val now = System.currentTimeMillis()
-        _entries.value = _entries.value.map { if (it.id == id) it.copy(lastUsedAt = now) else it }
-        persist()
+        updateRows { rows -> rows.map { if (it.id == id) it.copy(lastUsedAt = now) else it } }
+        persistMutation("mark used") { accountRepository.markUsed(id, now) }
         setNotice(StorageNotice("Copied"))
     }
 
@@ -199,24 +266,43 @@ class EntryListViewModel(
         _notice.value = null
     }
 
-    /** merge = false replaces the whole list; true appends imported rows. */
+    /** merge = false replaces the whole store; true appends imported rows in one transaction. */
     fun importFrom(uri: Uri, format: FileFormat, merge: Boolean) {
         recordDebug("import requested: format=$format merge=$merge")
         viewModelScope.launch(dispatcher) {
             try {
-                val imported = store.importFrom(uri, format)
-                _entries.value = if (merge) _entries.value + imported else imported
-                persist(_entries.value)
-                recordDebug("import succeeded: ${imported.size} entries")
-                setNotice(StorageNotice("Imported ${imported.size} entries"))
+                val imported = accountRepository.importFrom(uri, format)
+                val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
+                val legacyImported = if (preserveLegacyEntriesSnapshot) imported.toList() else null
+                val count =
+                    if (merge) {
+                        if (legacyImported != null) {
+                            accountRepository.appendAll(legacyImported.asSequence())
+                        } else {
+                            accountRepository.appendAll(imported)
+                        }
+                    } else {
+                        if (legacyImported != null) {
+                            accountRepository.replaceAll(legacyImported.asSequence())
+                        } else {
+                            accountRepository.replaceAll(imported)
+                        }
+                    }
+                requestGeneration.incrementAndGet()
+                _query.value = ""
+                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
+                applyPage(refreshed)
+                if (merge && legacyBeforeImport != null && legacyImported != null) {
+                    _entries.value = legacyBeforeImport + legacyImported
+                } else if (!merge && legacyImported != null) {
+                    _entries.value = legacyImported
+                }
+                recordDebug("import succeeded: $count entries")
+                setNotice(StorageNotice("Imported $count entries"))
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: EntryStorageException) {
-                recordDebug("import failed", error)
-                setNotice(error.userNotice())
             } catch (error: Exception) {
-                recordDebug("import failed", error)
-                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
+                handleStorageFailure("import failed", error)
             }
         }
     }
@@ -225,17 +311,13 @@ class EntryListViewModel(
         recordDebug("export requested: format=$format")
         viewModelScope.launch(dispatcher) {
             try {
-                store.exportTo(uri, format, _entries.value)
+                accountRepository.exportTo(uri, format)
                 recordDebug("export succeeded: format=$format")
                 setNotice(StorageNotice("Exported"))
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: EntryStorageException) {
-                recordDebug("export failed", error)
-                setNotice(error.userNotice())
             } catch (error: Exception) {
-                recordDebug("export failed", error)
-                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
+                handleStorageFailure("export failed", error)
             }
         }
     }
@@ -243,18 +325,15 @@ class EntryListViewModel(
     fun exportDebugLog(uri: Uri) {
         recordDebug("debug log export requested")
         viewModelScope.launch(dispatcher) {
-            val snapshot = debugSnapshot()
             try {
-                store.exportDebugLog(uri, snapshot)
+                synchronized(mutationJobs) { mutationJobs.toList() }.joinAll()
+                mutationMutex.withLock {
+                    accountRepository.exportDebugLog(uri, debugSnapshot())
+                }
                 recordDebug("debug log export succeeded")
                 setNotice(StorageNotice("Debug log exported"))
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: EntryStorageException) {
-                recordDebug("debug log export failed", error)
-                setNotice(
-                    StorageNotice("Debug log could not be exported. Choose another location.")
-                )
             } catch (error: Exception) {
                 recordDebug("debug log export failed", error)
                 setNotice(
@@ -264,31 +343,100 @@ class EntryListViewModel(
         }
     }
 
-    private fun persist(entries: List<Entry> = _entries.value) {
-        val snapshot = entries.toList()
-        val sequence = saveSequence.incrementAndGet()
-        recordDebug("save requested")
+    private fun requestPage(
+        query: String,
+        offset: Int,
+        append: Boolean,
+        preserveOpened: Boolean,
+    ) {
+        val generation = requestGeneration.incrementAndGet()
+        _page.value =
+            _page.value.copy(
+                query = query,
+                offset = if (append) _page.value.offset else offset,
+                isLoading = true,
+                openedId = if (preserveOpened) _page.value.openedId else null,
+                openedIndex = if (preserveOpened) _page.value.openedIndex else null,
+                error = null,
+                rows = if (append) _page.value.rows else emptyList(),
+            )
         viewModelScope.launch(dispatcher) {
             try {
-                saveMutex.withLock {
-                    if (sequence == saveSequence.get()) {
-                        recordDebug("save started")
-                        store.save(snapshot)
-                        recordDebug("save succeeded")
-                    } else {
-                        recordDebug("save skipped stale snapshot")
-                    }
+                val result = accountRepository.page(query, offset, PAGE_SIZE)
+                if (generation != requestGeneration.get()) return@launch
+                val rows = if (append) _page.value.rows + result.entries else result.entries
+                applyPage(result.copy(entries = rows), preserveOpenedId())
+                recordDebug("page loaded: ${result.entries.size} rows")
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (generation == requestGeneration.get())
+                    handleStorageFailure("load failed", error)
+            }
+        }
+    }
+
+    private fun preserveOpenedId(): String? = _page.value.openedId
+
+    private fun applyPage(
+        result: AccountPage,
+        openedId: String? = _page.value.openedId,
+        openedIndex: Int? = _page.value.openedIndex,
+    ) {
+        _page.value =
+            AccountPageState(
+                rows = result.entries,
+                query = _query.value,
+                offset = result.offset,
+                totalMatches = result.totalMatches,
+                hasNext = result.hasNext,
+                isLoading = false,
+                openedId = openedId,
+                openedIndex = openedIndex,
+                error = null,
+            )
+        if (!preserveLegacyEntriesSnapshot) {
+            _entries.value = result.entries
+        }
+        _pinnedEntries.value = accountRepository.pinned(PINNED_LIMIT)
+    }
+
+    private fun updateRows(transform: (List<Entry>) -> List<Entry>) {
+        val rows = transform(_page.value.rows)
+        _page.value = _page.value.copy(rows = rows, error = null)
+        _entries.value = rows
+        _pinnedEntries.value =
+            rows
+                .filter { it.pinned }
+                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
+    }
+
+    private fun findEntry(id: String): Entry? =
+        _page.value.rows.firstOrNull { it.id == id }
+            ?: _pinnedEntries.value.firstOrNull { it.id == id }
+
+    private fun persistMutation(operation: String, action: () -> Unit) {
+        viewModelScope.launch(dispatcher) {
+            try {
+                mutationMutex.withLock {
+                    recordDebug("$operation started")
+                    action()
+                    recordDebug("$operation succeeded")
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (error: EntryStorageException) {
-                recordDebug("save failed", error)
-                setNotice(error.userNotice())
             } catch (error: Exception) {
-                recordDebug("save failed", error)
-                setNotice(StorageNotice(STORAGE_ERROR_MESSAGE))
+                handleStorageFailure("$operation failed", error)
             }
         }
+    }
+
+    private fun handleStorageFailure(event: String, error: Throwable) {
+        recordDebug(event, error)
+        val notice =
+            (error as? EntryStorageException)?.userNotice() ?: StorageNotice(STORAGE_ERROR_MESSAGE)
+        _page.value = _page.value.copy(isLoading = false, error = notice.text)
+        setNotice(notice)
     }
 
     private fun validateEntry(user: String, pass: String): ValidationResult.Invalid? {

@@ -30,11 +30,15 @@ interface AccountRepository {
 
     fun markUsed(id: String, timestamp: Long)
 
-    fun replaceAll(entries: Sequence<Entry>)
+    fun replaceAll(entries: Sequence<Entry>): Int
+
+    fun appendAll(entries: Sequence<Entry>): Int
 
     fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry>
 
     fun export(format: FileFormat, sink: Appendable)
 
     fun exportTo(uri: Uri, format: FileFormat)
+
+    fun exportDebugLog(uri: Uri, log: String)
 }

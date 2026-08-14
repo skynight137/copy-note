@@ -114,20 +114,42 @@ private constructor(
         updateRow(id, "last_used_at", timestamp)
     }
 
-    override fun replaceAll(entries: Sequence<Entry>) {
+    override fun replaceAll(entries: Sequence<Entry>): Int =
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
             val database = database.writableDatabase
             database.ensureReady()
+            var count = 0
             database.beginTransaction()
             try {
                 this.database.clear(database)
-                entries.forEach { this.database.insert(database, it) }
+                entries.forEach {
+                    this.database.insert(database, it)
+                    count += 1
+                }
                 database.setTransactionSuccessful()
             } finally {
                 database.endTransaction()
             }
+            count
         }
-    }
+
+    override fun appendAll(entries: Sequence<Entry>): Int =
+        withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
+            val database = database.writableDatabase
+            database.ensureReady()
+            var count = 0
+            database.beginTransaction()
+            try {
+                entries.forEach {
+                    this.database.insert(database, it)
+                    count += 1
+                }
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
+            }
+            count
+        }
 
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> {
         val reader =
@@ -195,6 +217,35 @@ private constructor(
             )
         } finally {
             writer.close()
+        }
+    }
+
+    override fun exportDebugLog(uri: Uri, log: String) {
+        val writer =
+            try {
+                exportWriter(uri)
+            } catch (error: EntryStorageException) {
+                throw error
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_WRITE,
+                    reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                    cause = error,
+                )
+            }
+        try {
+            writer.use {
+                it.write(log)
+                it.flush()
+            }
+        } catch (error: EntryStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.BACKUP_WRITE,
+                reason = StorageFailureReason.BACKUP_WRITE_FAILED,
+                cause = error,
+            )
         }
     }
 
