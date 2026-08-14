@@ -10,7 +10,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 ## Features
 
 - Add, edit, and delete entries without preparing an import file.
-- Search entries case-insensitively.
+- Search account numbers or usernames by prefix with the help icon beside the
+  search field. The local index keeps searches bounded and responsive for
+  large collections.
 - Pin important entries to the Quick access panel without changing their
   position in the main list.
 - Copy usernames or passwords with one tap.

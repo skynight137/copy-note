@@ -12,8 +12,18 @@ class DebugLogExportActionTest {
     @Test
     fun `quick access instructions explain the account switching actions`() {
         assertEquals(
-            "Pin accounts once, then tap Open, User, or Pass here.",
+            "Tap an icon to copy, open, or unpin.",
             QuickAccessPanel.instructions,
+        )
+    }
+
+    @Test
+    fun `search help explains indexed prefix lookup`() {
+        assertEquals("Search help", SearchHelpCopy.title)
+        assertEquals(
+            "Enter the beginning of an account number or username, such as 5010 or alice. " +
+                "Results load in small pages.",
+            SearchHelpCopy.message,
         )
     }
 }

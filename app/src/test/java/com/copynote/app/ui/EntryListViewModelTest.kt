@@ -153,6 +153,24 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `paging keeps the rendered account window bounded`() {
+        val entries =
+            (0..200).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-$index",
+                    pass = "password-$index",
+                )
+            }
+        val viewModel = viewModel(initialEntries = entries)
+
+        repeat(20) { viewModel.loadNextPage() }
+
+        assertTrue(viewModel.page.value.rows.size <= 150)
+        assertTrue(viewModel.page.value.offset > 0)
+    }
+
+    @Test
     fun `copying an entry updates only its last used timestamp and message`() {
         val entries =
             listOf(

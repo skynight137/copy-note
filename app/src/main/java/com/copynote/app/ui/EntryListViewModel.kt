@@ -89,7 +89,8 @@ class EntryListViewModel(
 
     private companion object {
         const val PAGE_SIZE = 50
-        const val PINNED_LIMIT = 50
+        const val PINNED_LIMIT = 200
+        const val MAX_RENDERED_ROWS = PAGE_SIZE * 3
         const val BOOKMARK_RADIUS = 25
         const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
         const val MAX_DEBUG_EVENTS = 200
@@ -369,8 +370,17 @@ class EntryListViewModel(
             try {
                 val result = accountRepository.page(query, offset, PAGE_SIZE)
                 if (generation != requestGeneration.get()) return@launch
-                val rows = if (append) _page.value.rows + result.entries else result.entries
-                applyPage(result.copy(entries = rows), preserveOpenedId())
+                val page =
+                    if (append) {
+                        val rows = (_page.value.rows + result.entries).takeLast(MAX_RENDERED_ROWS)
+                        result.copy(
+                            entries = rows,
+                            offset = result.offset + result.entries.size - rows.size,
+                        )
+                    } else {
+                        result
+                    }
+                applyPage(page, preserveOpenedId())
                 recordDebug("page loaded: ${result.entries.size} rows")
             } catch (error: CancellationException) {
                 throw error

@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
@@ -28,6 +30,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.copynote.app.data.FileFormat
@@ -43,7 +46,14 @@ internal object DebugLogExportAction {
 }
 
 internal object QuickAccessPanel {
-    const val instructions = "Pin accounts once, then tap Open, User, or Pass here."
+    const val instructions = "Tap an icon to copy, open, or unpin."
+}
+
+internal object SearchHelpCopy {
+    const val title = "Search help"
+    const val message =
+        "Enter the beginning of an account number or username, such as 5010 or alice. " +
+            "Results load in small pages."
 }
 
 private enum class Action {
@@ -83,6 +93,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
+    var searchHelpOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -147,7 +158,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Copy Note") },
+                title = {},
                 actions = {
                     IconButton(
                         onClick = {
@@ -163,35 +174,50 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     IconButton(onClick = { step = Step.ChooseFormat(Action.EXPORT) }) {
                         Icon(Icons.Filled.FileUpload, contentDescription = "Export")
                     }
-                    TextButton(
+                    IconButton(
                         onClick = { debugLogLauncher.launch(DebugLogExportAction.fileName) }
                     ) {
-                        Icon(Icons.Filled.BugReport, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text(DebugLogExportAction.label)
+                        Icon(
+                            Icons.Filled.BugReport,
+                            contentDescription = DebugLogExportAction.label,
+                        )
                     }
                 },
             )
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = viewModel::setQuery,
-                label = { Text("Search account number or username") },
-                singleLine = true,
-                trailingIcon =
-                    if (query.isNotEmpty()) {
-                        {
-                            IconButton(onClick = { viewModel.setQuery("") }) {
-                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                            }
-                        }
-                    } else {
-                        null
-                    },
+            Row(
                 modifier = Modifier.fillMaxWidth().padding(12.dp),
-            )
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = viewModel::setQuery,
+                    label = { Text("Search account number or username") },
+                    singleLine = true,
+                    trailingIcon =
+                        if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { viewModel.setQuery("") }) {
+                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = { searchHelpOpen = true },
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.HelpOutline,
+                        contentDescription = SearchHelpCopy.title,
+                    )
+                }
+            }
             Column(modifier = Modifier.weight(1f)) {
                 PinnedEntriesPanel(
                     pinnedEntries = pinnedEntries,
@@ -305,6 +331,17 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             },
         )
     }
+
+    if (searchHelpOpen) {
+        AlertDialog(
+            onDismissRequest = { searchHelpOpen = false },
+            title = { Text(SearchHelpCopy.title) },
+            text = { Text(SearchHelpCopy.message) },
+            confirmButton = {
+                TextButton(onClick = { searchHelpOpen = false }) { Text("Got it") }
+            },
+        )
+    }
 }
 
 @Composable
@@ -403,37 +440,63 @@ private fun PinnedEntryRow(
     onJumpToEntry: () -> Unit,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .semantics {
+                    stateDescription = if (isCurrent) "Current account" else ""
+                }
+                .padding(horizontal = 8.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(entry.user, fontWeight = FontWeight.Medium)
-            Text("•".repeat(entry.pass.length.coerceAtLeast(6)))
-            if (isCurrent) {
-                Text(
-                    text = "Current",
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+        Text(
+            text = entry.user,
+            color =
+                if (isCurrent) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(
+            onClick = onCopyUser,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.Filled.Person,
+                contentDescription = "Copy user ${entry.user}",
+                modifier = Modifier.size(18.dp),
+            )
         }
-        IconButton(onClick = onTogglePin) {
-            Icon(Icons.Filled.PushPin, contentDescription = "Unpin ${entry.user}")
+        IconButton(
+            onClick = onCopyPass,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.Filled.ContentCopy,
+                contentDescription = "Copy password for ${entry.user}",
+                modifier = Modifier.size(18.dp),
+            )
         }
-    }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        TextButton(onClick = onJumpToEntry, modifier = Modifier.weight(1f)) {
-            Text("Open")
+        IconButton(
+            onClick = onJumpToEntry,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = "Open ${entry.user}",
+                modifier = Modifier.size(18.dp),
+            )
         }
-        TextButton(onClick = onCopyUser, modifier = Modifier.weight(1f)) {
-            Text("User")
-        }
-        TextButton(onClick = onCopyPass, modifier = Modifier.weight(1f)) {
-            Text("Pass")
+        IconButton(
+            onClick = onTogglePin,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                Icons.Filled.PushPin,
+                contentDescription = "Unpin ${entry.user}",
+                modifier = Modifier.size(18.dp),
+            )
         }
     }
 }

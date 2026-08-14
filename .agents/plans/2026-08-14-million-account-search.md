@@ -28,7 +28,7 @@ description: Make local account lookup, paging, and bookmark navigation responsi
 - Preserve password masking in the list/editor and never include account usernames or passwords in debug logs or user-facing storage errors.
 - Preserve pin state and last-used state across migration, CRUD, imports, exports, and app restarts.
 - Search is case-insensitive and supports account-number or username prefix lookup; an empty query returns the first page in stable, case-insensitive user order. Pinning only adds an account to Quick access and does not reorder the main list.
-- Use bounded pages of 50 rows and a 25-row account window on either side of an opened bookmark; never materialize the full account table in Compose state.
+- Use bounded pages of 50 rows and a 25-row account window on either side of an opened bookmark; retain no more than 150 rendered rows and never materialize the full account table in Compose state.
 - Every task ends with a real test/compile command, `git diff --check`, staged diff review, and a Conventional Commit.
 
 ---
@@ -163,7 +163,7 @@ Record the commit hash and test results before starting Task 2.
 - Consumes: `AccountRepository.page`, `pinned`, `openWindow`, and row-level mutation methods from Task 1.
 - Produces: `query: StateFlow<String>`, `page: StateFlow<AccountPageState>`, `pinnedEntries: StateFlow<List<Entry>>`, and `openEntry(id: String)` for `EntryListScreen`.
 - `AccountPageState` contains `rows: List<Entry>`, `query: String`, `offset: Int`, `totalMatches: Int`, `hasNext: Boolean`, `isLoading: Boolean`, `openedId: String?`, `openedIndex: Int?`, and a sanitized `error: String?`.
-- `setQuery(value: String)` resets the page offset and loads the first page; `loadNextPage()` appends one page only when `hasNext` is true and no request is active; `openEntry(id: String)` loads the bounded account window and marks the target index.
+- `setQuery(value: String)` resets the page offset and loads the first page; `loadNextPage()` advances one page while retaining a bounded render window only when `hasNext` is true and no request is active; `openEntry(id: String)` loads the bounded account window and marks the target index.
 
 - [ ] **Step 1: Write failing ViewModel tests**
 
@@ -272,11 +272,11 @@ Expected: FAIL because the new search copy and state messages do not exist.
 
 - [ ] **Step 3: Implement the paged Compose flow**
 
-Change the search label to identify account numbers/usernames. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
+Change the search label to identify account numbers/usernames and add a minimal help affordance explaining indexed prefix lookup. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
 
 Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Keep pinning as a Quick access action rather than a list-order mutation. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
 
-Ensure editor saves, deletes, pin toggles, imports, and backup exports remain available without forcing a full-table reload. Keep password masking and accessibility semantics on all account rows.
+Ensure editor saves, deletes, pin toggles, imports, and backup exports remain available without forcing a full-table reload. Keep password masking and accessibility semantics on all account rows. Keep Quick access rows compact so the panel can show more pinned accounts without rendering password placeholders.
 
 - [ ] **Step 4: Update product and architecture references**
 
