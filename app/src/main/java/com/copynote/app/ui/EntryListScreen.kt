@@ -37,6 +37,10 @@ internal object DebugLogExportAction {
     const val fileName = "copy-note-debug.log"
 }
 
+internal object QuickAccessPanel {
+    const val instructions = "Pin accounts once, then tap User or Pass here."
+}
+
 private enum class Action {
     IMPORT,
     EXPORT,
@@ -330,6 +334,11 @@ private fun PinnedEntriesPanel(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
+                    Text(
+                        text = QuickAccessPanel.instructions,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     val panelListState = rememberLazyListState()
                     LazyColumn(
                         modifier = Modifier.heightIn(max = 320.dp).padding(bottom = 8.dp),
@@ -375,14 +384,23 @@ private fun PinnedEntryRow(
                 )
             }
         }
-        IconButton(onClick = onCopyUser) {
-            Icon(Icons.Filled.Person, contentDescription = "Copy username for ${entry.user}")
-        }
-        IconButton(onClick = onCopyPass) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy password for ${entry.user}")
-        }
         IconButton(onClick = onTogglePin) {
             Icon(Icons.Filled.PushPin, contentDescription = "Unpin ${entry.user}")
+        }
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        TextButton(onClick = onCopyUser, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.Person, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text("User")
+        }
+        TextButton(onClick = onCopyPass, modifier = Modifier.weight(1f)) {
+            Icon(Icons.Filled.ContentCopy, contentDescription = null)
+            Spacer(Modifier.width(4.dp))
+            Text("Pass")
         }
     }
 }
