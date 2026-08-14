@@ -69,21 +69,13 @@ internal class AccountDatabase(
         }
 
     fun queryPage(database: SQLiteDatabase, query: String, offset: Int, limit: Int): List<Entry> {
-        val normalizedQuery = query.trim().lowercase(java.util.Locale.ROOT)
-        val args =
-            if (normalizedQuery.isEmpty()) {
-                emptyArray()
-            } else {
-                arrayOf("${escapeLikePrefix(normalizedQuery)}%")
-            }
-        val selection =
-            if (normalizedQuery.isEmpty()) null else "user_normalized LIKE ? ESCAPE '\\'"
+        val prefix = prefixSelection(query)
         return database
             .query(
                 "entries",
                 ENTRY_COLUMNS,
-                selection,
-                args,
+                prefix?.first,
+                prefix?.second,
                 null,
                 null,
                 ORDER_BY,
@@ -93,14 +85,17 @@ internal class AccountDatabase(
     }
 
     fun countMatches(database: SQLiteDatabase, query: String): Int {
-        val normalizedQuery = query.trim().lowercase(java.util.Locale.ROOT)
-        val selection =
-            if (normalizedQuery.isEmpty()) null else "user_normalized LIKE ? ESCAPE '\\'"
-        val args =
-            if (normalizedQuery.isEmpty()) null
-            else arrayOf("${escapeLikePrefix(normalizedQuery)}%")
+        val prefix = prefixSelection(query)
         return database
-            .query("entries", arrayOf("COUNT(*)"), selection, args, null, null, null)
+            .query(
+                "entries",
+                arrayOf("COUNT(*)"),
+                prefix?.first,
+                prefix?.second,
+                null,
+                null,
+                null,
+            )
             .use { cursor ->
                 cursor.moveToFirst()
                 cursor.getInt(0)
@@ -246,8 +241,32 @@ internal class AccountDatabase(
                 },
         )
 
-    private fun escapeLikePrefix(value: String): String =
-        value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    private fun prefixSelection(query: String): Pair<String, Array<String>>? {
+        val prefix = query.trim().lowercase(java.util.Locale.ROOT)
+        if (prefix.isEmpty()) return null
+
+        val upperBound = nextLexicographicPrefix(prefix)
+        return if (upperBound == null) {
+            "user_normalized >= ?" to arrayOf(prefix)
+        } else {
+            "user_normalized >= ? AND user_normalized < ?" to arrayOf(prefix, upperBound)
+        }
+    }
+
+    private fun nextLexicographicPrefix(value: String): String? {
+        val codePoints = value.codePoints().toArray()
+        for (index in codePoints.lastIndex downTo 0) {
+            if (codePoints[index] < Character.MAX_CODE_POINT) {
+                return buildString {
+                    for (prefixIndex in 0 until index) {
+                        appendCodePoint(codePoints[prefixIndex])
+                    }
+                    appendCodePoint(codePoints[index] + 1)
+                }
+            }
+        }
+        return null
+    }
 
     companion object {
         private const val DATABASE_NAME = "accounts.db"

@@ -21,8 +21,8 @@ class DebugLogExportActionTest {
     fun `search help explains indexed prefix lookup`() {
         assertEquals("Search help", SearchHelpCopy.title)
         assertEquals(
-            "Enter the beginning of an account number or username, such as 5010 or alice. " +
-                "Results load in small pages.",
+            "Search uses the local account index. Enter the beginning of an account number or username, " +
+                "such as 5010 or alice.",
             SearchHelpCopy.message,
         )
     }

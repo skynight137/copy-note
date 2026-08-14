@@ -52,8 +52,8 @@ internal object QuickAccessPanel {
 internal object SearchHelpCopy {
     const val title = "Search help"
     const val message =
-        "Enter the beginning of an account number or username, such as 5010 or alice. " +
-            "Results load in small pages."
+        "Search uses the local account index. Enter the beginning of an account number or username, " +
+            "such as 5010 or alice."
 }
 
 private enum class Action {
@@ -75,6 +75,8 @@ private sealed class EditorMode {
     data class Edit(val entry: Entry) : EditorMode()
 }
 
+private const val PASSWORD_MASK = "••••••"
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
@@ -94,6 +96,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
     var searchHelpOpen by rememberSaveable { mutableStateOf(false) }
+    var actionsMenuOpen by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -133,7 +136,14 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         viewModel.clearNotice()
     }
 
-    val mostRecentId = entries.filter { it.lastUsedAt != null }.maxByOrNull { it.lastUsedAt!! }?.id
+    val mostRecentId =
+        remember(entries) {
+            entries
+                .asSequence()
+                .filter { it.lastUsedAt != null }
+                .maxByOrNull { it.lastUsedAt!! }
+                ?.id
+        }
     val visible = viewModel.visibleEntries
 
     LaunchedEffect(query) {
@@ -168,19 +178,45 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     ) {
                         Icon(Icons.Filled.Add, contentDescription = "Add entry")
                     }
-                    IconButton(onClick = { step = Step.ChooseFormat(Action.IMPORT) }) {
-                        Icon(Icons.Filled.FileDownload, contentDescription = "Import")
-                    }
-                    IconButton(onClick = { step = Step.ChooseFormat(Action.EXPORT) }) {
-                        Icon(Icons.Filled.FileUpload, contentDescription = "Export")
-                    }
-                    IconButton(
-                        onClick = { debugLogLauncher.launch(DebugLogExportAction.fileName) }
-                    ) {
-                        Icon(
-                            Icons.Filled.BugReport,
-                            contentDescription = DebugLogExportAction.label,
-                        )
+                    Box {
+                        IconButton(onClick = { actionsMenuOpen = true }) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "More actions")
+                        }
+                        DropdownMenu(
+                            expanded = actionsMenuOpen,
+                            onDismissRequest = { actionsMenuOpen = false },
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Import") },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.FileDownload, contentDescription = null)
+                                },
+                                onClick = {
+                                    actionsMenuOpen = false
+                                    step = Step.ChooseFormat(Action.IMPORT)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Export") },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.FileUpload, contentDescription = null)
+                                },
+                                onClick = {
+                                    actionsMenuOpen = false
+                                    step = Step.ChooseFormat(Action.EXPORT)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(DebugLogExportAction.label) },
+                                leadingIcon = {
+                                    Icon(Icons.Filled.BugReport, contentDescription = null)
+                                },
+                                onClick = {
+                                    actionsMenuOpen = false
+                                    debugLogLauncher.launch(DebugLogExportAction.fileName)
+                                },
+                            )
+                        }
                     }
                 },
             )
@@ -403,14 +439,9 @@ private fun PinnedEntriesPanel(
                         style = MaterialTheme.typography.bodyMedium,
                     )
                 } else {
-                    Text(
-                        text = QuickAccessPanel.instructions,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
                     val panelListState = rememberLazyListState()
                     LazyColumn(
-                        modifier = Modifier.heightIn(max = 320.dp).padding(bottom = 8.dp),
+                        modifier = Modifier.heightIn(max = 360.dp).padding(bottom = 8.dp),
                         state = panelListState,
                     ) {
                         items(pinnedEntries, key = { it.id }) { entry ->
@@ -460,7 +491,7 @@ private fun PinnedEntryRow(
         )
         IconButton(
             onClick = onCopyUser,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             Icon(
                 Icons.Filled.Person,
@@ -470,7 +501,7 @@ private fun PinnedEntryRow(
         }
         IconButton(
             onClick = onCopyPass,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             Icon(
                 Icons.Filled.ContentCopy,
@@ -480,7 +511,7 @@ private fun PinnedEntryRow(
         }
         IconButton(
             onClick = onJumpToEntry,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             Icon(
                 Icons.AutoMirrored.Filled.OpenInNew,
@@ -490,7 +521,7 @@ private fun PinnedEntryRow(
         }
         IconButton(
             onClick = onTogglePin,
-            modifier = Modifier.size(36.dp),
+            modifier = Modifier.size(40.dp),
         ) {
             Icon(
                 Icons.Filled.PushPin,
@@ -545,7 +576,7 @@ private fun EntryRow(
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(entry.user, fontWeight = FontWeight.Medium)
-            Text(if (revealed) entry.pass else "•".repeat(entry.pass.length.coerceAtLeast(6)))
+            Text(if (revealed) entry.pass else PASSWORD_MASK)
         }
         IconButton(onClick = { revealed = !revealed }) {
             Icon(

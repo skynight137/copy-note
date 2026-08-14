@@ -126,6 +126,7 @@ class EntryListViewModel(
     private val mutationMutex = Mutex()
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
+    private var pageJob: Job? = null
 
     init {
         if (initialEntries != null) {
@@ -366,29 +367,32 @@ class EntryListViewModel(
                 error = null,
                 rows = if (append) _page.value.rows else emptyList(),
             )
-        viewModelScope.launch(dispatcher) {
-            try {
-                val result = accountRepository.page(query, offset, PAGE_SIZE)
-                if (generation != requestGeneration.get()) return@launch
-                val page =
-                    if (append) {
-                        val rows = (_page.value.rows + result.entries).takeLast(MAX_RENDERED_ROWS)
-                        result.copy(
-                            entries = rows,
-                            offset = result.offset + result.entries.size - rows.size,
-                        )
-                    } else {
-                        result
-                    }
-                applyPage(page, preserveOpenedId())
-                recordDebug("page loaded: ${result.entries.size} rows")
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (generation == requestGeneration.get())
-                    handleStorageFailure("load failed", error)
+        pageJob?.cancel()
+        pageJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    val result = accountRepository.page(query, offset, PAGE_SIZE)
+                    if (generation != requestGeneration.get()) return@launch
+                    val page =
+                        if (append) {
+                            val rows =
+                                (_page.value.rows + result.entries).takeLast(MAX_RENDERED_ROWS)
+                            result.copy(
+                                entries = rows,
+                                offset = result.offset + result.entries.size - rows.size,
+                            )
+                        } else {
+                            result
+                        }
+                    applyPage(page, preserveOpenedId())
+                    recordDebug("page loaded: ${result.entries.size} rows")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (generation == requestGeneration.get())
+                        handleStorageFailure("load failed", error)
+                }
             }
-        }
     }
 
     private fun preserveOpenedId(): String? = _page.value.openedId
