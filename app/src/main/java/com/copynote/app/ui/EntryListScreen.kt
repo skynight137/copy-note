@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
+import kotlinx.coroutines.launch
 
 internal object DebugLogExportAction {
     const val label = "Export app log"
@@ -38,7 +39,7 @@ internal object DebugLogExportAction {
 }
 
 internal object QuickAccessPanel {
-    const val instructions = "Pin accounts once, then tap User or Pass here."
+    const val instructions = "Pin accounts once, then tap Open, User, or Pass here."
 }
 
 private enum class Action {
@@ -76,6 +77,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
+    var pendingJumpId by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -119,8 +121,19 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val visible = viewModel.visibleEntries
     val pinnedEntries = entries.filter { it.pinned }.sortedBy { it.user.lowercase() }
 
-    LaunchedEffect(query) {
-        listState.scrollToItem(0)
+    LaunchedEffect(query, pendingJumpId) {
+        val jumpId = pendingJumpId
+        if (jumpId != null && query.isNotEmpty()) return@LaunchedEffect
+
+        if (jumpId == null) {
+            listState.scrollToItem(0)
+        } else {
+            val index = visible.indexOfFirst { it.id == jumpId }
+            if (index >= 0) {
+                listState.animateScrollToItem(index)
+            }
+            pendingJumpId = null
+        }
     }
 
     Scaffold(
@@ -181,6 +194,10 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     onTogglePin = { viewModel.togglePin(it.id) },
                     onCopyUser = { viewModel.copyUser(it.id, context) },
                     onCopyPass = { viewModel.copyPass(it.id, context) },
+                    onJumpToEntry = {
+                        pendingJumpId = it.id
+                        viewModel.setQuery("")
+                    },
                 )
                 if (visible.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -285,6 +302,7 @@ private fun PinnedEntriesPanel(
     onTogglePin: (Entry) -> Unit,
     onCopyUser: (Entry) -> Unit,
     onCopyPass: (Entry) -> Unit,
+    onJumpToEntry: (Entry) -> Unit,
 ) {
     val expansionState = if (expanded) "expanded" else "collapsed"
     Surface(
@@ -351,6 +369,7 @@ private fun PinnedEntriesPanel(
                                 onTogglePin = { onTogglePin(entry) },
                                 onCopyUser = { onCopyUser(entry) },
                                 onCopyPass = { onCopyPass(entry) },
+                                onJumpToEntry = { onJumpToEntry(entry) },
                             )
                         }
                     }
@@ -367,6 +386,7 @@ private fun PinnedEntryRow(
     onTogglePin: () -> Unit,
     onCopyUser: () -> Unit,
     onCopyPass: () -> Unit,
+    onJumpToEntry: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
@@ -392,14 +412,13 @@ private fun PinnedEntryRow(
         modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        TextButton(onClick = onJumpToEntry, modifier = Modifier.weight(1f)) {
+            Text("Open")
+        }
         TextButton(onClick = onCopyUser, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Filled.Person, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
             Text("User")
         }
         TextButton(onClick = onCopyPass, modifier = Modifier.weight(1f)) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = null)
-            Spacer(Modifier.width(4.dp))
             Text("Pass")
         }
     }

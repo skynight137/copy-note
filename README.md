@@ -15,9 +15,11 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Copy usernames or passwords with one tap.
 - Mask passwords until they are explicitly revealed.
 - Use the Quick access panel to keep frequently switched accounts together.
-  Pin each account once with the pin button, then tap **User** or **Pass** in
-  the panel to use the next account without searching. The panel stays at the
-  top of the screen and marks the account most recently used.
+  Pin each account once with the pin button, then tap **Open** to jump to it or
+  **User**/**Pass** to copy credentials without searching. Opening an account
+  clears the search and shows its surrounding rows so you can continue to the
+  next account. The panel stays at the top of the screen and marks the account
+  most recently used.
 - Import YAML or CSV files with replace or merge behavior.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
