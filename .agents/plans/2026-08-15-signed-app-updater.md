@@ -198,7 +198,7 @@ Add `Check for updates` to the existing actions menu. Keep the release-manifest 
 
 Expose only the cache file through `FileProvider`, grant temporary read permission to the package installer, and start the user-confirmed install intent. Do not open arbitrary local files or accept non-APK content.
 
-- [ ] **Step 5: Run tests and compile**
+- [x] **Step 5: Run tests and compile**
 
 Run:
 
@@ -208,7 +208,7 @@ Run:
 
 Expected: exit 0 with no lint, test, or compile errors.
 
-- [ ] **Step 6: Review and commit**
+- [x] **Step 6: Review and commit**
 
 ```bash
 git diff --check
@@ -219,3 +219,10 @@ git diff --cached --check
 git diff --cached
 git commit -m "feat: add manual app update flow"
 ```
+
+## Reconciliation record
+
+- Manual update discovery, release-note review, bounded download verification,
+  and the FileProvider install handoff are present on `dev`.
+- Unit tests, Android lint, and debug APK packaging pass for the complete
+  updater flow.
