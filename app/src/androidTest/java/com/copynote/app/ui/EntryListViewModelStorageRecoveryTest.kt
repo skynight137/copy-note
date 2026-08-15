@@ -33,9 +33,7 @@ class EntryListViewModelStorageRecoveryTest {
 
     @Test
     fun missingDatabaseKeyLeavesTheViewModelInBackupRecoveryState() = runBlocking {
-        SQLiteAccountRepository(context).save(
-            Entry(id = "account", user = "5010", pass = "secret")
-        )
+        SQLiteAccountRepository(context).save(Entry(id = "account", user = "5010", pass = "secret"))
         clearDatabaseKey()
 
         val viewModel = EntryListViewModel(context as android.app.Application)
