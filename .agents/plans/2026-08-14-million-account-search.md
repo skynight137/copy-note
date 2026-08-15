@@ -273,7 +273,7 @@ Expected: FAIL because the new search copy and state messages do not exist.
 
 - [x] **Step 3: Implement the paged Compose flow**
 
-Change the search label to identify account numbers/usernames and add a minimal help affordance explaining indexed prefix lookup. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
+Change the search label to identify account numbers/usernames. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
 
 Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Debounce search input before querying, and stop each prefetch collector after one request so a slow database read cannot create a request loop. Keep pinning as a Quick access action rather than a list-order mutation. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
 
@@ -334,7 +334,9 @@ Record the commit hash, test results, and any unavailable instrumentation result
   above are present on the current `dev` branch.
 - The final UI increment debounces search input for 250 ms, preserves stable
   row keys/content types, and performs one-shot near-end prefetching. JVM policy
-  tests cover the prefetch guard and user-facing copy.
+  tests cover the prefetch guard, user-facing copy, and literal caret-prefixed
+  search behavior; caret-prefixed index navigation is intentionally not part of
+  the product behavior.
 - Verification completed with `./gradlew check :app:assembleDebug` and
   `git diff --check`. `connectedDebugAndroidTest` compiled the instrumentation
   APK but could not execute because no Android device was connected.

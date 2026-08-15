@@ -17,13 +17,4 @@ class DebugLogExportActionTest {
         )
     }
 
-    @Test
-    fun `search help explains indexed prefix lookup`() {
-        assertEquals("Search help", SearchHelpCopy.title)
-        assertEquals(
-            "Search uses the local account index. Enter the beginning of an account number or username, " +
-                "such as 5010 or alice. Use ^120 to jump to the 120th account in sorted order.",
-            SearchHelpCopy.message,
-        )
-    }
 }

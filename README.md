@@ -10,10 +10,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 ## Features
 
 - Add, edit, and delete entries without preparing an import file.
-- Search account numbers or usernames by prefix with the help icon beside the
-  search field. The local index keeps searches bounded and responsive for
-  large collections. Use a caret prefix such as `^120` to jump to the 120th
-  account in sorted order.
+- Search account numbers or usernames by prefix. The local index keeps searches
+  bounded and responsive for large collections.
 - Pin important entries to the Quick access panel without changing their
   position in the main list.
 - Copy usernames or passwords with one tap.

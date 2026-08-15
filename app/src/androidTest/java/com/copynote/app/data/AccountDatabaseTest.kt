@@ -58,7 +58,7 @@ class AccountDatabaseTest {
     }
 
     @Test
-    fun numericAccountPrefixSearchMatchesTheIndexedTextValue() {
+    fun numericAccountPrefixSearchMatchesTheStoredTextValue() {
         val repository = SQLiteAccountRepository(context)
         repository.replaceAll(
             sequenceOf(

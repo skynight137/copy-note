@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.PushPin
@@ -48,13 +47,6 @@ internal object DebugLogExportAction {
 
 internal object QuickAccessPanel {
     const val instructions = "Pin accounts once, then tap Open, User, or Pass here."
-}
-
-internal object SearchHelpCopy {
-    const val title = "Search help"
-    const val message =
-        "Search uses the local account index. Enter the beginning of an account number or username, " +
-            "such as 5010 or alice. Use ^120 to jump to the 120th account in sorted order."
 }
 
 private enum class Action {
@@ -96,7 +88,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var editorError by remember { mutableStateOf<String?>(null) }
     var pendingDelete by remember { mutableStateOf<Entry?>(null) }
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
-    var searchHelpOpen by rememberSaveable { mutableStateOf(false) }
     var actionsMenuOpen by rememberSaveable { mutableStateOf(false) }
     var searchText by rememberSaveable { mutableStateOf(query) }
     val listState = rememberLazyListState()
@@ -244,37 +235,23 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         },
     ) { padding ->
         Column(modifier = Modifier.padding(padding).fillMaxSize()) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OutlinedTextField(
-                    value = searchText,
-                    onValueChange = { searchText = it },
-                    label = { Text(SearchCopy.searchLabel) },
-                    singleLine = true,
-                    trailingIcon =
-                        if (searchText.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { searchText = "" }) {
-                                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                                }
+            OutlinedTextField(
+                value = searchText,
+                onValueChange = { searchText = it },
+                label = { Text(SearchCopy.searchLabel) },
+                singleLine = true,
+                trailingIcon =
+                    if (searchText.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { searchText = "" }) {
+                                Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                             }
-                        } else {
-                            null
-                        },
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(
-                    onClick = { searchHelpOpen = true },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.HelpOutline,
-                        contentDescription = SearchHelpCopy.title,
-                    )
-                }
-            }
+                        }
+                    } else {
+                        null
+                    },
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+            )
             Column(modifier = Modifier.weight(1f)) {
                 PinnedEntriesPanel(
                     pinnedEntries = pinnedEntries,
@@ -393,16 +370,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         )
     }
 
-    if (searchHelpOpen) {
-        AlertDialog(
-            onDismissRequest = { searchHelpOpen = false },
-            title = { Text(SearchHelpCopy.title) },
-            text = { Text(SearchHelpCopy.message) },
-            confirmButton = {
-                TextButton(onClick = { searchHelpOpen = false }) { Text("Got it") }
-            },
-        )
-    }
 }
 
 @Composable

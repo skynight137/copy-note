@@ -152,12 +152,7 @@ class EntryListViewModel(
 
     fun setQuery(value: String) {
         _query.value = value
-        val index = parseIndexQuery(value)
-        if (index == null) {
-            requestPage(value, 0, append = false, preserveOpened = false)
-        } else {
-            requestIndex(index)
-        }
+        requestPage(value, 0, append = false, preserveOpened = false)
     }
 
     fun loadNextPage() {
@@ -205,61 +200,6 @@ class EntryListViewModel(
                     handleStorageFailure("open failed", error)
             }
         }
-    }
-
-    private fun requestIndex(oneBasedIndex: Int) {
-        val generation = requestGeneration.incrementAndGet()
-        pageJob?.cancel()
-        _query.value = ""
-        _page.value =
-            _page.value.copy(
-                query = "",
-                offset = 0,
-                isLoading = true,
-                openedId = null,
-                openedIndex = null,
-                error = null,
-                rows = emptyList(),
-            )
-        pageJob =
-            viewModelScope.launch(dispatcher) {
-                try {
-                    val targetPage = accountRepository.page("", oneBasedIndex - 1, 1)
-                    if (generation != requestGeneration.get()) return@launch
-                    val target = targetPage.entries.singleOrNull()
-                    if (target == null) {
-                        applyPage(
-                            AccountPage(
-                                entries = emptyList(),
-                                totalMatches = targetPage.totalMatches,
-                                offset = 0,
-                                hasNext = false,
-                            ),
-                            openedId = null,
-                            openedIndex = null,
-                        )
-                        return@launch
-                    }
-                    val window = accountRepository.openWindow(target.id, BOOKMARK_RADIUS)
-                    if (generation != requestGeneration.get()) return@launch
-                    applyPage(
-                        AccountPage(
-                            entries = window.entries,
-                            totalMatches = targetPage.totalMatches,
-                            offset = 0,
-                            hasNext = false,
-                        ),
-                        openedId = target.id,
-                        openedIndex = window.targetIndex,
-                    )
-                    recordDebug("index navigation succeeded")
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    if (generation == requestGeneration.get())
-                        handleStorageFailure("index navigation failed", error)
-                }
-            }
     }
 
     fun addEntry(user: String, pass: String): ValidationResult {
@@ -457,12 +397,6 @@ class EntryListViewModel(
     }
 
     private fun preserveOpenedId(): String? = _page.value.openedId
-
-    private fun parseIndexQuery(value: String): Int? {
-        val trimmed = value.trim()
-        if (!trimmed.startsWith('^')) return null
-        return trimmed.drop(1).toIntOrNull()?.takeIf { it > 0 }
-    }
 
     private fun applyPage(
         result: AccountPage,
