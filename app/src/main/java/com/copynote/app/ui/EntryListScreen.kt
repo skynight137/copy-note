@@ -79,6 +79,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val notice by viewModel.notice.collectAsState()
     val entries by viewModel.entries.collectAsState()
     val pinnedEntries by viewModel.pinnedEntries.collectAsState()
+    val importPreview by viewModel.importPreview.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
     var step by remember { mutableStateOf<Step>(Step.None) }
@@ -94,7 +95,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
 
     val importLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-            uri?.let { viewModel.importFrom(it, pendingFormat, pendingMerge) }
+            uri?.let { viewModel.prepareImport(it, pendingFormat, pendingMerge) }
         }
     val exportLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri?
@@ -332,6 +333,14 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         Step.None -> Unit
     }
 
+    importPreview?.let { preview ->
+        ImportPreviewDialog(
+            state = preview,
+            onDismiss = viewModel::cancelImport,
+            onConfirm = viewModel::confirmImport,
+        )
+    }
+
     editorMode?.let { mode ->
         val entry = (mode as? EditorMode.Edit)?.entry
         EntryEditorDialog(
@@ -543,6 +552,80 @@ private fun MergeModeDialog(onDismiss: () -> Unit, onPick: (Boolean) -> Unit) {
         confirmButton = { TextButton(onClick = { onPick(false) }) { Text("Replace") } },
         dismissButton = { TextButton(onClick = { onPick(true) }) { Text("Merge") } },
     )
+}
+
+@Composable
+private fun ImportPreviewDialog(
+    state: ImportPreviewState,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val isApplying = state is ImportPreviewState.Applying
+    AlertDialog(
+        onDismissRequest = { if (!isApplying) onDismiss() },
+        title = {
+            Text(
+                when (state) {
+                    ImportPreviewState.Loading -> "Review backup import"
+                    is ImportPreviewState.Ready -> "Review backup import"
+                    is ImportPreviewState.Applying -> "Importing backup"
+                    is ImportPreviewState.Error -> "Backup could not be reviewed"
+                }
+            )
+        },
+        text = {
+            when (state) {
+                ImportPreviewState.Loading -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Validating the selected backup…")
+                    }
+                }
+                is ImportPreviewState.Ready -> ImportPreviewSummaryText(state.summary)
+                is ImportPreviewState.Applying -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Text("Saving the validated accounts…")
+                    }
+                }
+                is ImportPreviewState.Error -> Text(state.message)
+            }
+        },
+        confirmButton = {
+            when (state) {
+                is ImportPreviewState.Ready -> {
+                    TextButton(onClick = onConfirm) {
+                        Text(if (state.summary.merge) "Merge" else "Replace")
+                    }
+                }
+                is ImportPreviewState.Error -> {
+                    TextButton(onClick = onDismiss) { Text("Close") }
+                }
+                else -> Unit
+            }
+        },
+        dismissButton = {
+            if (!isApplying && state !is ImportPreviewState.Error) {
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ImportPreviewSummaryText(summary: ImportPreviewSummary) {
+    Column {
+        Text(summary.summary)
+        Spacer(Modifier.height(8.dp))
+        Text("Backup accounts: ${summary.importCount}")
+        Text("Duplicate usernames: ${summary.duplicateUserCount}")
+        Text("Current accounts: ${summary.currentCount}")
+        Text("Resulting accounts: ${summary.resultCount}")
+        Spacer(Modifier.height(8.dp))
+        Text("Passwords are not shown in this preview.")
+    }
 }
 
 @Composable

@@ -3,7 +3,7 @@ id: 2026-08-15-safer-backup-recovery
 name: Safer backup recovery implementation plan
 kind: plan
 category: implementation
-status: pending
+status: complete
 description: Add a non-mutating import preview and validation step before replacing or merging account backups.
 ---
 
@@ -45,11 +45,11 @@ description: Add a non-mutating import preview and validation step before replac
 - Consumes: A selected URI and `FileFormat`.
 - Produces: `BackupImportPreview(entries, importCount, duplicateUserCount, currentCount, mergeResultCount)` plus typed validation failures.
 
-- [ ] **Step 1: Write failing codec and preview tests**
+- [x] **Step 1: Write failing codec and preview tests**
 
 Cover valid YAML and CSV, missing required headers, malformed rows, empty files, blank user/password fields, duplicate normalized usernames in one backup, and the computed replace/merge counts. Assert that preview summaries contain counts only and never password text.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -59,15 +59,15 @@ Run:
 
 Expected: FAIL for the new validation and preview behavior.
 
-- [ ] **Step 3: Implement strict, single-pass preview decoding**
+- [x] **Step 3: Implement strict, single-pass preview decoding**
 
 Add a preview value object that owns the validated immutable `List<Entry>`. Require the YAML/CSV fields needed to construct an `Entry`, reject blank credentials and malformed values with a backup-read failure, count duplicate usernames using normalized text, and calculate the post-action row count without including password values in the summary.
 
-- [ ] **Step 4: Add repository seams**
+- [x] **Step 4: Add repository seams**
 
 Expose a preview/read operation that returns the immutable preview and the current total count without mutating the database. Keep existing `importFrom` implementations available only as compatibility adapters until the ViewModel uses the new operation.
 
-- [ ] **Step 5: Run the focused tests**
+- [x] **Step 5: Run the focused tests**
 
 Run:
 
@@ -77,7 +77,7 @@ Run:
 
 Expected: all codec and repository preview tests pass.
 
-- [ ] **Step 6: Compile, review, and commit**
+- [x] **Step 6: Compile, review, and commit**
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
@@ -100,11 +100,11 @@ git commit -m "feat: validate backup imports before mutation"
 - Consumes: `BackupImportPreview` from Task 1.
 - Produces: `importPreview` state, preview-loading/error states, `prepareImport(uri, format, merge)`, `confirmImport()`, and `cancelImport()` behavior.
 
-- [ ] **Step 1: Write failing ViewModel tests**
+- [x] **Step 1: Write failing ViewModel tests**
 
 Cover preview success without changing visible entries, invalid backup without a save call, cancel without mutation, replace confirmation using the retained list, merge confirmation using the retained list, and persistence failure leaving the previous visible list intact.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -114,15 +114,15 @@ Run:
 
 Expected: FAIL until preview and confirmation state exist.
 
-- [ ] **Step 3: Implement the non-destructive state machine**
+- [x] **Step 3: Implement the non-destructive state machine**
 
 Move import work into `prepareImport`, expose only serializable summary state to the UI, retain validated entries privately, and invoke `replaceAll` or `appendAll` only from `confirmImport`. Clear retained entries after confirmation or cancellation and preserve the current page when preview validation fails.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run the same Gradle test command and expect all import preview and confirmation tests to pass.
 
-- [ ] **Step 5: Compile, review, and commit**
+- [x] **Step 5: Compile, review, and commit**
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
@@ -145,15 +145,15 @@ git commit -m "feat: stage backup imports before confirmation"
 - Consumes: ViewModel preview state and confirmation methods from Task 2.
 - Produces: A file-picker-to-preview-to-confirm flow for both YAML and CSV, with explicit replace/merge consequences and recovery messaging.
 
-- [ ] **Step 1: Write the failing UI contract checks**
+- [x] **Step 1: Write the failing UI contract checks**
 
 Assert the import flow presents format selection, then a preview with entry count, duplicate count, current count, and resulting count; assert that Replace and Merge are separate explicit actions and that Cancel closes without invoking persistence.
 
-- [ ] **Step 2: Implement the Compose flow**
+- [x] **Step 2: Implement the Compose flow**
 
 After file selection, request a preview instead of importing immediately. Show counts and consequences without password values, disable confirmation while validation is loading, show safe backup-read errors, and require a second explicit action for Replace or Merge.
 
-- [ ] **Step 3: Run tests and compile**
+- [x] **Step 3: Run tests and compile**
 
 Run:
 
@@ -163,7 +163,7 @@ Run:
 
 Expected: exit 0 with no UI, lint, test, or compile errors.
 
-- [ ] **Step 4: Review and commit**
+- [x] **Step 4: Review and commit**
 
 ```bash
 git diff --check

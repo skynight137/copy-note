@@ -263,6 +263,108 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `prepare import exposes counts without mutating visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported =
+            listOf(
+                Entry(id = "new", user = "new@example.test", pass = "new-secret"),
+                Entry(id = "duplicate", user = "NEW@example.test", pass = "duplicate-secret"),
+            )
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = true)
+
+        val preview = viewModel.importPreview.value
+        assertTrue(preview is ImportPreviewState.Ready)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertFalse((preview as ImportPreviewState.Ready).summary.summary.contains("new-secret"))
+        assertEquals(2, preview.summary.importCount)
+        assertEquals(1, preview.summary.duplicateUserCount)
+        assertEquals(3, preview.summary.resultCount)
+    }
+
+    @Test
+    fun `cancel import clears preview without mutating visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.cancelImport()
+
+        assertNull(viewModel.importPreview.value)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `confirm import replaces entries using retained preview`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.confirmImport()
+
+        assertEquals(imported, viewModel.entries.value)
+        assertEquals(imported, store.savedEntries.last())
+        assertNull(viewModel.importPreview.value)
+    }
+
+    @Test
+    fun `confirm import merges entries using retained preview`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.CSV, merge = true)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing, imported.single()), viewModel.entries.value)
+        assertEquals(listOf(existing, imported.single()), store.savedEntries.last())
+        assertNull(viewModel.importPreview.value)
+    }
+
+    @Test
+    fun `invalid preview does not save or change visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val store =
+            FakeEntryPersistence(
+                importedEntries = listOf(Entry(id = "invalid", user = " ", pass = "secret"))
+            )
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+
+        assertTrue(viewModel.importPreview.value is ImportPreviewState.Error)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `persistence failure leaves entries intact after preview confirmation`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store =
+            FailingEntryPersistence(
+                importedEntries = imported,
+                saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED),
+            )
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(viewModel.message.value?.contains("could not be saved") == true)
+    }
+
+    @Test
     fun `merge import appends imported rows and persists the combined list`() {
         val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
         val imported = Entry(id = "imported", user = "imported@example.test", pass = "pass")
@@ -336,7 +438,7 @@ class EntryListViewModelTest {
                     )
             )
 
-        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
 
         assertSafeNotice(
             "The backup could not be opened. Choose another file.",
@@ -597,6 +699,7 @@ class EntryListViewModelTest {
             IllegalStateException("secret should not reach the UI"),
         private val importFailure: EntryStorageException? = null,
         private val exportFailure: EntryStorageException? = null,
+        private val importedEntries: List<Entry> = emptyList(),
     ) : EntryPersistence {
         var exportedDebugLog: String? = null
 
@@ -611,7 +714,7 @@ class EntryListViewModelTest {
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
             importFailure?.let { throw it }
-            return emptyList()
+            return importedEntries
         }
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
