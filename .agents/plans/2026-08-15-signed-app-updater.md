@@ -3,7 +3,7 @@ id: 2026-08-15-signed-app-updater
 name: Signed app updater implementation plan
 kind: plan
 category: implementation
-status: in_progress
+status: complete
 description: Add a user-triggered update check that validates release metadata and APK integrity before handing installation to Android.
 ---
 
@@ -176,11 +176,11 @@ git commit -m "feat: verify downloaded app updates"
 - Consumes: `UpdateChecker` states and a verified cached APK.
 - Produces: A More actions menu item, release-note dialog, progress/error states, and an explicit Android install intent.
 
-- [ ] **Step 1: Write the failing UI-state tests**
+- [x] **Step 1: Write the failing UI-state tests**
 
 Cover that a no-update check produces a non-blocking message, an available update exposes release notes and download size, and digest failure never exposes an install action.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -190,11 +190,11 @@ Run:
 
 Expected: FAIL until the update state is connected to the screen.
 
-- [ ] **Step 3: Add the manual flow**
+- [x] **Step 3: Add the manual flow**
 
 Add `Check for updates` to the existing actions menu. Keep the release-manifest endpoint configurable through a non-secret build constant, show the release version and notes before download, expose progress and recoverable failures, and offer installation only for a digest-verified APK.
 
-- [ ] **Step 4: Add the Android handoff**
+- [x] **Step 4: Add the Android handoff**
 
 Expose only the cache file through `FileProvider`, grant temporary read permission to the package installer, and start the user-confirmed install intent. Do not open arbitrary local files or accept non-APK content.
 

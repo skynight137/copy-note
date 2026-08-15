@@ -43,10 +43,17 @@ android {
         versionCode = 1
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        val releaseManifestUrl =
+            providers
+                .gradleProperty("releaseManifestUrl")
+                .orElse(
+                    "https://raw.githubusercontent.com/skynight137/app-note/main/app-release.json"
+                )
+                .get()
         buildConfigField(
             "String",
             "RELEASE_MANIFEST_URL",
-            "\"https://raw.githubusercontent.com/skynight137/app-note/main/app-release.json\"",
+            "\"${releaseManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
     }
 

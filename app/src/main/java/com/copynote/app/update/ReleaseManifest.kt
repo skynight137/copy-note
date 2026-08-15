@@ -7,6 +7,7 @@ data class ReleaseManifest(
     val description: String,
     val downloadUrl: String,
     val sha256: String,
+    val sizeBytes: Long? = null,
     val signatureDownloadUrl: String? = null,
 ) {
     companion object {
@@ -16,6 +17,12 @@ data class ReleaseManifest(
             val description = objectJson.optString("description", "")
             val downloadUrl = objectJson.getString("download_url").trim()
             val sha256 = objectJson.getString("sha256").trim()
+            val sizeBytes =
+                if (objectJson.has("size_bytes")) {
+                    objectJson.getLong("size_bytes").also { require(it >= 0) }
+                } else {
+                    null
+                }
             val signatureDownloadUrl =
                 objectJson.optString("signature_download_url", "").trim().ifEmpty { null }
 
@@ -33,6 +40,7 @@ data class ReleaseManifest(
                 description = description,
                 downloadUrl = downloadUrl,
                 sha256 = sha256,
+                sizeBytes = sizeBytes,
                 signatureDownloadUrl = signatureDownloadUrl,
             )
         }

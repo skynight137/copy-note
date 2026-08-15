@@ -44,11 +44,17 @@ if [[ ! "${APK_SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
   exit 1
 fi
 echo "Calculated SHA-256 for ${APK_NAME}: ${APK_SHA256}"
+APK_SIZE_BYTES="$(wc -c < "${APK_DESTINATION}" | tr -d '[:space:]')"
+if [[ ! "${APK_SIZE_BYTES}" =~ ^[0-9]+$ ]]; then
+  echo "ERROR: Could not calculate the size for ${APK_NAME}" >&2
+  exit 1
+fi
+echo "Calculated size for ${APK_NAME}: ${APK_SIZE_BYTES} bytes"
 
-node - "${VERSION}" "${REPOSITORY}" "${APK_NAME}" "${APK_SHA256}" <<'NODE'
+node - "${VERSION}" "${REPOSITORY}" "${APK_NAME}" "${APK_SHA256}" "${APK_SIZE_BYTES}" <<'NODE'
 const fs = require("fs");
 
-const [version, repository, apkName, sha256] = process.argv.slice(2);
+const [version, repository, apkName, sha256, sizeBytes] = process.argv.slice(2);
 const manifestPath = "app-release.json";
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const releaseBase = `https://github.com/${repository}/releases/download/v${version}`;
@@ -58,6 +64,7 @@ manifest.version = version;
 manifest.download_url = `${releaseBase}/${apkName}`;
 manifest.signature_download_url = `${releaseBase}/${apkName}.asc`;
 manifest.sha256 = sha256;
+manifest.size_bytes = Number(sizeBytes);
 
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 NODE

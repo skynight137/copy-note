@@ -167,7 +167,7 @@ class EntryListViewModel(
             UpdateChecker(
                 manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
                 installedVersion = BuildConfig.VERSION_NAME,
-                cacheDirectory = application.cacheDir,
+                cacheDirectory = java.io.File(application.cacheDir, "updates"),
             ),
     )
 

@@ -56,13 +56,15 @@ The app update metadata is stored in `/app-release.json`:
   "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
   "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "size_bytes": 1351621,
   "version": "1.0.3"
 }
 ```
 
 `version`, `download_url`, and `sha256` are required. `sha256` must be the
-lowercase SHA-256 digest of the exact APK at `download_url`. The signature URL,
-description, and creation timestamp are optional.
+lowercase SHA-256 digest of the exact APK at `download_url`. `size_bytes` is the
+APK size advertised to the app before download. The signature URL, description,
+size, and creation timestamp are optional.
 
 ## Local verification
 
