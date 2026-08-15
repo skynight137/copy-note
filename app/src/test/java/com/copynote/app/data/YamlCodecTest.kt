@@ -85,6 +85,36 @@ class YamlCodecTest {
     }
 
     @Test
+    fun `preview excludes malformed quoted and blank credential rows`() {
+        val preview =
+            YamlCodec.decodePreview(
+                """
+                - user: "valid@example.test"
+                  pass: "valid-secret"
+                - user: "broken@example.test
+                  pass: "broken-secret"
+                - user: ""
+                  pass: "blank-secret"
+                """
+                    .trimIndent()
+            )
+
+        assertEquals(listOf("valid@example.test"), preview.entries.map { it.user })
+        assertEquals(2, preview.invalidRows.size)
+        assertEquals(
+            BackupImportValidationReason.MALFORMED_ROW,
+            preview.invalidRows[0].issue?.reason,
+        )
+        assertEquals(
+            BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+            preview.invalidRows[1].issue?.reason,
+        )
+        assertFalse(preview.summary.contains("valid-secret"))
+        assertFalse(preview.summary.contains("broken-secret"))
+        assertFalse(preview.summary.contains("blank-secret"))
+    }
+
+    @Test
     fun `preview reports counts without exposing passwords`() {
         val preview =
             BackupImportPreview.fromEntries(

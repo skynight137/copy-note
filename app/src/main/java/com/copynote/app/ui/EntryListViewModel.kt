@@ -91,10 +91,8 @@ data class StorageNotice(
 
 internal fun backupImportNoticeText(error: BackupImportValidationException): String {
     val issue = error.issue
-    val row =
-        issue?.rowNumber?.let { " on row $it" }.orEmpty()
-    val column =
-        issue?.column?.let { " '$it'" }.orEmpty()
+    val row = issue?.rowNumber?.let { " on row $it" }.orEmpty()
+    val column = issue?.column?.let { " '$it'" }.orEmpty()
     return when (error.reason) {
         BackupImportValidationReason.EMPTY_BACKUP ->
             "The backup is empty. Choose a YAML or CSV backup containing accounts."
@@ -135,9 +133,7 @@ data class ImportPreviewModel(
 ) {
     val selectedEntries: List<Entry>
         get() =
-            rows
-                .filter { it.isValid && it.rowNumber in selectedRowNumbers }
-                .mapNotNull { it.entry }
+            rows.filter { it.isValid && it.rowNumber in selectedRowNumbers }.mapNotNull { it.entry }
 
     val summary: ImportPreviewSummary
         get() =
@@ -217,8 +213,7 @@ data class ImportPreviewSummary(
                 importCount = preview.importCount,
                 duplicateUserCount = preview.duplicateUserCount,
                 currentCount = preview.currentCount,
-                resultCount =
-                    if (merge) preview.currentCount + selectedCount else selectedCount,
+                resultCount = if (merge) preview.currentCount + selectedCount else selectedCount,
                 invalidCount = preview.invalidRows.size,
                 selectedCount = selectedCount,
             )
@@ -310,6 +305,7 @@ class EntryListViewModel(
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
+
     init {
         if (initialEntries != null) {
             try {

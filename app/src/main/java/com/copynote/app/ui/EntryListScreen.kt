@@ -720,9 +720,7 @@ private fun ImportPreviewDialog(
     val isApplying = state is ImportPreviewState.Applying
     val ready = state as? ImportPreviewState.Ready
     val canConfirm =
-        ready != null &&
-            ready.summary.selectedCount > 0 &&
-            (ready.model.merge || replaceConfirmed)
+        ready != null && ready.summary.selectedCount > 0 && (ready.model.merge || replaceConfirmed)
     AlertDialog(
         onDismissRequest = { if (!isApplying) onDismiss() },
         title = {
@@ -895,16 +893,13 @@ private fun ImportPreviewRow(
     }
 }
 
-private fun backupImportIssueText(
-    issue: com.copynote.app.data.BackupImportIssue?
-): String {
+private fun backupImportIssueText(issue: com.copynote.app.data.BackupImportIssue?): String {
     if (issue == null) return "This row is invalid."
     val column = issue.column?.let { " ($it)" }.orEmpty()
     return when (issue.reason) {
         com.copynote.app.data.BackupImportValidationReason.BLANK_REQUIRED_FIELD ->
             "Blank required field$column."
-        com.copynote.app.data.BackupImportValidationReason.MALFORMED_ROW ->
-            "Malformed row$column."
+        com.copynote.app.data.BackupImportValidationReason.MALFORMED_ROW -> "Malformed row$column."
         else -> "Invalid backup data$column."
     }
 }

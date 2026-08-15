@@ -5,10 +5,10 @@ import android.content.ClipDescription
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
-import com.copynote.app.data.EntryPersistence
-import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.BackupImportPreview
 import com.copynote.app.data.BackupImportRow
+import com.copynote.app.data.EntryPersistence
+import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
@@ -314,6 +314,7 @@ class EntryListViewModelTest {
         val viewModel = viewModel(initialEntries = listOf(existing), store = store)
 
         viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.setReplaceConfirmed(true)
         viewModel.confirmImport()
 
         assertEquals(imported, viewModel.entries.value)
@@ -370,8 +371,7 @@ class EntryListViewModelTest {
         val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
         val store =
             FakeEntryPersistence(
-                importPreview =
-                    BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+                importPreview = BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
             )
         val viewModel =
             viewModel(
@@ -393,8 +393,7 @@ class EntryListViewModelTest {
         val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
         val store =
             FakeEntryPersistence(
-                importPreview =
-                    BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+                importPreview = BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
             )
         val viewModel = viewModel(store = store)
 
@@ -451,6 +450,7 @@ class EntryListViewModelTest {
         val viewModel = viewModel(initialEntries = listOf(existing), store = store)
 
         viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.setReplaceConfirmed(true)
         viewModel.confirmImport()
 
         assertEquals(listOf(existing), viewModel.entries.value)
@@ -778,8 +778,7 @@ class EntryListViewModelTest {
     private class FakeEntryPersistence(
         private val importedEntries: List<Entry> = emptyList(),
         private val importPreview: BackupImportPreview? = null,
-    ) :
-        EntryPersistence {
+    ) : EntryPersistence {
         val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
 

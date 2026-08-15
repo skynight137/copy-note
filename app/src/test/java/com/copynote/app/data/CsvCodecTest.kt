@@ -100,6 +100,26 @@ class CsvCodecTest {
     }
 
     @Test
+    fun `preview rejects quotes embedded in an unquoted field`() {
+        val preview =
+            CsvCodec.decodePreview(
+                """
+                user,pass
+                alice"example.test,secret
+                bob@example.test,valid
+                """
+                    .trimIndent()
+            )
+
+        assertEquals(listOf("bob@example.test"), preview.entries.map { it.user })
+        assertEquals(1, preview.invalidRows.size)
+        assertEquals(
+            BackupImportValidationReason.MALFORMED_ROW,
+            preview.invalidRows.single().issue?.reason,
+        )
+    }
+
+    @Test
     fun `validated decode rejects missing headers malformed rows and blank credentials`() {
         val missingHeaderFailure =
             runCatching {
@@ -158,7 +178,8 @@ class CsvCodecTest {
                 alice@example.test,first-secret
                 bob@example.test,
                 user,,,
-                """.trimIndent()
+                """
+                    .trimIndent()
             )
 
         assertEquals(listOf("alice@example.test"), preview.entries.map { it.user })
@@ -181,7 +202,8 @@ class CsvCodecTest {
                         """
                         username,password
                         alice@example.test,secret
-                        """.trimIndent()
+                        """
+                            .trimIndent()
                     )
                 }
                 .exceptionOrNull() as BackupImportValidationException

@@ -45,83 +45,90 @@ object YamlCodec {
             throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
         }
         val lines = text.lines()
-        val itemStarts =
-            lines.mapIndexedNotNull { index, line ->
-                index.takeIf { line.trimStart().startsWith("- ") }
-            }
+        val itemStarts = lines.mapIndexedNotNull { index, line ->
+            index.takeIf { line.trimStart().startsWith("- ") }
+        }
         if (itemStarts.isEmpty()) {
             throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
         }
-        val rows =
-            itemStarts.mapIndexed { itemIndex, startIndex ->
-                val endIndex = itemStarts.getOrNull(itemIndex + 1) ?: lines.size
-                var user: String? = null
-                var pass: String? = null
-                var pinned = false
-                var lastUsedAt: Long? = null
-                var malformed = false
-                for (lineIndex in startIndex until endIndex) {
-                    val trimmed = lines[lineIndex].trimStart()
-                    val fieldLine =
-                        if (lineIndex == startIndex) trimmed.removePrefix("- ").trim()
-                        else trimmed
-                    if (fieldLine.isBlank() || fieldLine.startsWith("#")) continue
-                    val separator = fieldLine.indexOf(':')
-                    if (separator <= 0) {
-                        malformed = true
-                        continue
-                    }
-                    val key = fieldLine.substring(0, separator).trim()
-                    val value = fieldLine.substring(separator + 1).trim()
-                    when (key) {
-                        "user" -> user = unquote(value)
-                        "pass" -> pass = unquote(value)
-                        "pinned" ->
-                            if (value.toBooleanStrictOrNull() == null) malformed = true
-                            else pinned = value.toBoolean()
-                        "lastUsedAt" ->
-                            if (value != "null" && value.toLongOrNull() == null) malformed = true
-                            else lastUsedAt = value.toLongOrNull()
-                        else -> malformed = true
-                    }
+        val rows = itemStarts.mapIndexed { itemIndex, startIndex ->
+            val endIndex = itemStarts.getOrNull(itemIndex + 1) ?: lines.size
+            var user: String? = null
+            var pass: String? = null
+            var pinned = false
+            var lastUsedAt: Long? = null
+            var malformed = false
+            val seenKeys = mutableSetOf<String>()
+            for (lineIndex in startIndex until endIndex) {
+                val trimmed = lines[lineIndex].trimStart()
+                val fieldLine =
+                    if (lineIndex == startIndex) trimmed.removePrefix("- ").trim() else trimmed
+                if (fieldLine.isBlank() || fieldLine.startsWith("#")) continue
+                val separator = fieldLine.indexOf(':')
+                if (separator <= 0) {
+                    malformed = true
+                    continue
                 }
-                val issue =
-                    when {
-                        malformed ->
-                            BackupImportIssue(
-                                rowNumber = startIndex + 1,
-                                reason = BackupImportValidationReason.MALFORMED_ROW,
-                            )
-                        user.isNullOrBlank() ->
-                            BackupImportIssue(
-                                rowNumber = startIndex + 1,
-                                column = "user",
-                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
-                            )
-                        pass.isNullOrBlank() ->
-                            BackupImportIssue(
-                                rowNumber = startIndex + 1,
-                                column = "pass",
-                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
-                            )
-                        else -> null
-                    }
-                BackupImportRow(
-                    rowNumber = startIndex + 1,
-                    entry =
-                        if (issue == null) {
-                            Entry(
-                                user = user!!,
-                                pass = pass!!,
-                                pinned = pinned,
-                                lastUsedAt = lastUsedAt,
-                            )
-                        } else {
-                            null
-                        },
-                    issue = issue,
-                )
+                val key = fieldLine.substring(0, separator).trim()
+                val value = fieldLine.substring(separator + 1).trim()
+                if (!seenKeys.add(key)) {
+                    malformed = true
+                }
+                when (key) {
+                    "user" ->
+                        parseScalar(value).also { parsed ->
+                            if (parsed == null) malformed = true else user = parsed
+                        }
+                    "pass" ->
+                        parseScalar(value).also { parsed ->
+                            if (parsed == null) malformed = true else pass = parsed
+                        }
+                    "pinned" ->
+                        if (value.toBooleanStrictOrNull() == null) malformed = true
+                        else pinned = value.toBoolean()
+                    "lastUsedAt" ->
+                        if (value != "null" && value.toLongOrNull() == null) malformed = true
+                        else lastUsedAt = value.toLongOrNull()
+                    else -> malformed = true
+                }
             }
+            val issue =
+                when {
+                    malformed ->
+                        BackupImportIssue(
+                            rowNumber = startIndex + 1,
+                            reason = BackupImportValidationReason.MALFORMED_ROW,
+                        )
+                    user.isNullOrBlank() ->
+                        BackupImportIssue(
+                            rowNumber = startIndex + 1,
+                            column = "user",
+                            reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                        )
+                    pass.isNullOrBlank() ->
+                        BackupImportIssue(
+                            rowNumber = startIndex + 1,
+                            column = "pass",
+                            reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                        )
+                    else -> null
+                }
+            BackupImportRow(
+                rowNumber = startIndex + 1,
+                entry =
+                    if (issue == null) {
+                        Entry(
+                            user = user!!,
+                            pass = pass!!,
+                            pinned = pinned,
+                            lastUsedAt = lastUsedAt,
+                        )
+                    } else {
+                        null
+                    },
+                issue = issue,
+            )
+        }
         return BackupImportPreview.fromRows(rows, currentCount = 0)
     }
 
@@ -183,6 +190,16 @@ object YamlCodec {
     private fun quote(value: String): String {
         val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
         return "\"$escaped\""
+    }
+
+    private fun parseScalar(raw: String): String? {
+        val value = raw.trim()
+        if (value.startsWith("\"")) {
+            if (value.length < 2 || !value.endsWith("\"")) return null
+            return unquote(value)
+        }
+        if ('"' in value) return null
+        return value
     }
 
     private fun unquote(raw: String): String {

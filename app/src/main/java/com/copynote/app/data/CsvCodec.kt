@@ -3,6 +3,7 @@ package com.copynote.app.data
 import com.copynote.app.model.Entry
 import java.io.PushbackReader
 import java.io.Reader
+import java.util.Locale
 
 /**
  * RFC 4180 compliant CSV read/write: any value containing a comma, quote, or newline is wrapped in
@@ -56,7 +57,7 @@ object CsvCodec {
                 ),
             )
         }
-        val header = headerRow.fields.map { it.trim().lowercase() }
+        val header = headerRow.fields.map { it.trim().lowercase(Locale.ROOT) }
         if ("user" !in header || "pass" !in header) {
             val missingColumn = if ("user" !in header) "user" else "pass"
             throw BackupImportValidationException(
@@ -68,8 +69,7 @@ object CsvCodec {
                 ),
             )
         }
-        val unsupportedHeader =
-            header.firstOrNull { it.isNotBlank() && it !in SUPPORTED_HEADERS }
+        val unsupportedHeader = header.firstOrNull { it.isNotBlank() && it !in SUPPORTED_HEADERS }
         if (unsupportedHeader != null) {
             throw BackupImportValidationException(
                 BackupImportValidationReason.UNSUPPORTED_HEADER,
@@ -94,74 +94,72 @@ object CsvCodec {
             throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
         }
 
-        val rows =
-            dataRows.map { row ->
-                val issue =
-                    when {
-                        row.malformed ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                reason = BackupImportValidationReason.MALFORMED_ROW,
-                            )
-                        row.fields.size != header.size ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                column = "columns",
-                                reason = BackupImportValidationReason.MALFORMED_ROW,
-                            )
-                        row.fields[userIndex].isBlank() ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                column = "user",
-                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
-                            )
-                        row.fields[passIndex].isBlank() ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                column = "pass",
-                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
-                            )
-                        pinnedIndex >= 0 &&
-                            row.fields[pinnedIndex].isNotBlank() &&
-                            row.fields[pinnedIndex].toBooleanStrictOrNull() == null ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                column = "pinned",
-                                reason = BackupImportValidationReason.MALFORMED_ROW,
-                            )
-                        lastUsedIndex >= 0 &&
-                            row.fields[lastUsedIndex].isNotBlank() &&
-                            row.fields[lastUsedIndex].toLongOrNull() == null ->
-                            BackupImportIssue(
-                                rowNumber = row.rowNumber,
-                                column = "lastUsedAt",
-                                reason = BackupImportValidationReason.MALFORMED_ROW,
-                            )
-                        else -> null
-                    }
-                BackupImportRow(
-                    rowNumber = row.rowNumber,
-                    entry =
-                        if (issue == null) {
-                            Entry(
-                                user = row.fields[userIndex],
-                                pass = row.fields[passIndex],
-                                pinned =
-                                    pinnedIndex
-                                        .takeIf { it >= 0 }
-                                        ?.let { row.fields[it].toBooleanStrictOrNull() }
-                                        ?: false,
-                                lastUsedAt =
-                                    lastUsedIndex
-                                        .takeIf { it >= 0 }
-                                        ?.let { row.fields[it].toLongOrNull() },
-                            )
-                        } else {
-                            null
-                        },
-                    issue = issue,
-                )
-            }
+        val rows = dataRows.map { row ->
+            val issue =
+                when {
+                    row.malformed ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            reason = BackupImportValidationReason.MALFORMED_ROW,
+                        )
+                    row.fields.size != header.size ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            column = "columns",
+                            reason = BackupImportValidationReason.MALFORMED_ROW,
+                        )
+                    row.fields[userIndex].isBlank() ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            column = "user",
+                            reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                        )
+                    row.fields[passIndex].isBlank() ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            column = "pass",
+                            reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                        )
+                    pinnedIndex >= 0 &&
+                        row.fields[pinnedIndex].isNotBlank() &&
+                        row.fields[pinnedIndex].toBooleanStrictOrNull() == null ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            column = "pinned",
+                            reason = BackupImportValidationReason.MALFORMED_ROW,
+                        )
+                    lastUsedIndex >= 0 &&
+                        row.fields[lastUsedIndex].isNotBlank() &&
+                        row.fields[lastUsedIndex].toLongOrNull() == null ->
+                        BackupImportIssue(
+                            rowNumber = row.rowNumber,
+                            column = "lastUsedAt",
+                            reason = BackupImportValidationReason.MALFORMED_ROW,
+                        )
+                    else -> null
+                }
+            BackupImportRow(
+                rowNumber = row.rowNumber,
+                entry =
+                    if (issue == null) {
+                        Entry(
+                            user = row.fields[userIndex],
+                            pass = row.fields[passIndex],
+                            pinned =
+                                pinnedIndex
+                                    .takeIf { it >= 0 }
+                                    ?.let { row.fields[it].toBooleanStrictOrNull() } ?: false,
+                            lastUsedAt =
+                                lastUsedIndex
+                                    .takeIf { it >= 0 }
+                                    ?.let { row.fields[it].toLongOrNull() },
+                        )
+                    } else {
+                        null
+                    },
+                issue = issue,
+            )
+        }
         return BackupImportPreview.fromRows(rows, currentCount = 0)
     }
 
@@ -183,6 +181,7 @@ object CsvCodec {
         var row = mutableListOf<String>()
         var inQuotes = false
         var closedQuote = false
+        var malformed = false
         var lineNumber = 1
         var rowNumber = 1
         val input = PushbackReader(reader.buffered(), 1)
@@ -208,12 +207,13 @@ object CsvCodec {
             } else {
                 when (c) {
                     '"' -> {
-                        if (closedQuote) {
-                            row.add(field.toString())
-                            field = StringBuilder()
+                        if (closedQuote || field.isNotEmpty()) {
+                            malformed = true
+                            field.append(c)
+                        } else {
+                            inQuotes = true
+                            closedQuote = false
                         }
-                        inQuotes = true
-                        closedQuote = false
                     }
                     ',' -> {
                         row.add(field.toString())
@@ -223,16 +223,25 @@ object CsvCodec {
                     '\n' -> {
                         row.add(field.toString())
                         field = StringBuilder()
-                        rows += ParsedRow(rowNumber = rowNumber, fields = row)
+                        rows +=
+                            ParsedRow(
+                                rowNumber = rowNumber,
+                                fields = row,
+                                malformed = malformed,
+                            )
                         row = mutableListOf()
                         lineNumber += 1
                         rowNumber = lineNumber
                         closedQuote = false
+                        malformed = false
                     }
                     '\r' -> Unit
                     else -> {
-                        if (closedQuote && !c.isWhitespace()) {
-                            field.append(c)
+                        if (closedQuote) {
+                            if (!c.isWhitespace()) {
+                                malformed = true
+                                field.append(c)
+                            }
                         } else {
                             field.append(c)
                         }
@@ -242,15 +251,18 @@ object CsvCodec {
             value = input.read()
         }
         if (inQuotes) {
-            if (field.isNotEmpty() || row.isNotEmpty()) {
-                row.add(field.toString())
-                rows += ParsedRow(rowNumber = rowNumber, fields = row, malformed = true)
-            }
+            row.add(field.toString())
+            rows += ParsedRow(rowNumber = rowNumber, fields = row, malformed = true)
             return rows
         }
-        if (field.isNotEmpty() || row.isNotEmpty()) {
+        if (field.isNotEmpty() || row.isNotEmpty() || closedQuote) {
             row.add(field.toString())
-            rows += ParsedRow(rowNumber = rowNumber, fields = row)
+            rows +=
+                ParsedRow(
+                    rowNumber = rowNumber,
+                    fields = row,
+                    malformed = malformed,
+                )
         }
         return rows
     }
