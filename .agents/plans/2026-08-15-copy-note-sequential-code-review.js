@@ -24,12 +24,13 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD 2fde83f on branch
+Review scope: the complete current checkout at HEAD 5d9251b on branch
 chore/sequential-code-review. The branch contains the resumable review
 dispatcher, the reconciled plan, the validated Performance result, and the
-durable Correctness and Scalability result files from the prior reconciliation.
-The working tree is clean; the addyosmani skill repository entry in init.sh is
-already committed and is part of the current checkout. Review the whole app and
+historical Correctness and Scalability result files from the prior
+reconciliation. The tracked working tree is clean; .bin/ is generated and
+ignored, and the addyosmani skill repository entry in init.sh is already
+committed and is part of the current checkout. Review the whole app and
 repository contracts,
 paying particular attention to the latest updater redirect fix and the
 preceding SQLCipher/encrypted-storage migration, backup recovery flow, release
@@ -50,8 +51,8 @@ build.gradle.kts, settings.gradle.kts, gradle/libs.versions.toml,
 app-release.json, .releaserc, package.json/package-lock.json, README.md,
 SECURITY.md, NOTICE, docs/, .github/, and .bin/.
 
-Verified baseline at current reconciliation: .bin/env.sh was available and the
-working tree was clean;
+Verified baseline at current reconciliation: generated .bin/env.sh was
+bootstrapped successfully and the tracked working tree was clean;
 release JSON/config parsing, shell syntax, and git diff --check passed. The
 documented source .bin/env.sh && ./gradlew check :app:assembleDebug command was
 run and failed at :app:spotlessKotlinCheck because
@@ -59,8 +60,9 @@ app/src/main/java/com/copynote/app/update/UpdateChecker.kt and
 app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt have formatting
 violations. Do not claim a clean build unless it is rerun successfully. The
 existing 2026-08-15-copy-note-sequential-code-review-02-performance.md result
-was validated against the plan contract and is the only confirmed DONE_IDS
-entry.
+was validated against the plan contract before this run and remains the only
+confirmed DONE_IDS entry; the older Correctness and Scalability files must be
+revalidated against this checkout before aggregation.
 `;
 
 const AXES = [
