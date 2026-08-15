@@ -138,22 +138,22 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `caret-prefixed index opens the one-based account position`() {
-        val entries =
-            (1..800).map { index ->
-                Entry(
-                    id = "account-$index",
-                    user = "%03d".format(index),
-                    pass = "password-$index",
-                )
-            }
-        val viewModel = viewModel(initialEntries = entries)
+    fun `caret-prefixed query remains visible and uses normal prefix search`() {
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(id = "caret", user = "^500", pass = "caret-pass"),
+                        Entry(id = "numeric", user = "500", pass = "numeric-pass"),
+                    )
+            )
 
-        viewModel.setQuery("^120")
+        viewModel.setQuery("^500")
 
-        assertEquals("", viewModel.query.value)
-        assertEquals("account-120", viewModel.page.value.openedId)
-        assertEquals("120", viewModel.page.value.rows[viewModel.page.value.openedIndex!!].user)
+        assertEquals("^500", viewModel.query.value)
+        assertEquals("^500", viewModel.page.value.query)
+        assertEquals(listOf("caret"), viewModel.visibleEntries.map { it.id })
+        assertNull(viewModel.page.value.openedId)
     }
 
     @Test
