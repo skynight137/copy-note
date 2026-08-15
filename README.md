@@ -133,7 +133,7 @@ secrets. See [docs/releasing.md](docs/releasing.md) for the complete release
 process and local verification commands.
 
 Published builds are available from the
-[GitHub Releases page](https://github.com/skynight137/app-note/releases).
+[GitHub Releases page](https://github.com/skynight137/copy-note/releases).
 
 ## Contributing
 
