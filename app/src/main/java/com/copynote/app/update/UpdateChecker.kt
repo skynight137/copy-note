@@ -5,6 +5,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -168,21 +169,59 @@ internal constructor(
     }
 }
 
-private class HttpUrlConnectionTransport : UpdateTransport {
+internal class HttpUrlConnectionTransport(
+    private val openConnection: (URL) -> HttpURLConnection = { url ->
+        (url.openConnection() as? HttpURLConnection)
+            ?: throw IOException("unsupported update connection")
+    },
+) : UpdateTransport {
     override fun open(url: String): InputStream {
-        val connection =
-            (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 20_000
-                instanceFollowRedirects = false
-                requestMethod = "GET"
+        require(url.isHttpsUrl()) { "update URL must use HTTPS" }
+        var currentUrl = url
+        var redirects = 0
+        while (true) {
+            val connection =
+                openConnection(URL(currentUrl)).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                }
+            val responseCode = connection.responseCode
+            if (responseCode in 200..299) {
+                return try {
+                    connection.inputStream
+                } catch (error: Exception) {
+                    connection.disconnect()
+                    throw error
+                }
             }
-        if (connection.responseCode !in 200..299) {
+            if (responseCode in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IOException("redirect has no location")
+                }
+                if (redirects++ >= MAX_REDIRECTS) {
+                    throw IOException("too many update redirects")
+                }
+                currentUrl = resolveHttpsRedirect(currentUrl, location)
+                continue
+            }
             connection.disconnect()
-            throw IOException("HTTP ${connection.responseCode}")
+            throw IOException("HTTP $responseCode")
         }
-        return connection.inputStream
     }
+
+    private companion object {
+        private const val MAX_REDIRECTS = 5
+    }
+}
+
+internal fun resolveHttpsRedirect(currentUrl: String, location: String): String {
+    val resolvedUrl = URI(currentUrl).resolve(location).toString()
+    require(resolvedUrl.isHttpsUrl()) { "update redirects must use HTTPS" }
+    return resolvedUrl
 }
 
 private fun readBoundedText(input: InputStream, maximumBytes: Long): String {

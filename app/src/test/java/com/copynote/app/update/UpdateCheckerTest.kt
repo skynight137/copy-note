@@ -2,6 +2,8 @@ package com.copynote.app.update
 
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -151,6 +153,43 @@ class UpdateCheckerTest {
         assertTrue(checker.downloadAndVerify(manifest) is UpdateResult.DownloadFailure)
     }
 
+    @Test
+    fun `http transport follows relative https redirects`() {
+        val openedUrls = mutableListOf<String>()
+        val transport =
+            HttpUrlConnectionTransport { url ->
+                openedUrls += url.toString()
+                when (url.toString()) {
+                    "https://example.test/start.apk" ->
+                        FakeHttpURLConnection(url, 302, location = "/final.apk")
+                    "https://example.test/final.apk" ->
+                        FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
+                    else -> error("unexpected URL: $url")
+                }
+            }
+
+        val body = transport.open("https://example.test/start.apk").use { it.readBytes() }
+
+        assertEquals("verified apk", body.toString(Charsets.UTF_8))
+        assertEquals(
+            listOf("https://example.test/start.apk", "https://example.test/final.apk"),
+            openedUrls,
+        )
+    }
+
+    @Test
+    fun `http transport rejects redirects that downgrade to http`() {
+        val transport =
+            HttpUrlConnectionTransport {
+                FakeHttpURLConnection(it, 302, location = "http://example.test/final.apk")
+            }
+
+        val error =
+            runCatching { transport.open("https://example.test/start.apk") }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+    }
+
     private fun checker(
         installedVersion: String,
         responses: Map<String, ByteArray>,
@@ -205,6 +244,26 @@ class UpdateCheckerTest {
             opened = true
             return ByteArrayInputStream(responses[url] ?: error("no response for $url"))
         }
+    }
+
+    private class FakeHttpURLConnection(
+        url: URL,
+        private val status: Int,
+        private val location: String? = null,
+        private val body: ByteArray = ByteArray(0),
+    ) : HttpURLConnection(url) {
+        override fun disconnect() = Unit
+
+        override fun usingProxy(): Boolean = false
+
+        override fun connect() = Unit
+
+        override fun getResponseCode(): Int = status
+
+        override fun getHeaderField(name: String): String? =
+            if (name.equals("Location", ignoreCase = true)) location else null
+
+        override fun getInputStream(): InputStream = ByteArrayInputStream(body)
     }
 
     companion object {
