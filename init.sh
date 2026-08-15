@@ -22,6 +22,7 @@ SKILL_REPOS=(
   "affaan-m/everything-claude-code"
 #  "remotion-dev/skills"
   "skynight137/agent-skills"
+  "spillwavesolutions/design-doc-mermaid" # "cathrynlavery/diagram-design"
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
