@@ -24,12 +24,13 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD cd2154a on branch
-chore/sequential-code-review, based on dev at 8691704. The branch contains the
-resumable review dispatcher, the reconciled plan, and the validated Performance
-result. At the current reconciliation, init.sh has one pre-existing local
-working-tree edit enabling the addyosmani skill repository; preserve it and do
-not attribute it to review work. Review the whole app and repository contracts,
+Review scope: the complete current checkout at HEAD 2fde83f on branch
+chore/sequential-code-review. The branch contains the resumable review
+dispatcher, the reconciled plan, the validated Performance result, and the
+durable Correctness and Scalability result files from the prior reconciliation.
+The working tree is clean; the addyosmani skill repository entry in init.sh is
+already committed and is part of the current checkout. Review the whole app and
+repository contracts,
 paying particular attention to the latest updater redirect fix and the
 preceding SQLCipher/encrypted-storage migration, backup recovery flow, release
 metadata, and tests. This is a review-only run: do not modify application
@@ -49,7 +50,8 @@ build.gradle.kts, settings.gradle.kts, gradle/libs.versions.toml,
 app-release.json, .releaserc, package.json/package-lock.json, README.md,
 SECURITY.md, NOTICE, docs/, .github/, and .bin/.
 
-Verified baseline at current reconciliation: .bin/env.sh was available;
+Verified baseline at current reconciliation: .bin/env.sh was available and the
+working tree was clean;
 release JSON/config parsing, shell syntax, and git diff --check passed. The
 documented source .bin/env.sh && ./gradlew check :app:assembleDebug command was
 run and failed at :app:spotlessKotlinCheck because
