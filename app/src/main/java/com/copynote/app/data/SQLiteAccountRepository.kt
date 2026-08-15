@@ -165,18 +165,42 @@ private constructor(
                 )
             }
         return try {
+            val text = reader.use { it.readText() }
             when (format) {
-                FileFormat.YAML -> YamlCodec.decode(reader)
-                FileFormat.CSV -> CsvCodec.decode(reader)
+                FileFormat.YAML -> YamlCodec.decodeValidated(text).asSequence()
+                FileFormat.CSV -> CsvCodec.decodeValidated(text).asSequence()
             }
+        } catch (error: BackupImportValidationException) {
+            throw error
         } catch (error: Exception) {
-            reader.close()
             throw EntryStorageException(
                 operation = StorageOperation.BACKUP_READ,
                 reason = StorageFailureReason.BACKUP_READ_FAILED,
                 cause = error,
             )
         }
+    }
+
+    override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+        val entries =
+            try {
+                importFrom(uri, format).toList()
+            } catch (error: BackupImportValidationException) {
+                throw error
+            } catch (error: Exception) {
+                throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_READ,
+                    reason = StorageFailureReason.BACKUP_READ_FAILED,
+                    cause = error,
+                )
+            }
+        val currentCount =
+            withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
+                val database = database.writableDatabase
+                database.ensureReady()
+                this.database.count(database)
+            }
+        return BackupImportPreview.fromEntries(entries, currentCount)
     }
 
     override fun export(format: FileFormat, sink: Appendable) {

@@ -36,6 +36,9 @@ interface AccountRepository {
 
     fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry>
 
+    fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+        BackupImportPreview.fromEntries(importFrom(uri, format).asIterable(), currentCount = 0)
+
     fun export(format: FileFormat, sink: Appendable)
 
     fun exportTo(uri: Uri, format: FileFormat)

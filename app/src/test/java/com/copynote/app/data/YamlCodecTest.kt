@@ -2,6 +2,7 @@ package com.copynote.app.data
 
 import com.copynote.app.model.Entry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -57,6 +58,55 @@ class YamlCodecTest {
                 .map(::withoutId),
             entries.map(::withoutId),
         )
+    }
+
+    @Test
+    fun `validated decode rejects empty and incomplete backups`() {
+        val emptyFailure = runCatching { YamlCodec.decodeValidated("") }.exceptionOrNull()
+        val incompleteFailure =
+            runCatching {
+                    YamlCodec.decodeValidated(
+                        """
+                        - user: "alice@example.test"
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.EMPTY_BACKUP,
+            (emptyFailure as BackupImportValidationException).reason,
+        )
+        assertEquals(
+            BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+            (incompleteFailure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `preview reports counts without exposing passwords`() {
+        val preview =
+            BackupImportPreview.fromEntries(
+                entries =
+                    YamlCodec.decodeValidated(
+                        """
+                        - user: "Alice@example.test"
+                          pass: "first-secret"
+                        - user: "alice@example.test"
+                          pass: "second-secret"
+                        """
+                            .trimIndent()
+                    ),
+                currentCount = 3,
+            )
+
+        assertEquals(2, preview.importCount)
+        assertEquals(1, preview.duplicateUserCount)
+        assertEquals(3, preview.currentCount)
+        assertEquals(5, preview.mergeResultCount)
+        assertFalse(preview.summary.contains("first-secret"))
+        assertFalse(preview.summary.contains("second-secret"))
     }
 
     private fun withoutId(entry: Entry): Entry = entry.copy(id = "ignored")

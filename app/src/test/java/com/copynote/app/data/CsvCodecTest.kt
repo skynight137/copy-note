@@ -98,5 +98,55 @@ class CsvCodecTest {
         )
     }
 
+    @Test
+    fun `validated decode rejects missing headers malformed rows and blank credentials`() {
+        val missingHeaderFailure =
+            runCatching {
+                    CsvCodec.decodeValidated(
+                        """
+                        username,password
+                        alice@example.test,secret
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+        val malformedFailure =
+            runCatching {
+                    CsvCodec.decodeValidated(
+                        """
+                        user,pass
+                        "alice@example.test,secret
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+        val blankFailure =
+            runCatching {
+                    CsvCodec.decodeValidated(
+                        """
+                        user,pass
+                        alice@example.test,
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.MISSING_REQUIRED_HEADER,
+            (missingHeaderFailure as BackupImportValidationException).reason,
+        )
+        assertEquals(
+            BackupImportValidationReason.MALFORMED_ROW,
+            (malformedFailure as BackupImportValidationException).reason,
+        )
+        assertEquals(
+            BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+            (blankFailure as BackupImportValidationException).reason,
+        )
+    }
+
     private fun withoutId(entry: Entry): Entry = entry.copy(id = "ignored")
 }

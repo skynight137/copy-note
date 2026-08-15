@@ -31,6 +31,25 @@ object YamlCodec {
 
     fun decode(text: String): List<Entry> = decode(text.reader()).toList()
 
+    fun decodeValidated(text: String): List<Entry> {
+        if (text.isBlank()) {
+            throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
+        }
+        val itemCount =
+            text.lineSequence().count { line ->
+                val trimmed = line.trimStart()
+                trimmed.startsWith("- ")
+            }
+        if (itemCount == 0) {
+            throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
+        }
+        val entries = decode(text).toList()
+        if (entries.size != itemCount) {
+            throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
+        }
+        return validateEntries(entries)
+    }
+
     fun decode(reader: Reader): Sequence<Entry> = sequence {
         reader.buffered().use { buffered ->
             var user = ""

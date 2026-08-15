@@ -1,5 +1,6 @@
 package com.copynote.app.data
 
+import android.net.TestUri
 import android.net.Uri
 import com.copynote.app.model.Entry
 import org.junit.Assert.assertEquals
@@ -75,6 +76,40 @@ class AccountRepositoryTest {
             original.copy(pinned = true, lastUsedAt = 42),
             repository.page("", 0, 50).entries.single(),
         )
+    }
+
+    @Test
+    fun `import preview validates once and reports current and merged counts`() {
+        val imported =
+            listOf(
+                Entry(user = "new@example.test", pass = "new-secret"),
+                Entry(user = "NEW@example.test", pass = "duplicate-secret"),
+            )
+        val repository =
+            LegacyAccountRepository(
+                store =
+                    object : EntryPersistence {
+                        override fun load(): List<Entry> =
+                            listOf(Entry(user = "existing", pass = "old"))
+
+                        override fun save(entries: List<Entry>) = Unit
+
+                        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
+                            imported
+
+                        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) =
+                            Unit
+
+                        override fun exportDebugLog(uri: Uri, log: String) = Unit
+                    }
+            )
+
+        val preview = repository.previewImport(TestUri(), FileFormat.YAML)
+
+        assertEquals(2, preview.importCount)
+        assertEquals(1, preview.duplicateUserCount)
+        assertEquals(1, preview.currentCount)
+        assertEquals(3, preview.mergeResultCount)
     }
 
     private fun repositoryWith(vararg entries: Entry): AccountRepository =

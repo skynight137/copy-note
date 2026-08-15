@@ -29,6 +29,32 @@ object CsvCodec {
 
     fun decode(text: String): List<Entry> = decode(text.reader()).toList()
 
+    fun decodeValidated(text: String): List<Entry> {
+        if (text.isBlank()) {
+            throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
+        }
+        val header =
+            text
+                .lineSequence()
+                .firstOrNull { it.isNotBlank() }
+                ?.split(',')
+                ?.map {
+                    it.trim().lowercase()
+                }
+                ?: throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
+        if ("user" !in header || "pass" !in header) {
+            throw BackupImportValidationException(
+                BackupImportValidationReason.MISSING_REQUIRED_HEADER
+            )
+        }
+        val entries = decode(text)
+        val hasDataRows = text.lineSequence().drop(1).any { it.isNotBlank() }
+        if (hasDataRows && entries.isEmpty()) {
+            throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
+        }
+        return validateEntries(entries)
+    }
+
     fun decode(reader: Reader): Sequence<Entry> {
         val rows = parseRows(reader)
         return sequence {

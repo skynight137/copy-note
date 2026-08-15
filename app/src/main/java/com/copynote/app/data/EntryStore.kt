@@ -66,8 +66,8 @@ internal constructor(
                     reason = StorageFailureReason.BACKUP_READ_FAILED,
                 )
         return when (format) {
-            FileFormat.YAML -> YamlCodec.decode(text)
-            FileFormat.CSV -> CsvCodec.decode(text)
+            FileFormat.YAML -> YamlCodec.decodeValidated(text)
+            FileFormat.CSV -> CsvCodec.decodeValidated(text)
         }
     }
 

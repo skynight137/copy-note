@@ -104,6 +104,12 @@ internal class LegacyAccountRepository(
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> =
         store.importFrom(uri, format).asSequence()
 
+    override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+        BackupImportPreview.fromEntries(
+            entries = store.importFrom(uri, format),
+            currentCount = currentEntries().size,
+        )
+
     override fun export(format: FileFormat, sink: Appendable) {
         when (format) {
             FileFormat.YAML -> YamlCodec.encode(currentEntries().asSequence(), sink)
