@@ -86,10 +86,11 @@ CopyNote/
 
 ### 1. Local-first, offline storage
 
-Entries are owned by the device and persisted through an app-private
-`entries.yml` file. There is intentionally no server, cloud account, database,
-or sync layer. YAML/CSV backup access happens only after an explicit user file
-picker action.
+Entries are owned by the device and persisted through an app-private SQLite
+account index. Existing `entries.yml` data is migrated once and retained as a
+recovery source. There is intentionally no server, cloud account, or sync
+layer. YAML/CSV backup access happens only after an explicit user file picker
+action.
 
 **Why:** privacy and reliable offline access are core product constraints.
 The user-facing security and recovery implications belong in

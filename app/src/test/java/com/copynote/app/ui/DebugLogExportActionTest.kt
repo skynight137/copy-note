@@ -12,7 +12,7 @@ class DebugLogExportActionTest {
     @Test
     fun `quick access instructions explain the account switching actions`() {
         assertEquals(
-            "Tap an icon to copy, open, or unpin.",
+            "Pin accounts once, then tap Open, User, or Pass here.",
             QuickAccessPanel.instructions,
         )
     }

@@ -35,9 +35,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 
 internal object DebugLogExportAction {
@@ -46,7 +47,7 @@ internal object DebugLogExportAction {
 }
 
 internal object QuickAccessPanel {
-    const val instructions = "Tap an icon to copy, open, or unpin."
+    const val instructions = "Pin accounts once, then tap Open, User, or Pass here."
 }
 
 internal object SearchHelpCopy {
@@ -97,6 +98,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
     var searchHelpOpen by rememberSaveable { mutableStateOf(false) }
     var actionsMenuOpen by rememberSaveable { mutableStateOf(false) }
+    var searchText by rememberSaveable { mutableStateOf(query) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -147,7 +149,16 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val visible = viewModel.visibleEntries
 
     LaunchedEffect(query) {
+        if (searchText != query) {
+            searchText = query
+        }
         listState.scrollToItem(0)
+    }
+
+    LaunchedEffect(searchText) {
+        if (searchText == query) return@LaunchedEffect
+        kotlinx.coroutines.delay(SEARCH_DEBOUNCE_MILLIS)
+        viewModel.setQuery(searchText)
     }
 
     LaunchedEffect(page.openedId, page.openedIndex, page.isLoading) {
@@ -158,10 +169,20 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     }
 
     LaunchedEffect(listState, visible.size, page.hasNext, page.isLoading) {
+        if (!page.hasNext || page.isLoading || visible.isEmpty()) return@LaunchedEffect
         snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
+            .map { lastVisibleIndex ->
+                shouldPrefetchNextPage(
+                    lastVisibleIndex = lastVisibleIndex,
+                    rowCount = visible.size,
+                    hasNext = page.hasNext,
+                    isLoading = page.isLoading,
+                )
+            }
             .distinctUntilChanged()
-            .filter { lastVisibleIndex -> lastVisibleIndex >= visible.size - 10 }
-            .collectLatest { viewModel.loadNextPage() }
+            .filter { it }
+            .take(1)
+            .collect { viewModel.loadNextPage() }
     }
 
     Scaffold(
@@ -228,14 +249,14 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedTextField(
-                    value = query,
-                    onValueChange = viewModel::setQuery,
-                    label = { Text("Search account number or username") },
+                    value = searchText,
+                    onValueChange = { searchText = it },
+                    label = { Text(SearchCopy.searchLabel) },
                     singleLine = true,
                     trailingIcon =
-                        if (query.isNotEmpty()) {
+                        if (searchText.isNotEmpty()) {
                             {
-                                IconButton(onClick = { viewModel.setQuery("") }) {
+                                IconButton(onClick = { searchText = "" }) {
                                     Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                                 }
                             }
@@ -281,7 +302,11 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     }
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f), state = listState) {
-                        items(visible, key = { it.id }) { entry ->
+                        items(
+                            items = visible,
+                            key = { it.id },
+                            contentType = { "entry" },
+                        ) { entry ->
                             EntryRow(
                                 entry = entry,
                                 isLastUsed = entry.id == mostRecentId,
@@ -434,7 +459,7 @@ private fun PinnedEntriesPanel(
             if (expanded) {
                 if (pinnedEntries.isEmpty()) {
                     Text(
-                        text = "Pin accounts here to switch between them quickly.",
+                        text = QuickAccessPanel.instructions,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
                         style = MaterialTheme.typography.bodyMedium,
                     )

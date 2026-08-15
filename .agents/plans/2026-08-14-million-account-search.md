@@ -3,7 +3,7 @@ id: 2026-08-14-million-account-search
 name: Million-account search implementation plan
 kind: plan
 category: implementation
-status: pending
+status: complete
 description: Make local account lookup, paging, and bookmark navigation responsive for collections around one million accounts.
 ---
 
@@ -56,7 +56,7 @@ description: Make local account lookup, paging, and bookmark navigation responsi
 - `AccountRepository.replaceAll(entries: Sequence<Entry>)` writes a replacement dataset in batches and does not expose the complete dataset to the UI.
 - `AccountRepository.export(format: FileFormat, sink: Appendable)` streams rows in order for YAML/CSV backup generation.
 
-- [ ] **Step 1: Write the failing repository contract tests**
+- [x] **Step 1: Write the failing repository contract tests**
 
 Add tests in `AccountRepositoryTest.kt` using a fake SQL adapter or repository test double for:
 
@@ -74,7 +74,7 @@ assertEquals(
 
 Also cover stable user ordering independent of pin state, case-insensitive matching, empty results, row-level pin/last-used updates, and preservation of all `Entry` fields.
 
-- [ ] **Step 2: Run the contract tests and confirm they fail**
+- [x] **Step 2: Run the contract tests and confirm they fail**
 
 Run:
 
@@ -85,7 +85,7 @@ source .bin/env.sh
 
 Expected: FAIL because `AccountRepository`, `AccountPage`, and `AccountWindow` do not exist yet.
 
-- [ ] **Step 3: Implement the SQLite schema and repository**
+- [x] **Step 3: Implement the SQLite schema and repository**
 
 Create a versioned `SQLiteOpenHelper` database with an `entries` table containing:
 
@@ -102,13 +102,13 @@ Add indexes for `user_normalized` and `(user_normalized, id)`. Normalize with `l
 
 Keep database I/O behind `AccountRepository`; no `SQLiteDatabase` or cursor may be referenced by Compose code or tests for the ViewModel.
 
-- [ ] **Step 4: Add safe one-time migration and streaming backup support**
+- [x] **Step 4: Add safe one-time migration and streaming backup support**
 
 On first database open, if the database is empty and the legacy app-private `entries.yml` exists, parse it into a `Sequence<Entry>` and insert batches inside a transaction. Only mark migration complete after the transaction commits; leave the legacy file untouched as a recovery source. If migration fails, surface `LOCAL_READ_FAILED` or `LOCAL_WRITE_FAILED` through the existing `EntryStorageException` reasons without exposing credentials.
 
 Update the local store and codecs with reader/appendable paths so migration and export do not build a one-million-row `List` or one giant encoded `String`. Keep the existing list-based methods for small unit-test fixtures and explicit compatibility behavior.
 
-- [ ] **Step 5: Add database instrumentation coverage**
+- [x] **Step 5: Add database instrumentation coverage**
 
 In `AccountDatabaseTest.kt`, seed more rows than one page and verify:
 
@@ -118,7 +118,7 @@ In `AccountDatabaseTest.kt`, seed more rows than one page and verify:
 - a legacy YAML fixture migrates once without losing metadata;
 - a failed migration leaves the legacy file available and reports a classified storage failure.
 
-- [ ] **Step 6: Run the repository tests and compile**
+- [x] **Step 6: Run the repository tests and compile**
 
 Run:
 
@@ -135,7 +135,7 @@ Expected: exit 0, with all existing data tests and the new repository contract t
 
 Expected: exit 0 for the SQLite instrumentation suite.
 
-- [ ] **Step 7: Review and commit the storage increment**
+- [x] **Step 7: Review and commit the storage increment**
 
 Run:
 
@@ -165,7 +165,7 @@ Record the commit hash and test results before starting Task 2.
 - `AccountPageState` contains `rows: List<Entry>`, `query: String`, `offset: Int`, `totalMatches: Int`, `hasNext: Boolean`, `isLoading: Boolean`, `openedId: String?`, `openedIndex: Int?`, and a sanitized `error: String?`.
 - `setQuery(value: String)` resets the page offset and loads the first page; `loadNextPage()` advances one page while retaining a bounded render window only when `hasNext` is true and no request is active; `openEntry(id: String)` loads the bounded account window and marks the target index.
 
-- [ ] **Step 1: Write failing ViewModel tests**
+- [x] **Step 1: Write failing ViewModel tests**
 
 Add tests using a fake `AccountRepository` for:
 
@@ -183,7 +183,7 @@ assertEquals(25, viewModel.page.value.openedIndex)
 
 Also verify query changes discard stale results, empty results are represented without an exception, pin/copy/delete operations refresh only the affected page, and storage failures remain generic.
 
-- [ ] **Step 2: Run the focused tests and confirm they fail**
+- [x] **Step 2: Run the focused tests and confirm they fail**
 
 Run:
 
@@ -194,13 +194,13 @@ source .bin/env.sh
 
 Expected: FAIL because the paged `AccountPageState` API does not exist.
 
-- [ ] **Step 3: Implement paged ViewModel coordination**
+- [x] **Step 3: Implement paged ViewModel coordination**
 
 Replace the all-entries initialization and `visibleEntries` recomputation with repository-backed page loading on the existing IO dispatcher. Use request generations or `mapLatest` so a newer query cannot be overwritten by an older database result. Preserve the existing `ValidationResult`, notice, clipboard, debug-event, import/export, and save sequencing behavior.
 
 When `openEntry` is called, clear the query, request the repository window, retain `openedId` and `openedIndex`, and expose the rows as the current page. Refresh pinned rows after pin/delete/import changes without loading every account.
 
-- [ ] **Step 4: Run focused tests and compile**
+- [x] **Step 4: Run focused tests and compile**
 
 Run:
 
@@ -211,7 +211,7 @@ source .bin/env.sh
 
 Expected: exit 0 with the existing ViewModel behavior and new paging tests passing.
 
-- [ ] **Step 5: Review and commit the ViewModel increment**
+- [x] **Step 5: Review and commit the ViewModel increment**
 
 Run:
 
@@ -235,6 +235,7 @@ Record the commit hash and verification evidence before starting Task 3.
 - Modify: `app/src/main/java/com/copynote/app/ui/EntryListScreen.kt`
 - Modify: `app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt`
 - Modify: `app/src/test/java/com/copynote/app/ui/DebugLogExportActionTest.kt`
+- Test: `app/src/test/java/com/copynote/app/ui/EntryListPerformancePolicyTest.kt`
 - Modify: `README.md`
 - Modify: `replit.md`
 
@@ -242,7 +243,7 @@ Record the commit hash and verification evidence before starting Task 3.
 - Consumes: `AccountPageState`, `pinnedEntries`, `setQuery`, `loadNextPage`, `openEntry`, and existing clipboard/editor actions from Task 2.
 - Produces: a UI that renders no more than the current bounded page, announces loading/empty/error states, loads the next page near the list end, and shows the opened account at its stable list position in context.
 
-- [ ] **Step 1: Write failing UI-contract tests**
+- [x] **Step 1: Write failing UI-contract tests**
 
 Extend the existing UI contract tests for the exact user-visible copy:
 
@@ -259,7 +260,7 @@ assertEquals(
 
 Add pure state-to-message tests for loading, no results, and storage failure so the Compose layer does not expose exception details.
 
-- [ ] **Step 2: Run the focused tests and confirm they fail**
+- [x] **Step 2: Run the focused tests and confirm they fail**
 
 Run:
 
@@ -270,15 +271,15 @@ source .bin/env.sh
 
 Expected: FAIL because the new search copy and state messages do not exist.
 
-- [ ] **Step 3: Implement the paged Compose flow**
+- [x] **Step 3: Implement the paged Compose flow**
 
 Change the search label to identify account numbers/usernames and add a minimal help affordance explaining indexed prefix lookup. Render the current page from `AccountPageState`, show a loading indicator while a page is requested, show a clear no-results message for a non-empty query, and show a safe retry notice for storage failures.
 
-Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Keep pinning as a Quick access action rather than a list-order mutation. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
+Use the main `LazyColumn` state to request `loadNextPage()` when the last visible row is within 10 rows of the current page end. Debounce search input before querying, and stop each prefetch collector after one request so a slow database read cannot create a request loop. Keep pinning as a Quick access action rather than a list-order mutation. Update Quick access **Open** to call `openEntry(id)` instead of calculating an index from an in-memory list. Scroll to `openedIndex` after the bounded window arrives so the target and nearby accounts remain visible. Keep **User** and **Pass** as separate explicit copy actions.
 
 Ensure editor saves, deletes, pin toggles, imports, and backup exports remain available without forcing a full-table reload. Keep password masking and accessibility semantics on all account rows. Keep Quick access rows compact so the panel can show more pinned accounts without rendering password placeholders.
 
-- [ ] **Step 4: Update product and architecture references**
+- [x] **Step 4: Update product and architecture references**
 
 Update `README.md` to explain:
 
@@ -289,7 +290,7 @@ Update `README.md` to explain:
 
 Update `replit.md` storage references from the single plaintext `entries.yml` runtime store to the SQLite-backed local index plus legacy YAML migration and backup behavior. Do not claim encryption or cloud synchronization.
 
-- [ ] **Step 5: Run the complete verification gate**
+- [x] **Step 5: Run the complete verification gate**
 
 Run:
 
@@ -301,7 +302,7 @@ git diff --check
 
 Expected: exit 0 for formatting, unit tests, lint, compilation, and debug APK packaging. If an Android emulator/device is available, run `./gradlew :app:connectedDebugAndroidTest` and require the paged navigation flow to pass.
 
-- [ ] **Step 6: Review and commit the UI/documentation increment**
+- [x] **Step 6: Review and commit the UI/documentation increment**
 
 Run:
 
@@ -325,3 +326,15 @@ Record the commit hash, test results, and any unavailable instrumentation result
 - **Placeholder scan:** No `TODO`, `TBD`, “appropriate,” or undefined implementation step remains. All tasks name files, interfaces, tests, commands, and commit gates.
 - **Type consistency:** `AccountPage`, `AccountWindow`, `AccountPageState`, `AccountRepository.page`, `AccountRepository.pinned`, and `AccountRepository.openWindow` are defined at the task boundaries where they are consumed or produced; `EntryListViewModel.loadNextPage` and `EntryListViewModel.openEntry` are defined as ViewModel operations in Task 2.
 - **Known boundary:** The plan intentionally uses SQLite as the local indexed store and keeps YAML/CSV as backup formats; it does not attempt cloud sync, encryption, or cross-device account management.
+
+## Reconciliation record
+
+- The SQLite repository, legacy YAML migration, bounded ViewModel pages, bookmark
+  windows, Compose `LazyColumn`, backup streaming, and documentation described
+  above are present on the current `dev` branch.
+- The final UI increment debounces search input for 250 ms, preserves stable
+  row keys/content types, and performs one-shot near-end prefetching. JVM policy
+  tests cover the prefetch guard and user-facing copy.
+- Verification completed with `./gradlew check :app:assembleDebug` and
+  `git diff --check`. `connectedDebugAndroidTest` compiled the instrumentation
+  APK but could not execute because no Android device was connected.
