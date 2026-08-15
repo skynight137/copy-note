@@ -18,7 +18,7 @@ REPLIT_SKILL_SOURCE="$WORKSPACE/.local/skills"
 REPLIT_SECONDARY_SKILL_SOURCE="$WORKSPACE/.local/secondary_skills"
 SKILL_REPOS=(
 #  "obra/superpowers"
-#  "addyosmani/agent-skills"
+  "addyosmani/agent-skills"
   "affaan-m/everything-claude-code"
 #  "remotion-dev/skills"
   "skynight137/agent-skills"
