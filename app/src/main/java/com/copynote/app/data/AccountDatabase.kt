@@ -19,17 +19,18 @@ private constructor(
     private val legacyFile: File,
     passphrase: ByteArray,
     databaseName: String,
-) : SQLiteOpenHelper(
-    context,
-    databaseName,
-    Base64.getEncoder().encodeToString(passphrase),
-    null,
-    DATABASE_VERSION,
-    1,
-    null,
-    null,
-    false,
-) {
+) :
+    SQLiteOpenHelper(
+        context,
+        databaseName,
+        Base64.getEncoder().encodeToString(passphrase),
+        null,
+        DATABASE_VERSION,
+        1,
+        null,
+        null,
+        false,
+    ) {
 
     override fun onCreate(database: SQLiteDatabase) {
         database.execSQL(
