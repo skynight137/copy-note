@@ -17,9 +17,10 @@ The release workflow uses:
 - `KEYSTORE_PASSWORD` — Android keystore password
 - `KEYSTORE_ENTRY_ALIAS` — alias of the release key inside the keystore
 - `KEYSTORE_ENTRY_PASSWORD` — password of the release key entry
-- `GPG_PRIVATE_KEY` — ASCII-armored private key used to sign the APK
+- `GPG_PRIVATE_KEY_B64` — base64-encoded ASCII-armored private key used to
+  sign the APK
 - `GPG_PASSPHRASE` — passphrase for the GPG private key
-- `GPG_FINGERPRINT` — repository variable used to select the GPG signing key
+- `GPG_FINGERPRINT` — repository secret used to select the GPG signing key
 
 Crowdin uses two additional repository secrets for translation synchronization:
 
@@ -40,10 +41,10 @@ Configure these values in the GitHub repository that owns the release
 workflow. In GitHub, open **Settings > Secrets and variables > Actions**:
 
 - Add `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEYSTORE_ENTRY_ALIAS`,
-  `KEYSTORE_ENTRY_PASSWORD`, `GPG_PRIVATE_KEY`, and `GPG_PASSPHRASE` under
+  `KEYSTORE_ENTRY_PASSWORD`, `GPG_PRIVATE_KEY_B64`, and `GPG_PASSPHRASE` under
   **Repository secrets**.
-- Add `GPG_FINGERPRINT` under **Repository variables**, not secrets. The
-  workflow passes it to the GPG import action as a non-secret selector.
+- Add `GPG_FINGERPRINT` under **Repository secrets**. The workflow uses it to
+  verify and select the imported GPG signing key.
 - Add `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` under **Repository
   secrets** if the Crowdin workflows are enabled.
 
@@ -117,9 +118,17 @@ gpg --armor --export-secret-keys GPG_FINGERPRINT \
 
 Replace `GPG_FINGERPRINT` in the command with the fingerprint value locally;
 do not write the literal placeholder into the secret. Store the complete
-contents of `/tmp/copynote-release-private.asc` as the multiline
-`GPG_PRIVATE_KEY` repository secret and store the key's passphrase as
-`GPG_PASSPHRASE`. Remove the temporary export after uploading it.
+contents of `/tmp/copynote-release-private.asc` as a base64-encoded
+`GPG_PRIVATE_KEY_B64` repository secret and store the key's passphrase as
+`GPG_PASSPHRASE`. Create the encoded value without line wrapping:
+
+```bash
+base64 -w 0 /tmp/copynote-release-private.asc \
+  > /tmp/copynote-release-private.asc.b64
+```
+
+The file `/tmp/copynote-release-private.asc.b64` contains sensitive material.
+Remove both temporary files after uploading them.
 
 ### Crowdin values
 
@@ -136,12 +145,12 @@ commands upload prepared files without printing their contents:
 
 ```bash
 gh secret set KEYSTORE_B64 < /tmp/copynote-keystore.b64
-gh secret set GPG_PRIVATE_KEY < /tmp/copynote-release-private.asc
+gh secret set GPG_PRIVATE_KEY_B64 < /tmp/copynote-release-private.asc.b64
 gh secret set KEYSTORE_PASSWORD
 gh secret set KEYSTORE_ENTRY_ALIAS
 gh secret set KEYSTORE_ENTRY_PASSWORD
 gh secret set GPG_PASSPHRASE
-gh variable set GPG_FINGERPRINT --body 'FULL_40_CHARACTER_FINGERPRINT'
+gh secret set GPG_FINGERPRINT
 ```
 
 The password commands prompt for their values. Replace the fingerprint

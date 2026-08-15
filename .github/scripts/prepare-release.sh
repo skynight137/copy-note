@@ -75,12 +75,14 @@ if ! command -v gpg >/dev/null 2>&1; then
   exit 1
 fi
 
-if [[ -n "${GPG_PRIVATE_KEY:-}" ]]; then
+if [[ -n "${GPG_PRIVATE_KEY_B64:-}" ]]; then
   GPG_HOME="$(mktemp -d)"
   chmod 700 "${GPG_HOME}"
   trap 'rm -rf "${GPG_HOME}"' EXIT
   export GNUPGHOME="${GPG_HOME}"
-  printf '%s' "${GPG_PRIVATE_KEY}" | gpg --batch --import >/dev/null
+  printf '%s' "${GPG_PRIVATE_KEY_B64}" \
+    | base64 --decode \
+    | gpg --batch --import >/dev/null
 fi
 
 GPG_SIGN_ARGS=(
