@@ -3,7 +3,7 @@ id: 2026-08-15-signed-app-updater
 name: Signed app updater implementation plan
 kind: plan
 category: implementation
-status: pending
+status: in_progress
 description: Add a user-triggered update check that validates release metadata and APK integrity before handing installation to Android.
 ---
 
@@ -42,11 +42,11 @@ description: Add a user-triggered update check that validates release metadata a
 - Consumes: The existing `download_url`, `signature_download_url`, `version`, and release-description fields.
 - Produces: A manifest field named `sha256` containing the lowercase SHA-256 hex digest of the exact APK at `download_url`.
 
-- [ ] **Step 1: Write the failing metadata validation**
+- [x] **Step 1: Write the failing metadata validation**
 
 Add a release-script assertion that the generated manifest contains `version`, `download_url`, and a 64-character lowercase `sha256` value, while retaining the optional detached signature URL.
 
-- [ ] **Step 2: Run the validation to verify it fails**
+- [x] **Step 2: Run the validation to verify it fails**
 
 Run:
 
@@ -56,11 +56,11 @@ node -e 'const m=require("./app-release.json"); if (!/^[0-9a-f]{64}$/.test(m.sha
 
 Expected: FAIL against the current manifest because it has no `sha256` field.
 
-- [ ] **Step 3: Generate and document the digest**
+- [x] **Step 3: Generate and document the digest**
 
 Update the preparation script to calculate the digest after the signed APK is built, include it in `app-release.json`, and update the release documentation and checked-in example manifest.
 
-- [ ] **Step 4: Run the metadata checks**
+- [x] **Step 4: Run the metadata checks**
 
 Run:
 
@@ -71,7 +71,7 @@ bash -n .github/scripts/prepare-release.sh .github/scripts/publish-release-json.
 
 Expected: exit 0 with valid metadata and shell syntax.
 
-- [ ] **Step 5: Compile the affected project or package**
+- [x] **Step 5: Compile the affected project or package**
 
 Run:
 
@@ -81,7 +81,7 @@ Run:
 
 Expected: exit 0 with no Android build errors.
 
-- [ ] **Step 6: Review the complete diff**
+- [x] **Step 6: Review the complete diff**
 
 ```bash
 git diff --check
@@ -91,7 +91,7 @@ git status --short
 
 Confirm that no release credentials, generated APKs, or unrelated files are included.
 
-- [ ] **Step 7: Commit the verified increment**
+- [x] **Step 7: Commit the verified increment**
 
 ```bash
 git add app-release.json .github/scripts/prepare-release.sh .github/scripts/publish-release-json.sh docs/releasing.md

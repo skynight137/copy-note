@@ -55,12 +55,14 @@ The app update metadata is stored in `/app-release.json`:
   "description": "Release notes in Markdown.",
   "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
   "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "version": "1.0.3"
 }
 ```
 
-`version` and `download_url` are required. The signature URL, description,
-and creation timestamp are optional.
+`version`, `download_url`, and `sha256` are required. `sha256` must be the
+lowercase SHA-256 digest of the exact APK at `download_url`. The signature URL,
+description, and creation timestamp are optional.
 
 ## Local verification
 
@@ -71,6 +73,7 @@ source .bin/env.sh 2>/dev/null || true
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 npm ci
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
+node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
 bash -n init.sh .github/scripts/*.sh
 ```

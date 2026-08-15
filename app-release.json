@@ -3,5 +3,6 @@
   "description": "Copy Note 1.0.3 release.",
   "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
   "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "sha256": "68327d0ae9e06b88d76ca88c4411976ad9313a8c21ab2d98acbcbcf7500e1f91",
   "version": "1.0.3"
 }
