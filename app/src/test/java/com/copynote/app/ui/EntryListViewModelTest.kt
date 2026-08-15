@@ -1,6 +1,7 @@
 package com.copynote.app.ui
 
 import android.app.Application
+import android.content.ClipDescription
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
@@ -230,6 +231,18 @@ class EntryListViewModelTest {
         viewModel.copyUser("alpha", application)
 
         assertTrue(clipboard.wasUsed)
+    }
+
+    @Test
+    fun `secure clipboard selects the platform sensitivity key for each API range`() {
+        assertEquals(
+            "android.content.extra.IS_SENSITIVE",
+            sensitiveClipboardExtraKey(android.os.Build.VERSION_CODES.TIRAMISU - 1),
+        )
+        assertEquals(
+            ClipDescription.EXTRA_IS_SENSITIVE,
+            sensitiveClipboardExtraKey(android.os.Build.VERSION_CODES.TIRAMISU),
+        )
     }
 
     @Test

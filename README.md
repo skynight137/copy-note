@@ -34,6 +34,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Internal storage uses an app-private indexed database and is not encrypted.
   Existing `entries.yml` data is migrated once and retained as a recovery
   source.
+- Copied usernames and passwords are marked as sensitive clipboard content so
+  Android can suppress them from clipboard previews and history where supported.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values. The
   optional app log contains event metadata and sanitized error details only.

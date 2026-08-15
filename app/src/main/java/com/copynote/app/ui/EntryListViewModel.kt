@@ -2,8 +2,12 @@ package com.copynote.app.ui
 
 import android.app.Application
 import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.PersistableBundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.copynote.app.data.AccountPage
@@ -33,11 +37,31 @@ interface ClipboardGateway {
     fun copy(context: Context, label: String, text: String)
 }
 
+private const val LEGACY_SENSITIVE_CLIP_DESCRIPTION_KEY = "android.content.extra.IS_SENSITIVE"
+
+internal fun sensitiveClipboardExtraKey(sdkInt: Int): String =
+    if (sdkInt >= Build.VERSION_CODES.TIRAMISU) {
+        ClipDescription.EXTRA_IS_SENSITIVE
+    } else {
+        LEGACY_SENSITIVE_CLIP_DESCRIPTION_KEY
+    }
+
+fun copyToClipboardSecure(context: Context, label: String, text: String) {
+    val clipboardManager = context.getSystemService(ClipboardManager::class.java)
+    val description =
+        ClipDescription(label, arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN)).apply {
+            setExtras(
+                PersistableBundle().apply {
+                    putBoolean(sensitiveClipboardExtraKey(Build.VERSION.SDK_INT), true)
+                }
+            )
+        }
+    clipboardManager.setPrimaryClip(ClipData(description, ClipData.Item(text)))
+}
+
 private class AndroidClipboardGateway : ClipboardGateway {
     override fun copy(context: Context, label: String, text: String) {
-        val clipboardManager =
-            context.getSystemService(android.content.ClipboardManager::class.java)
-        clipboardManager.setPrimaryClip(ClipData.newPlainText(label, text))
+        copyToClipboardSecure(context, label, text)
     }
 }
 
