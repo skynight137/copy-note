@@ -1,0 +1,213 @@
+package com.copynote.app.update
+
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class UpdateCheckerTest {
+    @get:Rule val temporaryFolder = TemporaryFolder()
+
+    @Test
+    fun `newer semantic version is reported as available`() {
+        val manifest =
+            manifestJson(
+                version = "1.1.0",
+                description = "Faster account search",
+                downloadUrl = "https://example.test/CopyNote-1.1.0.apk",
+                payload = "apk",
+            )
+        val checker =
+            checker(
+                installedVersion = "1.0.3",
+                responses =
+                    mapOf(
+                        MANIFEST_URL to manifest.toByteArray(),
+                        "https://example.test/CopyNote-1.1.0.apk" to "apk".toByteArray(),
+                    ),
+            )
+
+        val result = checker.check()
+
+        assertTrue(result is UpdateResult.UpdateAvailable)
+        assertEquals(
+            "Faster account search",
+            (result as UpdateResult.UpdateAvailable).manifest.description,
+        )
+    }
+
+    @Test
+    fun `same version is reported as no update`() {
+        val checker =
+            checker(
+                installedVersion = "1.0.3",
+                responses =
+                    mapOf(
+                        MANIFEST_URL to
+                            manifestJson(
+                                    version = "1.0.3",
+                                    description = "Current",
+                                    downloadUrl = "https://example.test/current.apk",
+                                    payload = "apk",
+                                )
+                                .toByteArray()
+                    ),
+            )
+
+        assertTrue(checker.check() is UpdateResult.NoUpdate)
+    }
+
+    @Test
+    fun `http manifest endpoint is rejected before network access`() {
+        val transport = RecordingTransport(emptyMap())
+        val checker =
+            UpdateChecker(
+                manifestUrl = "http://example.test/app-release.json",
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+            )
+
+        val result = checker.check()
+
+        assertTrue(result is UpdateResult.MetadataFailure)
+        assertFalse(transport.opened)
+    }
+
+    @Test
+    fun `malformed manifest is rejected`() {
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = mapOf(MANIFEST_URL to """{"version":"1.1.0"}""".toByteArray()),
+            )
+
+        assertTrue(checker.check() is UpdateResult.MetadataFailure)
+    }
+
+    @Test
+    fun `digest mismatch deletes the cached artifact`() {
+        val payload = "downloaded apk"
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.DigestMismatch)
+        assertFalse(temporaryFolder.root.walk().any { it.extension == "apk" })
+    }
+
+    @Test
+    fun `matching digest returns a verified cached artifact`() {
+        val payload = "verified apk"
+        val digest = sha256(payload.toByteArray())
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = digest,
+            )
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.VerifiedUpdate)
+        val verified = (result as UpdateResult.VerifiedUpdate).apk
+        assertEquals(payload, verified.readText())
+        assertEquals(payload.length.toLong(), verified.length())
+    }
+
+    @Test
+    fun `non-https artifact url is rejected`() {
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "http://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val checker = checker(installedVersion = "1.0.0", responses = emptyMap())
+
+        assertTrue(checker.downloadAndVerify(manifest) is UpdateResult.DownloadFailure)
+    }
+
+    private fun checker(
+        installedVersion: String,
+        responses: Map<String, ByteArray>,
+    ): TestableUpdateChecker {
+        val transport = RecordingTransport(responses)
+        return TestableUpdateChecker(
+            checker =
+                UpdateChecker(
+                    manifestUrl = MANIFEST_URL,
+                    installedVersion = installedVersion,
+                    cacheDirectory = temporaryFolder.root,
+                    transport = transport,
+                ),
+            transport = transport,
+        )
+    }
+
+    private fun manifestJson(
+        version: String,
+        description: String,
+        downloadUrl: String,
+        payload: String,
+    ): String =
+        """
+        {
+          "version": "$version",
+          "description": "$description",
+          "download_url": "$downloadUrl",
+          "sha256": "${sha256(payload.toByteArray())}"
+        }
+        """
+            .trimIndent()
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private data class TestableUpdateChecker(
+        val checker: UpdateChecker,
+        val transport: RecordingTransport,
+    ) {
+        fun check(): UpdateResult = checker.check()
+
+        fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult =
+            checker.downloadAndVerify(manifest)
+    }
+
+    private class RecordingTransport(private val responses: Map<String, ByteArray>) :
+        UpdateTransport {
+        var opened = false
+
+        override fun open(url: String): InputStream {
+            opened = true
+            return ByteArrayInputStream(responses[url] ?: error("no response for $url"))
+        }
+    }
+
+    companion object {
+        private const val MANIFEST_URL = "https://example.test/app-release.json"
+    }
+}

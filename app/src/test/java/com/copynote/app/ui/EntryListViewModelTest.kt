@@ -11,6 +11,10 @@ import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
+import com.copynote.app.update.ReleaseManifest
+import com.copynote.app.update.UpdateGateway
+import com.copynote.app.update.UpdateResult
+import com.copynote.app.update.UpdateUiState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -365,6 +369,63 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `manual update check exposes release notes before download`() {
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Faster account search",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val viewModel =
+            viewModel(updateGateway = FakeUpdateGateway(UpdateResult.UpdateAvailable(manifest)))
+
+        viewModel.checkForUpdates()
+
+        val state = viewModel.updateState.value
+        assertTrue(state is UpdateUiState.Available)
+        assertEquals(
+            "Faster account search",
+            (state as UpdateUiState.Available).manifest.description,
+        )
+    }
+
+    @Test
+    fun `manual update check reports no update without blocking the app`() {
+        val viewModel = viewModel(updateGateway = FakeUpdateGateway(UpdateResult.NoUpdate("1.0.3")))
+
+        viewModel.checkForUpdates()
+
+        assertEquals("You're up to date.", viewModel.message.value)
+        assertEquals(UpdateUiState.Idle, viewModel.updateState.value)
+    }
+
+    @Test
+    fun `digest failure never exposes an install action`() {
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val viewModel =
+            viewModel(
+                updateGateway =
+                    FakeUpdateGateway(
+                        checkResult = UpdateResult.UpdateAvailable(manifest),
+                        downloadResult =
+                            UpdateResult.DigestMismatch(manifest.sha256, "1".repeat(64)),
+                    )
+            )
+
+        viewModel.checkForUpdates()
+        viewModel.downloadUpdate()
+
+        assertTrue(viewModel.updateState.value is UpdateUiState.Failure)
+    }
+
+    @Test
     fun `merge import appends imported rows and persists the combined list`() {
         val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
         val imported = Entry(id = "imported", user = "imported@example.test", pass = "pass")
@@ -614,6 +675,7 @@ class EntryListViewModelTest {
         initialEntries: List<Entry> = emptyList(),
         store: EntryPersistence = FakeEntryPersistence(),
         clipboard: FakeClipboard = FakeClipboard(),
+        updateGateway: UpdateGateway? = null,
     ): EntryListViewModel =
         EntryListViewModel(
             application = application,
@@ -621,6 +683,7 @@ class EntryListViewModelTest {
             clipboard = clipboard,
             dispatcher = Dispatchers.Unconfined,
             initialEntries = initialEntries,
+            updateGateway = updateGateway,
         )
 
     private class FakeEntryPersistence(private val importedEntries: List<Entry> = emptyList()) :
@@ -649,6 +712,15 @@ class EntryListViewModelTest {
         override fun copy(context: Context, label: String, text: String) {
             wasUsed = true
         }
+    }
+
+    private class FakeUpdateGateway(
+        private val checkResult: UpdateResult,
+        private val downloadResult: UpdateResult = checkResult,
+    ) : UpdateGateway {
+        override fun check(): UpdateResult = checkResult
+
+        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult = downloadResult
     }
 
     private class BlockingEntryPersistence : EntryPersistence {

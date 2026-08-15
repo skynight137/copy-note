@@ -43,6 +43,11 @@ android {
         versionCode = 1
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        buildConfigField(
+            "String",
+            "RELEASE_MANIFEST_URL",
+            "\"https://raw.githubusercontent.com/skynight137/app-note/main/app-release.json\"",
+        )
     }
 
     buildTypes {

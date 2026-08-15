@@ -1,0 +1,49 @@
+package com.copynote.app.update
+
+import org.json.JSONObject
+
+data class ReleaseManifest(
+    val version: String,
+    val description: String,
+    val downloadUrl: String,
+    val sha256: String,
+    val signatureDownloadUrl: String? = null,
+) {
+    companion object {
+        fun parse(json: String): ReleaseManifest {
+            val objectJson = JSONObject(json)
+            val version = objectJson.getString("version").trim()
+            val description = objectJson.optString("description", "")
+            val downloadUrl = objectJson.getString("download_url").trim()
+            val sha256 = objectJson.getString("sha256").trim()
+            val signatureDownloadUrl =
+                objectJson.optString("signature_download_url", "").trim().ifEmpty { null }
+
+            require(SEMANTIC_VERSION.matches(version)) { "invalid release version" }
+            require(downloadUrl.isHttpsUrl()) { "release download must use HTTPS" }
+            require(LOWERCASE_SHA256.matches(sha256)) { "invalid release digest" }
+            if (signatureDownloadUrl != null) {
+                require(signatureDownloadUrl.isHttpsUrl()) {
+                    "release signature must use HTTPS"
+                }
+            }
+
+            return ReleaseManifest(
+                version = version,
+                description = description,
+                downloadUrl = downloadUrl,
+                sha256 = sha256,
+                signatureDownloadUrl = signatureDownloadUrl,
+            )
+        }
+    }
+}
+
+internal val SEMANTIC_VERSION =
+    Regex(
+        """^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$"""
+    )
+
+internal val LOWERCASE_SHA256 = Regex("^[0-9a-f]{64}$")
+
+internal fun String.isHttpsUrl(): Boolean = startsWith("https://") && length > "https://".length

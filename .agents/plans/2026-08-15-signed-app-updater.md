@@ -113,11 +113,11 @@ git commit -m "build: publish APK integrity metadata"
 - Consumes: A release-manifest URL, the installed version name, and a filesystem cache directory.
 - Produces: Typed states for no update, available update, metadata failure, download failure, digest mismatch, and verified APK readiness.
 
-- [ ] **Step 1: Write failing unit tests**
+- [x] **Step 1: Write failing unit tests**
 
 Cover version comparison, HTTPS-only URL rejection, required-field validation, lowercase SHA-256 comparison, digest mismatch rejection, and no-update behavior. Use injected HTTP and filesystem seams so tests never access the network.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -127,15 +127,15 @@ Run:
 
 Expected: FAIL because the typed update states and checker do not exist.
 
-- [ ] **Step 3: Implement the checker with bounded I/O**
+- [x] **Step 3: Implement the checker with bounded I/O**
 
 Parse only the documented manifest fields, require `https`, cap response and APK sizes before allocating unbounded memory, stream the APK to cache, compute SHA-256 while writing, delete a mismatched artifact, and return a verified file only after the digest matches.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run the same Gradle test command and expect all update-check tests to pass.
 
-- [ ] **Step 5: Compile the affected project or package**
+- [x] **Step 5: Compile the affected project or package**
 
 Run:
 
@@ -145,7 +145,7 @@ Run:
 
 Expected: exit 0 with no compile or test errors.
 
-- [ ] **Step 6: Review the complete diff**
+- [x] **Step 6: Review the complete diff**
 
 ```bash
 git diff --check
@@ -153,7 +153,7 @@ git diff -- app/src/main/java/com/copynote/app/update app/src/test/java/com/copy
 git status --short
 ```
 
-- [ ] **Step 7: Commit the verified increment**
+- [x] **Step 7: Commit the verified increment**
 
 ```bash
 git add app/src/main/java/com/copynote/app/update app/src/test/java/com/copynote/app/update app/build.gradle.kts AndroidManifest.xml

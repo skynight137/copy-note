@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.copynote.app.BuildConfig
 import com.copynote.app.data.AccountPage
 import com.copynote.app.data.AccountRepository
 import com.copynote.app.data.BackupImportPreview
@@ -21,6 +22,10 @@ import com.copynote.app.data.LegacyAccountRepository
 import com.copynote.app.data.SQLiteAccountRepository
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.model.Entry
+import com.copynote.app.update.UpdateChecker
+import com.copynote.app.update.UpdateGateway
+import com.copynote.app.update.UpdateResult
+import com.copynote.app.update.UpdateUiState
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -147,6 +152,7 @@ class EntryListViewModel(
     private val clipboard: ClipboardGateway = AndroidClipboardGateway(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     initialEntries: List<Entry>? = null,
+    private val updateGateway: UpdateGateway? = null,
 ) : AndroidViewModel(application) {
 
     constructor(
@@ -157,6 +163,12 @@ class EntryListViewModel(
         clipboard = AndroidClipboardGateway(),
         dispatcher = Dispatchers.IO,
         initialEntries = null,
+        updateGateway =
+            UpdateChecker(
+                manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
+                installedVersion = BuildConfig.VERSION_NAME,
+                cacheDirectory = application.cacheDir,
+            ),
     )
 
     private companion object {
@@ -196,6 +208,9 @@ class EntryListViewModel(
 
     private val _importPreview = MutableStateFlow<ImportPreviewState?>(null)
     val importPreview: StateFlow<ImportPreviewState?> = _importPreview.asStateFlow()
+
+    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
+    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     private val requestGeneration = AtomicLong()
     private val mutationMutex = Mutex()
@@ -349,6 +364,62 @@ class EntryListViewModel(
     fun clearNotice() {
         _message.value = null
         _notice.value = null
+    }
+
+    fun checkForUpdates() {
+        val gateway = updateGateway
+        if (gateway == null) {
+            setUpdateFailure("Update checks are unavailable.")
+            return
+        }
+        _updateState.value = UpdateUiState.Checking
+        viewModelScope.launch(dispatcher) {
+            try {
+                when (val result = gateway.check()) {
+                    is UpdateResult.NoUpdate -> {
+                        _updateState.value = UpdateUiState.Idle
+                        setNotice(StorageNotice("You're up to date."))
+                    }
+                    is UpdateResult.UpdateAvailable -> {
+                        _updateState.value = UpdateUiState.Available(result.manifest)
+                    }
+                    is UpdateResult.MetadataFailure -> setUpdateFailure(result.message)
+                    else -> setUpdateFailure("The update could not be checked.")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                setUpdateFailure("The update could not be checked.")
+            }
+        }
+    }
+
+    fun downloadUpdate() {
+        val gateway = updateGateway ?: return
+        val manifest = (_updateState.value as? UpdateUiState.Available)?.manifest ?: return
+        _updateState.value = UpdateUiState.Downloading(manifest)
+        viewModelScope.launch(dispatcher) {
+            try {
+                when (val result = gateway.downloadAndVerify(manifest)) {
+                    is UpdateResult.VerifiedUpdate -> {
+                        _updateState.value = UpdateUiState.Ready(result.manifest, result.apk)
+                    }
+                    is UpdateResult.DigestMismatch -> {
+                        setUpdateFailure("The update failed its integrity check and was discarded.")
+                    }
+                    is UpdateResult.DownloadFailure -> setUpdateFailure(result.message)
+                    else -> setUpdateFailure("The update could not be downloaded.")
+                }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                setUpdateFailure("The update could not be downloaded.")
+            }
+        }
+    }
+
+    fun dismissUpdate() {
+        _updateState.value = UpdateUiState.Idle
     }
 
     fun prepareImport(uri: Uri, format: FileFormat, merge: Boolean) {
@@ -618,6 +689,11 @@ class EntryListViewModel(
 
     private fun storageNotice(error: Throwable): StorageNotice =
         (error as? EntryStorageException)?.userNotice() ?: StorageNotice(STORAGE_ERROR_MESSAGE)
+
+    private fun setUpdateFailure(message: String) {
+        _updateState.value = UpdateUiState.Failure(message)
+        setNotice(StorageNotice(message))
+    }
 
     private fun validateEntry(user: String, pass: String): ValidationResult.Invalid? {
         if (user.trim().isEmpty()) return ValidationResult.Invalid("User is required")
