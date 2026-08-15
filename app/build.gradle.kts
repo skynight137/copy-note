@@ -81,15 +81,11 @@ android {
 
             val keystoreFile = file("keystore.jks")
             signingConfig =
-                if (project.hasProperty("signAsDebug") || !keystoreFile.exists()) {
-                    signingConfigs.getByName("debug")
-                } else {
-                    signingConfigs.create("release") {
-                        storeFile = keystoreFile
-                        storePassword = System.getenv("KEYSTORE_PASSWORD")
-                        keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
-                        keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
-                    }
+                signingConfigs.create("release") {
+                    storeFile = keystoreFile
+                    storePassword = System.getenv("KEYSTORE_PASSWORD")
+                    keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
+                    keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
                 }
         }
     }

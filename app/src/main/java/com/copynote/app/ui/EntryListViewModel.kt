@@ -24,6 +24,7 @@ import com.copynote.app.data.FileFormat
 import com.copynote.app.data.LegacyAccountRepository
 import com.copynote.app.data.SQLiteAccountRepository
 import com.copynote.app.data.StorageFailureReason
+import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
 import com.copynote.app.update.UpdateChecker
 import com.copynote.app.update.UpdateGateway
@@ -136,17 +137,20 @@ data class ImportPreviewModel(
             rows.filter { it.isValid && it.rowNumber in selectedRowNumbers }.mapNotNull { it.entry }
 
     val summary: ImportPreviewSummary
-        get() =
-            ImportPreviewSummary.from(
+        get() {
+            val selectedRows = rows.filter { it.isValid && it.rowNumber in selectedRowNumbers }
+            return ImportPreviewSummary.from(
                 preview =
                     BackupImportPreview.fromRows(
-                        rows = rows,
+                        rows = selectedRows,
                         currentCount = currentCount,
                     ),
                 format = format,
                 merge = merge,
-                selectedCount = selectedEntries.size,
+                selectedCount = selectedRows.size,
+                invalidCount = rows.count { !it.isValid },
             )
+        }
 
     fun selectOnly(rowNumbers: Set<Int>): ImportPreviewModel =
         copy(
@@ -206,6 +210,7 @@ data class ImportPreviewSummary(
             format: FileFormat,
             merge: Boolean,
             selectedCount: Int = preview.importCount,
+            invalidCount: Int = preview.invalidRows.size,
         ): ImportPreviewSummary =
             ImportPreviewSummary(
                 format = format,
@@ -214,7 +219,7 @@ data class ImportPreviewSummary(
                 duplicateUserCount = preview.duplicateUserCount,
                 currentCount = preview.currentCount,
                 resultCount = if (merge) preview.currentCount + selectedCount else selectedCount,
-                invalidCount = preview.invalidRows.size,
+                invalidCount = invalidCount,
                 selectedCount = selectedCount,
             )
     }
@@ -241,16 +246,17 @@ class EntryListViewModel(
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     initialEntries: List<Entry>? = null,
     private val updateGateway: UpdateGateway? = null,
+    private val repositoryFactory: (() -> AccountRepository)? = null,
 ) : AndroidViewModel(application) {
 
     constructor(
         application: Application
     ) : this(
         application = application,
-        repository = SQLiteAccountRepository(application),
         clipboard = AndroidClipboardGateway(),
         dispatcher = Dispatchers.IO,
         initialEntries = null,
+        repositoryFactory = { SQLiteAccountRepository(application) },
         updateGateway =
             UpdateChecker(
                 manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
@@ -268,12 +274,24 @@ class EntryListViewModel(
         const val MAX_DEBUG_EVENTS = 200
     }
 
-    private val accountRepository: AccountRepository =
-        repository
-            ?: LegacyAccountRepository(
-                store = store ?: EntryStore(application),
-                initialEntries = initialEntries,
+    private val accountRepository: AccountRepository by lazy {
+        try {
+            repository
+                ?: repositoryFactory?.invoke()
+                ?: LegacyAccountRepository(
+                    store = store ?: EntryStore(application),
+                    initialEntries = initialEntries,
+                )
+        } catch (error: EntryStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw EntryStorageException(
+                operation = StorageOperation.LOAD,
+                reason = StorageFailureReason.LOCAL_READ_FAILED,
+                cause = error,
             )
+        }
+    }
     private val preserveLegacyEntriesSnapshot = initialEntries != null
 
     private val _page = MutableStateFlow(AccountPageState())

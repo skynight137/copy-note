@@ -325,8 +325,8 @@ class EntryListViewModelTest {
     @Test
     fun `preview selection projects totals and imports only selected valid rows`() {
         val existing = Entry(id = "old", user = "old@example.test", pass = "old-pass")
-        val first = Entry(id = "first", user = "first@example.test", pass = "first-secret")
-        val second = Entry(id = "second", user = "second@example.test", pass = "second-secret")
+        val first = Entry(id = "first", user = "shared@example.test", pass = "first-secret")
+        val second = Entry(id = "second", user = "SHARED@example.test", pass = "second-secret")
         val preview =
             BackupImportPreview.fromRows(
                 rows =
@@ -359,8 +359,11 @@ class EntryListViewModelTest {
 
         viewModel.toggleImportRow(2)
         val selected = viewModel.importPreview.value as ImportPreviewState.Ready
+        assertEquals(1, selected.summary.importCount)
+        assertEquals(0, selected.summary.duplicateUserCount)
         assertEquals(1, selected.summary.selectedCount)
         assertEquals(2, selected.summary.resultCount)
+        assertEquals(1, selected.summary.invalidCount)
         viewModel.confirmImport()
 
         assertEquals(listOf(existing, second), store.savedEntries.last())
