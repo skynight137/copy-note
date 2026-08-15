@@ -41,11 +41,11 @@ description: Replace plaintext account-database storage with SQLCipher and a Key
 - Consumes: An Android `Context` and app-private key-storage preferences.
 - Produces: `getOrCreateDatabasePassphrase(): ByteArray` and a typed failure for missing or invalid key material.
 
-- [ ] **Step 1: Write failing key-storage tests**
+- [x] **Step 1: Write failing key-storage tests**
 
 Test that first access creates a non-empty random passphrase, later access returns the same passphrase, stored values contain no raw passphrase bytes, and a malformed or unavailable wrapped value fails without generating a replacement.
 
-- [ ] **Step 2: Run the focused tests**
+- [x] **Step 2: Run the focused tests**
 
 Run:
 
@@ -55,15 +55,15 @@ Run:
 
 Expected: FAIL because the key-store abstraction does not exist.
 
-- [ ] **Step 3: Implement the key boundary**
+- [x] **Step 3: Implement the key boundary**
 
 Create or retrieve a Keystore AES-GCM key, generate a cryptographically random database passphrase, encrypt it with a fresh IV, and persist only the ciphertext, IV, and format version. Clear temporary byte arrays where practical and never include key material in exception messages or debug logs.
 
-- [ ] **Step 4: Run the focused tests**
+- [x] **Step 4: Run the focused tests**
 
 Run the same Gradle test command and expect all key-store tests to pass.
 
-- [ ] **Step 5: Compile the affected project or package**
+- [x] **Step 5: Compile the affected project or package**
 
 Run:
 
@@ -73,7 +73,7 @@ Run:
 
 Expected: exit 0 with no compile errors.
 
-- [ ] **Step 6: Review and commit**
+- [x] **Step 6: Review and commit**
 
 ```bash
 git diff --check
