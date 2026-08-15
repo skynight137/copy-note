@@ -17,6 +17,9 @@ interface EntryPersistence {
 
     fun importFrom(uri: Uri, format: FileFormat): List<Entry>
 
+    fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+        BackupImportPreview.fromEntries(importFrom(uri, format), currentCount = 0)
+
     fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>)
 
     fun exportDebugLog(uri: Uri, log: String)
@@ -68,6 +71,19 @@ internal constructor(
         return when (format) {
             FileFormat.YAML -> YamlCodec.decodeValidated(text)
             FileFormat.CSV -> CsvCodec.decodeValidated(text)
+        }
+    }
+
+    override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+        val text =
+            documentStore.read(uri)
+                ?: throw EntryStorageException(
+                    operation = StorageOperation.BACKUP_READ,
+                    reason = StorageFailureReason.BACKUP_READ_FAILED,
+                )
+        return when (format) {
+            FileFormat.YAML -> YamlCodec.decodePreview(text)
+            FileFormat.CSV -> CsvCodec.decodePreview(text)
         }
     }
 

@@ -7,6 +7,8 @@ import android.net.TestUri
 import android.net.Uri
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.EntryStorageException
+import com.copynote.app.data.BackupImportPreview
+import com.copynote.app.data.BackupImportRow
 import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
@@ -317,6 +319,93 @@ class EntryListViewModelTest {
         assertEquals(imported, viewModel.entries.value)
         assertEquals(imported, store.savedEntries.last())
         assertNull(viewModel.importPreview.value)
+    }
+
+    @Test
+    fun `preview selection projects totals and imports only selected valid rows`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "old-pass")
+        val first = Entry(id = "first", user = "first@example.test", pass = "first-secret")
+        val second = Entry(id = "second", user = "second@example.test", pass = "second-secret")
+        val preview =
+            BackupImportPreview.fromRows(
+                rows =
+                    listOf(
+                        BackupImportRow(rowNumber = 2, entry = first),
+                        BackupImportRow(
+                            rowNumber = 3,
+                            entry = null,
+                            issue =
+                                com.copynote.app.data.BackupImportIssue(
+                                    rowNumber = 3,
+                                    column = "pass",
+                                    reason =
+                                        com.copynote.app.data.BackupImportValidationReason
+                                            .BLANK_REQUIRED_FIELD,
+                                ),
+                        ),
+                        BackupImportRow(rowNumber = 4, entry = second),
+                    ),
+                currentCount = 1,
+            )
+        val store = FakeEntryPersistence(importPreview = preview)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.CSV, merge = true)
+        val ready = viewModel.importPreview.value as ImportPreviewState.Ready
+        assertEquals(2, ready.summary.importCount)
+        assertEquals(1, ready.summary.invalidCount)
+        assertEquals(3, ready.summary.resultCount)
+
+        viewModel.toggleImportRow(2)
+        val selected = viewModel.importPreview.value as ImportPreviewState.Ready
+        assertEquals(1, selected.summary.selectedCount)
+        assertEquals(2, selected.summary.resultCount)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing, second), store.savedEntries.last())
+    }
+
+    @Test
+    fun `empty import selection leaves storage untouched`() {
+        val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
+        val store =
+            FakeEntryPersistence(
+                importPreview =
+                    BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+            )
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(Entry(id = "old", user = "old@example.test", pass = "old-pass")),
+                store = store,
+            )
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.clearImportSelection()
+        viewModel.confirmImport()
+
+        assertTrue(store.savedEntries.isEmpty())
+        assertTrue(viewModel.importPreview.value is ImportPreviewState.Ready)
+    }
+
+    @Test
+    fun `replace import requires acknowledgement before mutating storage`() {
+        val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
+        val store =
+            FakeEntryPersistence(
+                importPreview =
+                    BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+            )
+        val viewModel = viewModel(store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.confirmImport()
+        assertTrue(store.savedEntries.isEmpty())
+
+        viewModel.setReplaceConfirmed(true)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(imported), store.savedEntries.last())
     }
 
     @Test
@@ -686,7 +775,10 @@ class EntryListViewModelTest {
             updateGateway = updateGateway,
         )
 
-    private class FakeEntryPersistence(private val importedEntries: List<Entry> = emptyList()) :
+    private class FakeEntryPersistence(
+        private val importedEntries: List<Entry> = emptyList(),
+        private val importPreview: BackupImportPreview? = null,
+    ) :
         EntryPersistence {
         val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
@@ -698,6 +790,9 @@ class EntryListViewModelTest {
         }
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            importPreview ?: super.previewImport(uri, format)
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 

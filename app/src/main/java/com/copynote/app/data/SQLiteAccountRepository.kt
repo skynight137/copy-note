@@ -192,9 +192,14 @@ private constructor(
     }
 
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
-        val entries =
+        val preview =
             try {
-                importFrom(uri, format).toList()
+                val reader = importReader(uri)
+                val text = reader.use { it.readText() }
+                when (format) {
+                    FileFormat.YAML -> YamlCodec.decodePreview(text)
+                    FileFormat.CSV -> CsvCodec.decodePreview(text)
+                }
             } catch (error: BackupImportValidationException) {
                 throw error
             } catch (error: Exception) {
@@ -210,7 +215,7 @@ private constructor(
                 database.ensureReady()
                 this.database.count(database)
             }
-        return BackupImportPreview.fromEntries(entries, currentCount)
+        return preview.withCurrentCount(currentCount)
     }
 
     override fun export(format: FileFormat, sink: Appendable) {

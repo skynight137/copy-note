@@ -105,10 +105,7 @@ internal class LegacyAccountRepository(
         store.importFrom(uri, format).asSequence()
 
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
-        BackupImportPreview.fromEntries(
-            entries = store.importFrom(uri, format),
-            currentCount = currentEntries().size,
-        )
+        store.previewImport(uri, format).withCurrentCount(currentEntries().size)
 
     override fun export(format: FileFormat, sink: Appendable) {
         when (format) {

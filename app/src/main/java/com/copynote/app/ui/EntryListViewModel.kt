@@ -14,6 +14,9 @@ import com.copynote.app.BuildConfig
 import com.copynote.app.data.AccountPage
 import com.copynote.app.data.AccountRepository
 import com.copynote.app.data.BackupImportPreview
+import com.copynote.app.data.BackupImportRow
+import com.copynote.app.data.BackupImportValidationException
+import com.copynote.app.data.BackupImportValidationReason
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.EntryStore
@@ -86,6 +89,30 @@ data class StorageNotice(
     val action: StorageRecoveryAction? = null,
 )
 
+internal fun backupImportNoticeText(error: BackupImportValidationException): String {
+    val issue = error.issue
+    val row =
+        issue?.rowNumber?.let { " on row $it" }.orEmpty()
+    val column =
+        issue?.column?.let { " '$it'" }.orEmpty()
+    return when (error.reason) {
+        BackupImportValidationReason.EMPTY_BACKUP ->
+            "The backup is empty. Choose a YAML or CSV backup containing accounts."
+        BackupImportValidationReason.MISSING_REQUIRED_HEADER ->
+            "The backup is missing required header$column. Expected CSV columns: " +
+                "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.UNSUPPORTED_HEADER ->
+            "The backup has unsupported header$column. Expected CSV columns: " +
+                "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.MALFORMED_ROW ->
+            "The backup contains a malformed row$row. Expected CSV shape: " +
+                "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.BLANK_REQUIRED_FIELD ->
+            "The backup has a blank required field$column$row. Usernames and passwords " +
+                "cannot be blank."
+    }
+}
+
 data class AccountPageState(
     val rows: List<Entry> = emptyList(),
     val query: String = "",
@@ -98,6 +125,59 @@ data class AccountPageState(
     val error: String? = null,
 )
 
+data class ImportPreviewModel(
+    val format: FileFormat,
+    val merge: Boolean,
+    val rows: List<com.copynote.app.data.BackupImportRow>,
+    val currentCount: Int,
+    val selectedRowNumbers: Set<Int>,
+    val replaceConfirmed: Boolean = false,
+) {
+    val selectedEntries: List<Entry>
+        get() =
+            rows
+                .filter { it.isValid && it.rowNumber in selectedRowNumbers }
+                .mapNotNull { it.entry }
+
+    val summary: ImportPreviewSummary
+        get() =
+            ImportPreviewSummary.from(
+                preview =
+                    BackupImportPreview.fromRows(
+                        rows = rows,
+                        currentCount = currentCount,
+                    ),
+                format = format,
+                merge = merge,
+                selectedCount = selectedEntries.size,
+            )
+
+    fun selectOnly(rowNumbers: Set<Int>): ImportPreviewModel =
+        copy(
+            selectedRowNumbers =
+                rowNumbers.filterTo(mutableSetOf()) { rowNumber ->
+                    rows.any { it.rowNumber == rowNumber && it.isValid }
+                }
+        )
+
+    fun withReplaceConfirmation(confirmed: Boolean): ImportPreviewModel =
+        copy(replaceConfirmed = confirmed)
+
+    companion object {
+        fun from(preview: BackupImportPreview, format: FileFormat, merge: Boolean) =
+            ImportPreviewModel(
+                format = format,
+                merge = merge,
+                rows = preview.rows,
+                currentCount = preview.currentCount,
+                selectedRowNumbers =
+                    preview.rows.filter(BackupImportRow::isValid).mapTo(mutableSetOf()) {
+                        it.rowNumber
+                    },
+            )
+    }
+}
+
 data class ImportPreviewSummary(
     val format: FileFormat,
     val merge: Boolean,
@@ -105,6 +185,8 @@ data class ImportPreviewSummary(
     val duplicateUserCount: Int,
     val currentCount: Int,
     val resultCount: Int,
+    val invalidCount: Int = 0,
+    val selectedCount: Int = importCount,
 ) {
     val summary: String
         get() = buildString {
@@ -123,14 +205,22 @@ data class ImportPreviewSummary(
         }
 
     companion object {
-        fun from(preview: BackupImportPreview, merge: Boolean): ImportPreviewSummary =
+        fun from(
+            preview: BackupImportPreview,
+            format: FileFormat,
+            merge: Boolean,
+            selectedCount: Int = preview.importCount,
+        ): ImportPreviewSummary =
             ImportPreviewSummary(
-                format = FileFormat.YAML,
+                format = format,
                 merge = merge,
                 importCount = preview.importCount,
                 duplicateUserCount = preview.duplicateUserCount,
                 currentCount = preview.currentCount,
-                resultCount = if (merge) preview.mergeResultCount else preview.importCount,
+                resultCount =
+                    if (merge) preview.currentCount + selectedCount else selectedCount,
+                invalidCount = preview.invalidRows.size,
+                selectedCount = selectedCount,
             )
     }
 }
@@ -138,7 +228,10 @@ data class ImportPreviewSummary(
 sealed interface ImportPreviewState {
     data object Loading : ImportPreviewState
 
-    data class Ready(val summary: ImportPreviewSummary) : ImportPreviewState
+    data class Ready(val model: ImportPreviewModel) : ImportPreviewState {
+        val summary: ImportPreviewSummary
+            get() = model.summary
+    }
 
     data class Applying(val summary: ImportPreviewSummary) : ImportPreviewState
 
@@ -217,9 +310,6 @@ class EntryListViewModel(
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
-    private var pendingImportEntries: List<Entry>? = null
-    private var pendingImportMerge = false
-
     init {
         if (initialEntries != null) {
             try {
@@ -424,33 +514,59 @@ class EntryListViewModel(
 
     fun prepareImport(uri: Uri, format: FileFormat, merge: Boolean) {
         recordDebug("import preview requested: format=$format merge=$merge")
-        pendingImportEntries = null
-        pendingImportMerge = merge
         _importPreview.value = ImportPreviewState.Loading
         viewModelScope.launch(dispatcher) {
             try {
                 val preview = accountRepository.previewImport(uri, format)
-                pendingImportEntries = preview.entries.toList()
                 _importPreview.value =
-                    ImportPreviewState.Ready(
-                        ImportPreviewSummary.from(preview, merge).copy(format = format)
-                    )
+                    ImportPreviewState.Ready(ImportPreviewModel.from(preview, format, merge))
                 recordDebug("import preview ready")
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                pendingImportEntries = null
                 val notice = storageNotice(error)
                 _importPreview.value = ImportPreviewState.Error(notice.text)
-                handleStorageFailure("import preview failed", error)
+                recordDebug("import preview failed", error)
+                setNotice(notice)
             }
         }
     }
 
+    fun toggleImportRow(rowNumber: Int) {
+        val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
+        val selected = ready.model.selectedRowNumbers.toMutableSet()
+        if (!ready.model.rows.any { it.rowNumber == rowNumber && it.isValid }) return
+        if (!selected.add(rowNumber)) selected.remove(rowNumber)
+        _importPreview.value = ImportPreviewState.Ready(ready.model.selectOnly(selected))
+    }
+
+    fun selectAllImportRows() {
+        val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
+        _importPreview.value =
+            ImportPreviewState.Ready(
+                ready.model.selectOnly(
+                    ready.model.rows.filter(BackupImportRow::isValid).map { it.rowNumber }.toSet()
+                )
+            )
+    }
+
+    fun clearImportSelection() {
+        val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
+        _importPreview.value = ImportPreviewState.Ready(ready.model.selectOnly(emptySet()))
+    }
+
+    fun setReplaceConfirmed(confirmed: Boolean) {
+        val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
+        if (ready.model.merge) return
+        _importPreview.value =
+            ImportPreviewState.Ready(ready.model.withReplaceConfirmation(confirmed))
+    }
+
     fun confirmImport() {
         val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
-        val imported = pendingImportEntries ?: return
-        val merge = pendingImportMerge
+        val imported = ready.model.selectedEntries
+        if (imported.isEmpty() || (!ready.model.merge && !ready.model.replaceConfirmed)) return
+        val merge = ready.model.merge
         val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
         _importPreview.value = ImportPreviewState.Applying(ready.summary)
         viewModelScope.launch(dispatcher) {
@@ -469,14 +585,12 @@ class EntryListViewModel(
                 if (legacyBeforeImport != null) {
                     _entries.value = if (merge) legacyBeforeImport + imported else imported
                 }
-                pendingImportEntries = null
                 _importPreview.value = null
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                pendingImportEntries = null
                 _importPreview.value = ImportPreviewState.Error(storageNotice(error).text)
                 handleStorageFailure("import failed", error)
             }
@@ -484,7 +598,6 @@ class EntryListViewModel(
     }
 
     fun cancelImport() {
-        pendingImportEntries = null
         _importPreview.value = null
         recordDebug("import preview cancelled")
     }
@@ -688,7 +801,11 @@ class EntryListViewModel(
     }
 
     private fun storageNotice(error: Throwable): StorageNotice =
-        (error as? EntryStorageException)?.userNotice() ?: StorageNotice(STORAGE_ERROR_MESSAGE)
+        when (error) {
+            is BackupImportValidationException -> StorageNotice(backupImportNoticeText(error))
+            is EntryStorageException -> error.userNotice()
+            else -> StorageNotice(STORAGE_ERROR_MESSAGE)
+        }
 
     private fun setUpdateFailure(message: String) {
         _updateState.value = UpdateUiState.Failure(message)

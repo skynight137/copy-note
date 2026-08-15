@@ -12,6 +12,7 @@ import java.io.Reader
 object CsvCodec {
 
     private val HEADER = listOf("user", "pass", "pinned", "lastUsedAt")
+    private val SUPPORTED_HEADERS = HEADER.map(String::lowercase).toSet()
 
     fun encode(entries: List<Entry>): String {
         return buildString { encode(entries.asSequence(), this) }
@@ -27,78 +28,163 @@ object CsvCodec {
         }
     }
 
-    fun decode(text: String): List<Entry> = decode(text.reader()).toList()
+    fun decode(text: String): List<Entry> =
+        runCatching { decodePreview(text).entries }.getOrDefault(emptyList())
 
     fun decodeValidated(text: String): List<Entry> {
+        val preview = decodePreview(text)
+        preview.invalidRows.firstOrNull()?.let { row ->
+            throw BackupImportValidationException(row.issue!!.reason, row.issue)
+        }
+        return validateEntries(preview.entries)
+    }
+
+    fun decodePreview(text: String): BackupImportPreview {
         if (text.isBlank()) {
             throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
         }
-        val header =
-            text
-                .lineSequence()
-                .firstOrNull { it.isNotBlank() }
-                ?.split(',')
-                ?.map {
-                    it.trim().lowercase()
-                }
+        val parsedRows = parseRows(text.reader())
+        val headerRow =
+            parsedRows.firstOrNull { it.fields.any(String::isNotBlank) }
                 ?: throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
-        if ("user" !in header || "pass" !in header) {
+        if (headerRow.malformed) {
             throw BackupImportValidationException(
-                BackupImportValidationReason.MISSING_REQUIRED_HEADER
+                BackupImportValidationReason.MALFORMED_ROW,
+                BackupImportIssue(
+                    rowNumber = headerRow.rowNumber,
+                    reason = BackupImportValidationReason.MALFORMED_ROW,
+                ),
             )
         }
-        val entries = decode(text)
-        val hasDataRows = text.lineSequence().drop(1).any { it.isNotBlank() }
-        if (hasDataRows && entries.isEmpty()) {
-            throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
+        val header = headerRow.fields.map { it.trim().lowercase() }
+        if ("user" !in header || "pass" !in header) {
+            val missingColumn = if ("user" !in header) "user" else "pass"
+            throw BackupImportValidationException(
+                BackupImportValidationReason.MISSING_REQUIRED_HEADER,
+                BackupImportIssue(
+                    rowNumber = headerRow.rowNumber,
+                    column = missingColumn,
+                    reason = BackupImportValidationReason.MISSING_REQUIRED_HEADER,
+                ),
+            )
         }
-        return validateEntries(entries)
-    }
+        val unsupportedHeader =
+            header.firstOrNull { it.isNotBlank() && it !in SUPPORTED_HEADERS }
+        if (unsupportedHeader != null) {
+            throw BackupImportValidationException(
+                BackupImportValidationReason.UNSUPPORTED_HEADER,
+                BackupImportIssue(
+                    rowNumber = headerRow.rowNumber,
+                    column = unsupportedHeader,
+                    reason = BackupImportValidationReason.UNSUPPORTED_HEADER,
+                ),
+            )
+        }
 
-    fun decode(reader: Reader): Sequence<Entry> {
-        val rows = parseRows(reader)
-        return sequence {
-            val iterator = rows.iterator()
-            if (!iterator.hasNext()) return@sequence
-            val header = iterator.next().map { it.trim().lowercase() }
-            val userIdx = header.indexOf("user")
-            val passIdx = header.indexOf("pass")
-            val pinnedIdx = header.indexOf("pinned")
-            val lastUsedIdx = header.indexOf("lastusedat")
-            if (userIdx < 0 || passIdx < 0) return@sequence
+        val userIndex = header.indexOf("user")
+        val passIndex = header.indexOf("pass")
+        val pinnedIndex = header.indexOf("pinned")
+        val lastUsedIndex = header.indexOf("lastusedat")
+        val dataRows =
+            parsedRows
+                .dropWhile { it !== headerRow }
+                .drop(1)
+                .filter { it.fields.any(String::isNotBlank) || it.malformed }
+        if (dataRows.isEmpty()) {
+            throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
+        }
 
-            while (iterator.hasNext()) {
-                val row = iterator.next()
-                if (row.any { it.isNotBlank() }) {
-                    yield(
-                        Entry(
-                            user = row.getOrElse(userIdx) { "" },
-                            pass = row.getOrElse(passIdx) { "" },
-                            pinned =
-                                pinnedIdx
-                                    .takeIf { it >= 0 }
-                                    ?.let { row.getOrNull(it)?.toBooleanStrictOrNull() } ?: false,
-                            lastUsedAt =
-                                lastUsedIdx
-                                    .takeIf { it >= 0 }
-                                    ?.let {
-                                        row.getOrNull(it)?.toLongOrNull()
-                                    },
-                        )
-                    )
-                }
+        val rows =
+            dataRows.map { row ->
+                val issue =
+                    when {
+                        row.malformed ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                reason = BackupImportValidationReason.MALFORMED_ROW,
+                            )
+                        row.fields.size != header.size ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                column = "columns",
+                                reason = BackupImportValidationReason.MALFORMED_ROW,
+                            )
+                        row.fields[userIndex].isBlank() ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                column = "user",
+                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                            )
+                        row.fields[passIndex].isBlank() ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                column = "pass",
+                                reason = BackupImportValidationReason.BLANK_REQUIRED_FIELD,
+                            )
+                        pinnedIndex >= 0 &&
+                            row.fields[pinnedIndex].isNotBlank() &&
+                            row.fields[pinnedIndex].toBooleanStrictOrNull() == null ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                column = "pinned",
+                                reason = BackupImportValidationReason.MALFORMED_ROW,
+                            )
+                        lastUsedIndex >= 0 &&
+                            row.fields[lastUsedIndex].isNotBlank() &&
+                            row.fields[lastUsedIndex].toLongOrNull() == null ->
+                            BackupImportIssue(
+                                rowNumber = row.rowNumber,
+                                column = "lastUsedAt",
+                                reason = BackupImportValidationReason.MALFORMED_ROW,
+                            )
+                        else -> null
+                    }
+                BackupImportRow(
+                    rowNumber = row.rowNumber,
+                    entry =
+                        if (issue == null) {
+                            Entry(
+                                user = row.fields[userIndex],
+                                pass = row.fields[passIndex],
+                                pinned =
+                                    pinnedIndex
+                                        .takeIf { it >= 0 }
+                                        ?.let { row.fields[it].toBooleanStrictOrNull() }
+                                        ?: false,
+                                lastUsedAt =
+                                    lastUsedIndex
+                                        .takeIf { it >= 0 }
+                                        ?.let { row.fields[it].toLongOrNull() },
+                            )
+                        } else {
+                            null
+                        },
+                    issue = issue,
+                )
             }
-        }
+        return BackupImportPreview.fromRows(rows, currentCount = 0)
     }
+
+    fun decode(reader: Reader): Sequence<Entry> = decode(reader.readText()).asSequence()
 
     /**
      * Minimal RFC 4180 state-machine parser: handles quoted fields with embedded commas/newlines
      * and doubled ("") quotes.
      */
-    private fun parseRows(reader: Reader): Sequence<List<String>> = sequence {
+    private data class ParsedRow(
+        val rowNumber: Int,
+        val fields: List<String>,
+        val malformed: Boolean = false,
+    )
+
+    private fun parseRows(reader: Reader): List<ParsedRow> {
+        val rows = mutableListOf<ParsedRow>()
         var field = StringBuilder()
         var row = mutableListOf<String>()
         var inQuotes = false
+        var closedQuote = false
+        var lineNumber = 1
+        var rowNumber = 1
         val input = PushbackReader(reader.buffered(), 1)
         var value = input.read()
         while (value >= 0) {
@@ -110,37 +196,63 @@ object CsvCodec {
                         field.append('"')
                     } else {
                         inQuotes = false
+                        closedQuote = true
                         if (next >= 0) {
                             input.unread(next)
                         }
                     }
                 } else {
                     field.append(c)
+                    if (c == '\n') lineNumber += 1
                 }
             } else {
                 when (c) {
-                    '"' -> inQuotes = true
+                    '"' -> {
+                        if (closedQuote) {
+                            row.add(field.toString())
+                            field = StringBuilder()
+                        }
+                        inQuotes = true
+                        closedQuote = false
+                    }
                     ',' -> {
                         row.add(field.toString())
                         field = StringBuilder()
+                        closedQuote = false
                     }
                     '\n' -> {
                         row.add(field.toString())
                         field = StringBuilder()
-                        yield(row)
+                        rows += ParsedRow(rowNumber = rowNumber, fields = row)
                         row = mutableListOf()
+                        lineNumber += 1
+                        rowNumber = lineNumber
+                        closedQuote = false
                     }
                     '\r' -> Unit
-                    else -> field.append(c)
+                    else -> {
+                        if (closedQuote && !c.isWhitespace()) {
+                            field.append(c)
+                        } else {
+                            field.append(c)
+                        }
+                    }
                 }
             }
             value = input.read()
         }
-        if (inQuotes) return@sequence
+        if (inQuotes) {
+            if (field.isNotEmpty() || row.isNotEmpty()) {
+                row.add(field.toString())
+                rows += ParsedRow(rowNumber = rowNumber, fields = row, malformed = true)
+            }
+            return rows
+        }
         if (field.isNotEmpty() || row.isNotEmpty()) {
             row.add(field.toString())
-            yield(row)
+            rows += ParsedRow(rowNumber = rowNumber, fields = row)
         }
+        return rows
     }
 
     @Suppress("unused")

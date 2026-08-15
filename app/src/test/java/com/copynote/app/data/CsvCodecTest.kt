@@ -2,6 +2,7 @@ package com.copynote.app.data
 
 import com.copynote.app.model.Entry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -146,6 +147,47 @@ class CsvCodecTest {
             BackupImportValidationReason.BLANK_REQUIRED_FIELD,
             (blankFailure as BackupImportValidationException).reason,
         )
+    }
+
+    @Test
+    fun `preview retains valid rows and explains malformed rows without exposing passwords`() {
+        val preview =
+            CsvCodec.decodePreview(
+                """
+                user,pass
+                alice@example.test,first-secret
+                bob@example.test,
+                user,,,
+                """.trimIndent()
+            )
+
+        assertEquals(listOf("alice@example.test"), preview.entries.map { it.user })
+        assertEquals(2, preview.invalidRows.size)
+        assertEquals(3, preview.invalidRows[0].rowNumber)
+        assertEquals(4, preview.invalidRows[1].rowNumber)
+        assertEquals("pass", preview.invalidRows[0].issue?.column)
+        assertEquals(
+            BackupImportValidationReason.MALFORMED_ROW,
+            preview.invalidRows[1].issue?.reason,
+        )
+        assertFalse(preview.summary.contains("first-secret"))
+    }
+
+    @Test
+    fun `preview reports missing required header without a storage error`() {
+        val failure =
+            runCatching {
+                    CsvCodec.decodePreview(
+                        """
+                        username,password
+                        alice@example.test,secret
+                        """.trimIndent()
+                    )
+                }
+                .exceptionOrNull() as BackupImportValidationException
+
+        assertEquals(BackupImportValidationReason.MISSING_REQUIRED_HEADER, failure.reason)
+        assertEquals("user", failure.issue?.column)
     }
 
     private fun withoutId(entry: Entry): Entry = entry.copy(id = "ignored")

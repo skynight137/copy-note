@@ -356,6 +356,12 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             state = preview,
             onDismiss = viewModel::cancelImport,
             onConfirm = viewModel::confirmImport,
+            replaceConfirmed =
+                (preview as? ImportPreviewState.Ready)?.model?.replaceConfirmed == true,
+            onReplaceConfirmedChange = viewModel::setReplaceConfirmed,
+            onToggleRow = viewModel::toggleImportRow,
+            onSelectAll = viewModel::selectAllImportRows,
+            onClearSelection = viewModel::clearImportSelection,
         )
     }
 
@@ -705,8 +711,18 @@ private fun ImportPreviewDialog(
     state: ImportPreviewState,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
+    replaceConfirmed: Boolean,
+    onReplaceConfirmedChange: (Boolean) -> Unit,
+    onToggleRow: (Int) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
 ) {
     val isApplying = state is ImportPreviewState.Applying
+    val ready = state as? ImportPreviewState.Ready
+    val canConfirm =
+        ready != null &&
+            ready.summary.selectedCount > 0 &&
+            (ready.model.merge || replaceConfirmed)
     AlertDialog(
         onDismissRequest = { if (!isApplying) onDismiss() },
         title = {
@@ -728,7 +744,15 @@ private fun ImportPreviewDialog(
                         Text("Validating the selected backup…")
                     }
                 }
-                is ImportPreviewState.Ready -> ImportPreviewSummaryText(state.summary)
+                is ImportPreviewState.Ready ->
+                    ImportPreviewSummaryText(
+                        model = state.model,
+                        replaceConfirmed = replaceConfirmed,
+                        onReplaceConfirmedChange = onReplaceConfirmedChange,
+                        onToggleRow = onToggleRow,
+                        onSelectAll = onSelectAll,
+                        onClearSelection = onClearSelection,
+                    )
                 is ImportPreviewState.Applying -> {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -742,7 +766,7 @@ private fun ImportPreviewDialog(
         confirmButton = {
             when (state) {
                 is ImportPreviewState.Ready -> {
-                    TextButton(onClick = onConfirm) {
+                    TextButton(onClick = onConfirm, enabled = canConfirm) {
                         Text(if (state.summary.merge) "Merge" else "Replace")
                     }
                 }
@@ -760,17 +784,128 @@ private fun ImportPreviewDialog(
     )
 }
 
+private const val MAX_IMPORT_PREVIEW_ROWS = 200
+
 @Composable
-private fun ImportPreviewSummaryText(summary: ImportPreviewSummary) {
-    Column {
+private fun ImportPreviewSummaryText(
+    model: ImportPreviewModel,
+    replaceConfirmed: Boolean,
+    onReplaceConfirmedChange: (Boolean) -> Unit,
+    onToggleRow: (Int) -> Unit,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
+) {
+    val summary = model.summary
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(summary.summary)
-        Spacer(Modifier.height(8.dp))
-        Text("Backup accounts: ${summary.importCount}")
-        Text("Duplicate usernames: ${summary.duplicateUserCount}")
+        Text("Valid rows: ${summary.importCount}  •  Invalid rows: ${summary.invalidCount}")
+        Text("Selected rows: ${summary.selectedCount}")
         Text("Current accounts: ${summary.currentCount}")
-        Text("Resulting accounts: ${summary.resultCount}")
-        Spacer(Modifier.height(8.dp))
-        Text("Passwords are not shown in this preview.")
+        Text("Projected accounts: ${summary.resultCount}")
+        Text(
+            "CSV columns: user, pass, pinned (optional), lastUsedAt (optional). " +
+                "Passwords are never shown in this preview."
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onSelectAll) { Text("Select all valid") }
+            TextButton(onClick = onClearSelection) { Text("Clear selection") }
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().heightIn(max = 300.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            items(
+                items = model.rows.take(MAX_IMPORT_PREVIEW_ROWS),
+                key = { it.rowNumber },
+                contentType = { if (it.isValid) "valid-import-row" else "invalid-import-row" },
+            ) { row ->
+                ImportPreviewRow(
+                    row = row,
+                    selected = row.rowNumber in model.selectedRowNumbers,
+                    onToggle = { onToggleRow(row.rowNumber) },
+                )
+            }
+        }
+        if (model.rows.size > MAX_IMPORT_PREVIEW_ROWS) {
+            Text(
+                "Showing the first $MAX_IMPORT_PREVIEW_ROWS rows. " +
+                    "${model.rows.size - MAX_IMPORT_PREVIEW_ROWS} more rows are included in totals."
+            )
+        }
+        if (!model.merge) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = replaceConfirmed,
+                    onCheckedChange = onReplaceConfirmedChange,
+                )
+                Text(
+                    "I understand Replace will delete the current account set before " +
+                        "importing selected rows."
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ImportPreviewRow(
+    row: com.copynote.app.data.BackupImportRow,
+    selected: Boolean,
+    onToggle: () -> Unit,
+) {
+    if (row.isValid) {
+        Row(
+            modifier =
+                Modifier.fillMaxWidth().semantics {
+                    contentDescription =
+                        "Imported row ${row.rowNumber}, ${row.entry?.user}, " +
+                            if (selected) "selected" else "not selected"
+                },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = selected, onCheckedChange = { onToggle() })
+            Text(
+                text = "Row ${row.rowNumber}: ${row.entry?.user}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text("Valid", color = MaterialTheme.colorScheme.primary)
+        }
+    } else {
+        val issue = row.issue
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            Icon(
+                Icons.Filled.Warning,
+                contentDescription = "Invalid imported row",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.padding(top = 2.dp, end = 8.dp),
+            )
+            Column {
+                Text("Row ${row.rowNumber}: not imported", fontWeight = FontWeight.Medium)
+                Text(
+                    backupImportIssueText(issue),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
+}
+
+private fun backupImportIssueText(
+    issue: com.copynote.app.data.BackupImportIssue?
+): String {
+    if (issue == null) return "This row is invalid."
+    val column = issue.column?.let { " ($it)" }.orEmpty()
+    return when (issue.reason) {
+        com.copynote.app.data.BackupImportValidationReason.BLANK_REQUIRED_FIELD ->
+            "Blank required field$column."
+        com.copynote.app.data.BackupImportValidationReason.MALFORMED_ROW ->
+            "Malformed row$column."
+        else -> "Invalid backup data$column."
     }
 }
 
