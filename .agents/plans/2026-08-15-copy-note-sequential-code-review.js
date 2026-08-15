@@ -12,7 +12,7 @@ const PLAN_DIR = `${WORKSPACE}/${PLAN_ROOT}`;
 const DATE = "2026-08-15";
 const SLUG = "copy-note-sequential-code-review";
 const MODE = "sequential";
-const DONE_IDS = [];
+const DONE_IDS = ["02-performance"];
 const FINAL_DONE = false;
 
 const PROJECT_CONTEXT = `
@@ -24,12 +24,14 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD 8691704 on dev, with a
-clean working tree at dispatch time. Review the whole app and repository
-contracts, paying particular attention to the latest updater redirect fix and
-the preceding SQLCipher/encrypted-storage migration, backup recovery flow,
-release metadata, and tests. This is a review-only run: do not modify
-application source.
+Review scope: the complete current checkout at HEAD 378b0fc on branch
+chore/sequential-code-review, based on dev at 8691704, with a clean working tree
+at reconciliation time. The branch already contains the resumable review
+dispatcher and the validated Performance result; review the whole app and
+repository contracts, paying particular attention to the latest updater
+redirect fix and the preceding SQLCipher/encrypted-storage migration, backup
+recovery flow, release metadata, and tests. This is a review-only run: do not
+modify application source.
 
 Reconciled references: replit.md#stack, replit.md#project-structure,
 README.md, CONTRIBUTING.md, docs/releasing.md, .releaserc,
@@ -45,11 +47,14 @@ build.gradle.kts, settings.gradle.kts, gradle/libs.versions.toml,
 app-release.json, .releaserc, package.json/package-lock.json, README.md,
 SECURITY.md, NOTICE, docs/, .github/, and .bin/.
 
-Verified baseline before dispatch: release JSON/config parsing passed and
-git diff --check passed. The combined Gradle check/debug build was attempted
-with the documented environment and failed at :app:spotlessKotlinCheck because
-UpdateChecker.kt and UpdateCheckerTest.kt have formatting violations. Do not
-claim a clean build unless it is rerun successfully.
+Verified baseline at reconciliation: release JSON/config parsing, shell syntax,
+and git diff --check passed. The documented
+source .bin/env.sh && ./gradlew check :app:assembleDebug command was attempted
+and failed at :app:spotlessKotlinCheck because UpdateChecker.kt and
+UpdateCheckerTest.kt have formatting violations. Do not claim a clean build
+unless it is rerun successfully. The existing
+2026-08-15-copy-note-sequential-code-review-02-performance.md result was
+validated against the plan contract and is the only confirmed DONE_IDS entry.
 `;
 
 const AXES = [
