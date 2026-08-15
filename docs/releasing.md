@@ -14,16 +14,191 @@ main ──> v1.1.6
 The release workflow uses:
 
 - `KEYSTORE_B64` — base64-encoded `app/keystore.jks`
-- `KEYSTORE_PASSWORD`
-- `KEYSTORE_ENTRY_ALIAS`
-- `KEYSTORE_ENTRY_PASSWORD`
-- `GPG_PRIVATE_KEY`
-- `GPG_PASSPHRASE`
-- `GPG_FINGERPRINT` as the repository variable used to select the signing key
+- `KEYSTORE_PASSWORD` — Android keystore password
+- `KEYSTORE_ENTRY_ALIAS` — alias of the release key inside the keystore
+- `KEYSTORE_ENTRY_PASSWORD` — password of the release key entry
+- `GPG_PRIVATE_KEY` — ASCII-armored private key used to sign the APK
+- `GPG_PASSPHRASE` — passphrase for the GPG private key
+- `GPG_FINGERPRINT` — repository variable used to select the GPG signing key
+
+Crowdin uses two additional repository secrets for translation synchronization:
+
+- `CROWDIN_PROJECT_ID`
+- `CROWDIN_PERSONAL_TOKEN`
+
+`SESSION_SECRET` is not consumed by the current Android or release workflows. Do
+not create or rotate it as part of an Android release unless a future service
+starts using it.
 
 Never commit credentials, signing keys, release tokens, or production-only
 URLs. Local release signing requires `app/keystore.jks`; debug builds do not
 require release credentials.
+
+## Configure release secrets
+
+Configure these values in the GitHub repository that owns the release
+workflow. In GitHub, open **Settings > Secrets and variables > Actions**:
+
+- Add `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEYSTORE_ENTRY_ALIAS`,
+  `KEYSTORE_ENTRY_PASSWORD`, `GPG_PRIVATE_KEY`, and `GPG_PASSPHRASE` under
+  **Repository secrets**.
+- Add `GPG_FINGERPRINT` under **Repository variables**, not secrets. The
+  workflow passes it to the GPG import action as a non-secret selector.
+- Add `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` under **Repository
+  secrets** if the Crowdin workflows are enabled.
+
+The following subsections show how to prepare each value. The commands write
+secret material to temporary files or send it directly to GitHub; they do not
+put private keys or passwords in the repository.
+
+### Android keystore values
+
+Keep the existing release keystore when one already exists. Replacing it
+changes the signing identity and prevents Android from treating future builds
+as updates to the installed app.
+
+If this is a new project, generate the keystore locally and answer the
+password prompts without putting passwords in shell history:
+
+```bash
+mkdir -p app
+keytool -genkeypair \
+  -v \
+  -keystore app/keystore.jks \
+  -storetype JKS \
+  -alias copynote-release \
+  -keyalg RSA \
+  -keysize 4096 \
+  -validity 10000
+```
+
+Record the values entered during that command:
+
+- `KEYSTORE_PASSWORD` is the keystore password.
+- `KEYSTORE_ENTRY_ALIAS` is `copynote-release` (or the alias chosen during
+  generation).
+- `KEYSTORE_ENTRY_PASSWORD` is the key-entry password.
+
+Create `KEYSTORE_B64` as a single-line base64 encoding of the binary keystore:
+
+```bash
+# Linux/GNU coreutils
+base64 -w 0 app/keystore.jks > /tmp/copynote-keystore.b64
+
+# macOS/BSD alternative
+base64 app/keystore.jks | tr -d '\n' > /tmp/copynote-keystore.b64
+```
+
+The file `/tmp/copynote-keystore.b64` contains sensitive material. Do not
+commit it. After uploading it as `KEYSTORE_B64`, remove the temporary file.
+
+### GPG signing values
+
+Use a dedicated release signing key. If one does not exist, create it with
+GPG's interactive key generator:
+
+```bash
+gpg --full-generate-key
+```
+
+Find the fingerprint of the secret key, not just its short key ID:
+
+```bash
+gpg --list-secret-keys --keyid-format LONG
+```
+
+Set `GPG_FINGERPRINT` to the full 40-character hexadecimal fingerprint shown
+for the release key. Export the private key in ASCII-armored form:
+
+```bash
+gpg --armor --export-secret-keys GPG_FINGERPRINT \
+  > /tmp/copynote-release-private.asc
+```
+
+Replace `GPG_FINGERPRINT` in the command with the fingerprint value locally;
+do not write the literal placeholder into the secret. Store the complete
+contents of `/tmp/copynote-release-private.asc` as the multiline
+`GPG_PRIVATE_KEY` repository secret and store the key's passphrase as
+`GPG_PASSPHRASE`. Remove the temporary export after uploading it.
+
+### Crowdin values
+
+Create or obtain the project ID and personal API token in Crowdin, then store
+them as the `CROWDIN_PROJECT_ID` and `CROWDIN_PERSONAL_TOKEN` repository
+secrets. These values are used only by `.github/workflows/crowdin_push.yml`
+and `.github/workflows/crowdin_pull.yml`; they are not required to build or
+sign an APK.
+
+### GitHub CLI upload without displaying secret values
+
+After authenticating the GitHub CLI and selecting the repository, these
+commands upload prepared files without printing their contents:
+
+```bash
+gh secret set KEYSTORE_B64 < /tmp/copynote-keystore.b64
+gh secret set GPG_PRIVATE_KEY < /tmp/copynote-release-private.asc
+gh secret set KEYSTORE_PASSWORD
+gh secret set KEYSTORE_ENTRY_ALIAS
+gh secret set KEYSTORE_ENTRY_PASSWORD
+gh secret set GPG_PASSPHRASE
+gh variable set GPG_FINGERPRINT --body 'FULL_40_CHARACTER_FINGERPRINT'
+```
+
+The password commands prompt for their values. Replace the fingerprint
+placeholder locally before running the final command. Verify only that secret
+names exist in the GitHub Actions settings; never echo or paste their values
+into issues, logs, chat, or committed files.
+
+## APK size and reduction options
+
+A local `assembleRelease` build measured **14.8 MB** for the universal
+`CopyNote-release.apk`. The release build already enables both R8 minification
+and resource shrinking in `app/build.gradle.kts`.
+
+The dominant contributors are the native SQLCipher libraries, which are stored
+once for each supported ABI:
+
+| ABI | SQLCipher native library |
+| --- | ---: |
+| `arm64-v8a` | 3.63 MB |
+| `armeabi-v7a` | 2.24 MB |
+| `x86` | 3.51 MB |
+| `x86_64` | 4.03 MB |
+| **Total** | **13.40 MB** |
+
+The compressed `classes.dex` is about 1.15 MB. The native libraries cannot be
+meaningfully reduced by R8 because they are compiled binaries required for the
+encrypted SQLite database.
+
+Choose the distribution strategy based on where the APK is delivered:
+
+1. **Google Play: publish an Android App Bundle (`.aab`)**. Play automatically
+   generates ABI-specific APKs, so each device downloads only its native
+   library. This is the recommended option for reducing end-user download
+   size.
+2. **Direct GitHub/APK distribution: publish ABI-specific APKs**. Build
+   separate `arm64-v8a`, `armeabi-v7a`, and emulator APKs, then provide a
+   matching manifest and SHA-256 for each ABI. The current updater publishes
+   one universal APK URL, so ABI-specific delivery requires an updater/manifest
+   design change.
+3. **Universal APK compatibility: keep the current build**. This supports
+   physical ARM devices and x86 emulators from one download, but necessarily
+   includes all four SQLCipher binaries.
+
+Do not remove SQLCipher or switch to plain SQLite merely to reduce the APK.
+That would change the encrypted-storage security model. Likewise, do not
+remove 32-bit ARM or x86 support without explicitly accepting the affected
+device and emulator compatibility loss.
+
+To inspect a release artifact locally:
+
+```bash
+source .bin/env.sh
+./gradlew :app:assembleRelease
+stat -c '%s bytes' app/build/outputs/apk/release/CopyNote-release.apk
+unzip -lv app/build/outputs/apk/release/CopyNote-release.apk \
+  | grep -E 'lib/.+\\.so|classes\\.dex|resources\\.arsc'
+```
 
 ## Release process
 
