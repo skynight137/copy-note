@@ -1,7 +1,6 @@
 package com.copynote.app.data
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.copynote.app.model.Entry
 import java.io.File
@@ -9,6 +8,12 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import kotlin.text.Appendable
+import net.sqlcipher.database.SQLiteDatabase
+
+private fun initializeSqlCipher(context: Context): Context {
+    SQLiteDatabase.loadLibs(context)
+    return context
+}
 
 class SQLiteAccountRepository
 private constructor(
@@ -21,7 +26,12 @@ private constructor(
     constructor(
         context: Context
     ) : this(
-        database = AccountDatabase(context, File(context.filesDir, LEGACY_FILE_NAME)),
+        database =
+            AccountDatabase.open(
+                initializeSqlCipher(context),
+                File(context.filesDir, LEGACY_FILE_NAME),
+                DatabaseKeyStore(context),
+            ),
         legacyFile = File(context.filesDir, LEGACY_FILE_NAME),
         importReader = { uri ->
             context.contentResolver.openInputStream(uri)?.let {
@@ -47,7 +57,7 @@ private constructor(
         require(offset >= 0) { "offset must be non-negative" }
         require(limit > 0) { "limit must be positive" }
         return withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             val total = this.database.countMatches(database, query)
             val entries = this.database.queryPage(database, query, offset, limit)
@@ -62,7 +72,7 @@ private constructor(
 
     override fun pinned(limit: Int): List<Entry> =
         withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             this.database.queryPinned(database, limit)
         }
@@ -70,7 +80,7 @@ private constructor(
     override fun openWindow(id: String, radius: Int): AccountWindow =
         withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
             require(radius >= 0) { "radius must be non-negative" }
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             val target =
                 this.database.find(database, id)
@@ -85,7 +95,7 @@ private constructor(
 
     override fun save(entry: Entry) {
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             database.beginTransaction()
             try {
@@ -100,7 +110,7 @@ private constructor(
 
     override fun delete(id: String) {
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             database.delete("entries", "id = ?", arrayOf(id))
         }
@@ -116,7 +126,7 @@ private constructor(
 
     override fun replaceAll(entries: Sequence<Entry>): Int =
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             var count = 0
             database.beginTransaction()
@@ -135,7 +145,7 @@ private constructor(
 
     override fun appendAll(entries: Sequence<Entry>): Int =
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             var count = 0
             database.beginTransaction()
@@ -196,7 +206,7 @@ private constructor(
             }
         val currentCount =
             withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
-                val database = database.writableDatabase
+                val database = database.openWritableDatabase()
                 database.ensureReady()
                 this.database.count(database)
             }
@@ -205,7 +215,7 @@ private constructor(
 
     override fun export(format: FileFormat, sink: Appendable) {
         withStorage(StorageOperation.BACKUP_WRITE, StorageFailureReason.BACKUP_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             val rows = this@SQLiteAccountRepository.database.orderedEntries(database)
             when (format) {
@@ -275,7 +285,7 @@ private constructor(
 
     private fun updateRow(id: String, column: String, value: Any) {
         withStorage(StorageOperation.SAVE, StorageFailureReason.LOCAL_WRITE_FAILED) {
-            val database = database.writableDatabase
+            val database = database.openWritableDatabase()
             database.ensureReady()
             database.execSQL("UPDATE entries SET $column = ? WHERE id = ?", arrayOf(value, id))
         }

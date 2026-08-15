@@ -2,15 +2,26 @@ package com.copynote.app.data
 
 import android.content.ContentValues
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteDatabase as PlainSQLiteDatabase
+import android.database.sqlite.SQLiteException
 import com.copynote.app.model.Entry
 import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.Base64
+import net.sqlcipher.database.SQLiteDatabase
+import net.sqlcipher.database.SQLiteOpenHelper
 
-internal class AccountDatabase(
+internal class AccountDatabase
+private constructor(
     context: Context,
     private val legacyFile: File,
-) : SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
+    passphrase: ByteArray,
+    databaseName: String,
+) : SQLiteOpenHelper(context, databaseName, null, DATABASE_VERSION) {
+
+    private val cipherPassword = Base64.getEncoder().encodeToString(passphrase)
 
     override fun onCreate(database: SQLiteDatabase) {
         database.execSQL(
@@ -45,9 +56,11 @@ internal class AccountDatabase(
         }
     }
 
+    fun openWritableDatabase(): SQLiteDatabase = getWritableDatabase(cipherPassword)
+
     @Synchronized
     fun ensureMigrated(readLegacy: () -> Sequence<Entry>) {
-        val database = writableDatabase
+        val database = openWritableDatabase()
         if (isMigrationComplete(database)) return
 
         database.beginTransaction()
@@ -62,7 +75,7 @@ internal class AccountDatabase(
         }
     }
 
-    fun count(database: SQLiteDatabase = readableDatabase): Int =
+    fun count(database: SQLiteDatabase = openWritableDatabase()): Int =
         database.rawQuery("SELECT COUNT(*) FROM entries", null).use { cursor ->
             cursor.moveToFirst()
             cursor.getInt(0)
@@ -107,46 +120,50 @@ internal class AccountDatabase(
             .query(
                 "entries",
                 ENTRY_COLUMNS,
-                "pinned = 1",
+                "pinned = ?",
+                arrayOf("1"),
                 null,
                 null,
-                null,
-                "user_normalized ASC, id ASC",
+                ORDER_BY,
                 limit.toString(),
             )
             .use { cursor -> cursor.toEntries() }
 
     fun find(database: SQLiteDatabase, id: String): Entry? =
         database
-            .query("entries", ENTRY_COLUMNS, "id = ?", arrayOf(id), null, null, null, "1")
-            .use { cursor -> cursor.toEntries().singleOrNull() }
+            .query(
+                "entries",
+                ENTRY_COLUMNS,
+                "id = ?",
+                arrayOf(id),
+                null,
+                null,
+                null,
+                "1",
+            )
+            .use { cursor ->
+                if (cursor.moveToFirst()) cursor.toEntry() else null
+            }
 
     fun countBefore(database: SQLiteDatabase, entry: Entry): Int {
-        val selection =
-            """
-            user_normalized < ? OR
-            (user_normalized = ? AND id < ?)
-            """
-                .trimIndent()
-        val args =
-            arrayOf(
-                entry.user.lowercase(java.util.Locale.ROOT),
-                entry.user.lowercase(java.util.Locale.ROOT),
-                entry.id,
-            )
+        val normalized = entry.user.lowercase(java.util.Locale.ROOT)
         return database
-            .query("entries", arrayOf("COUNT(*)"), selection, args, null, null, null)
+            .query(
+                "entries",
+                arrayOf("COUNT(*)"),
+                "user_normalized < ? OR (user_normalized = ? AND id < ?)",
+                arrayOf(normalized, normalized, entry.id),
+                null,
+                null,
+                null,
+            )
             .use { cursor ->
                 cursor.moveToFirst()
                 cursor.getInt(0)
             }
     }
 
-    fun queryWindow(
-        database: SQLiteDatabase,
-        offset: Int,
-        limit: Int,
-    ): List<Entry> =
+    fun queryWindow(database: SQLiteDatabase, offset: Int, limit: Int): List<Entry> =
         database
             .query(
                 "entries",
@@ -159,6 +176,23 @@ internal class AccountDatabase(
                 "$limit OFFSET $offset",
             )
             .use { cursor -> cursor.toEntries() }
+
+    fun insert(database: SQLiteDatabase, entry: Entry) {
+        database.insertOrThrow("entries", null, entry.toContentValues())
+    }
+
+    fun update(database: SQLiteDatabase, entry: Entry) {
+        database.update(
+            "entries",
+            entry.toContentValues(),
+            "id = ?",
+            arrayOf(entry.id),
+        )
+    }
+
+    fun clear(database: SQLiteDatabase) {
+        database.delete("entries", null, null)
+    }
 
     fun orderedEntries(database: SQLiteDatabase): Sequence<Entry> = sequence {
         database
@@ -178,14 +212,6 @@ internal class AccountDatabase(
             }
     }
 
-    fun insert(database: SQLiteDatabase, entry: Entry) {
-        database.insertOrThrow("entries", null, entry.toContentValues())
-    }
-
-    fun clear(database: SQLiteDatabase) {
-        database.delete("entries", null, null)
-    }
-
     private fun isMigrationComplete(database: SQLiteDatabase): Boolean =
         database
             .query(
@@ -196,8 +222,9 @@ internal class AccountDatabase(
                 null,
                 null,
                 null,
+                "1",
             )
-            .use { cursor -> cursor.moveToFirst() && cursor.getString(0) == "1" }
+            .use { cursor -> cursor.moveToFirst() }
 
     private fun setMigrationComplete(database: SQLiteDatabase) {
         database.insertWithOnConflict(
@@ -205,41 +232,11 @@ internal class AccountDatabase(
             null,
             ContentValues().apply {
                 put("key", MIGRATION_KEY)
-                put("value", "1")
+                put("value", "true")
             },
             SQLiteDatabase.CONFLICT_REPLACE,
         )
     }
-
-    private fun Entry.toContentValues(): ContentValues =
-        ContentValues().apply {
-            put("id", id)
-            put("user", user)
-            put("user_normalized", user.lowercase(java.util.Locale.ROOT))
-            put("pass", pass)
-            put("pinned", if (pinned) 1 else 0)
-            if (lastUsedAt == null) putNull("last_used_at") else put("last_used_at", lastUsedAt)
-        }
-
-    private fun android.database.Cursor.toEntries(): List<Entry> {
-        val entries = ArrayList<Entry>(count)
-        while (moveToNext()) {
-            entries += toEntry()
-        }
-        return entries
-    }
-
-    private fun android.database.Cursor.toEntry(): Entry =
-        Entry(
-            id = getString(getColumnIndexOrThrow("id")),
-            user = getString(getColumnIndexOrThrow("user")),
-            pass = getString(getColumnIndexOrThrow("pass")),
-            pinned = getInt(getColumnIndexOrThrow("pinned")) != 0,
-            lastUsedAt =
-                getColumnIndexOrThrow("last_used_at").let { index ->
-                    if (isNull(index)) null else getLong(index)
-                },
-        )
 
     private fun prefixSelection(query: String): Pair<String, Array<String>>? {
         val prefix = query.trim().lowercase(java.util.Locale.ROOT)
@@ -268,12 +265,251 @@ internal class AccountDatabase(
         return null
     }
 
+    private fun android.database.Cursor.toEntries(): List<Entry> = buildList {
+        while (moveToNext()) add(toEntry())
+    }
+
+    private fun android.database.Cursor.toEntry(): Entry =
+        Entry(
+            id = getString(getColumnIndexOrThrow("id")),
+            user = getString(getColumnIndexOrThrow("user")),
+            pass = getString(getColumnIndexOrThrow("pass")),
+            pinned = getInt(getColumnIndexOrThrow("pinned")) != 0,
+            lastUsedAt =
+                getColumnIndexOrThrow("last_used_at").let { index ->
+                    if (isNull(index)) null else getLong(index)
+                },
+        )
+
+    private fun Entry.toContentValues(): ContentValues =
+        ContentValues().apply {
+            put("id", id)
+            put("user", user)
+            put("user_normalized", user.lowercase(java.util.Locale.ROOT))
+            put("pass", pass)
+            put("pinned", if (pinned) 1 else 0)
+            if (lastUsedAt == null) putNull("last_used_at") else put("last_used_at", lastUsedAt)
+        }
+
     companion object {
         private const val DATABASE_NAME = "accounts.db"
         private const val DATABASE_VERSION = 3
         private const val MIGRATION_KEY = "legacy_yaml_migrated"
+        private const val RECOVERY_SUFFIX = ".plaintext-recovery"
+        private const val TEMP_SUFFIX = ".encrypted.tmp"
         private const val ORDER_BY = "user_normalized ASC, id ASC"
         private val ENTRY_COLUMNS =
             arrayOf("id", "user", "user_normalized", "pass", "pinned", "last_used_at")
+
+        fun open(
+            context: Context,
+            legacyFile: File,
+            keyStore: DatabaseKeyStore,
+        ): AccountDatabase {
+            val databaseFile = context.getDatabasePath(DATABASE_NAME)
+            val recoveryFile = File(databaseFile.path + RECOVERY_SUFFIX)
+            if (!databaseFile.exists() && recoveryFile.exists()) {
+                move(recoveryFile, databaseFile)
+            }
+
+            val passphrase =
+                if (!databaseFile.exists()) {
+                    keyStore.getOrCreateDatabasePassphrase()
+                } else if (keyStore.hasStoredDatabasePassphrase()) {
+                    keyStore.getOrCreateDatabasePassphrase()
+                } else {
+                    if (!isPlaintextDatabase(databaseFile)) {
+                        throw DatabaseKeyException("Encrypted account database key is unavailable.")
+                    }
+                    val generated = keyStore.createDatabasePassphrase()
+                    try {
+                        migratePlaintextDatabase(context, databaseFile, legacyFile, generated)
+                        keyStore.storeDatabasePassphrase(generated)
+                        recoveryFile.delete()
+                    } catch (error: Exception) {
+                        if (databaseFile.exists() && recoveryFile.exists()) {
+                            databaseFile.delete()
+                            move(recoveryFile, databaseFile)
+                        }
+                        throw error
+                    } finally {
+                        generated.fill(0)
+                    }
+                    keyStore.getOrCreateDatabasePassphrase()
+                }
+
+            return AccountDatabase(context, legacyFile, passphrase, DATABASE_NAME).also {
+                if (recoveryFile.exists()) {
+                    it.openWritableDatabase().close()
+                    recoveryFile.delete()
+                }
+            }
+        }
+
+        private fun isPlaintextDatabase(file: File): Boolean {
+            if (!file.isFile) return false
+            return try {
+                PlainSQLiteDatabase.openDatabase(
+                        file.path,
+                        null,
+                        PlainSQLiteDatabase.OPEN_READONLY,
+                    )
+                    .use { database ->
+                        database
+                            .rawQuery(
+                                "SELECT id, user, user_normalized, pass, pinned, last_used_at FROM entries LIMIT 1",
+                                null,
+                            )
+                            .use {}
+                    }
+                true
+            } catch (_: SQLiteException) {
+                false
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun migratePlaintextDatabase(
+            context: Context,
+            source: File,
+            legacyFile: File,
+            passphrase: ByteArray,
+        ) {
+            val temporary = File(source.path + TEMP_SUFFIX)
+            val recovery = File(source.path + RECOVERY_SUFFIX)
+            temporary.delete()
+            val plain =
+                PlainSQLiteDatabase.openDatabase(
+                    source.path,
+                    null,
+                    PlainSQLiteDatabase.OPEN_READONLY,
+                )
+            val encrypted =
+                AccountDatabase(
+                    context,
+                    legacyFile,
+                    passphrase,
+                    temporary.name,
+                )
+            try {
+                val encryptedDatabase = encrypted.openWritableDatabase()
+                encryptedDatabase.beginTransaction()
+                try {
+                    plain.query("entries", ENTRY_COLUMNS, null, null, null, null, null).use { cursor
+                        ->
+                        while (cursor.moveToNext()) {
+                            encryptedDatabase.insertOrThrow(
+                                "entries",
+                                null,
+                                cursor.toContentValues(),
+                            )
+                        }
+                    }
+                    if (hasTable(plain, "metadata")) {
+                        plain
+                            .query(
+                                "metadata",
+                                arrayOf("key", "value"),
+                                null,
+                                null,
+                                null,
+                                null,
+                                null,
+                            )
+                            .use { cursor ->
+                                while (cursor.moveToNext()) {
+                                    encryptedDatabase.insertOrThrow(
+                                        "metadata",
+                                        null,
+                                        ContentValues().apply {
+                                            put("key", cursor.getString(0))
+                                            put("value", cursor.getString(1))
+                                        },
+                                    )
+                                }
+                            }
+                    }
+                    val sourceCount = countRows(plain, "entries")
+                    val encryptedCount = countRows(encryptedDatabase, "entries")
+                    require(sourceCount == encryptedCount) {
+                        "database migration row count verification failed"
+                    }
+                    encryptedDatabase.setTransactionSuccessful()
+                } finally {
+                    encryptedDatabase.endTransaction()
+                    encrypted.close()
+                }
+                plain.close()
+
+                move(source, recovery)
+                try {
+                    move(temporary, source)
+                    val verification = AccountDatabase(context, legacyFile, passphrase, source.name)
+                    require(count(verification.openWritableDatabase()) == sourceCount) {
+                        "database migration reopen verification failed"
+                    }
+                    verification.close()
+                } catch (error: Exception) {
+                    source.delete()
+                    if (recovery.exists()) move(recovery, source)
+                    throw error
+                }
+            } catch (error: Exception) {
+                temporary.delete()
+                plain.close()
+                throw error
+            }
+        }
+
+        private fun hasTable(database: PlainSQLiteDatabase, table: String): Boolean =
+            database
+                .rawQuery(
+                    "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                    arrayOf(table),
+                )
+                .use { it.moveToFirst() }
+
+        private fun countRows(database: PlainSQLiteDatabase, table: String): Int =
+            database.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+
+        private fun countRows(database: SQLiteDatabase, table: String): Int =
+            database.rawQuery("SELECT COUNT(*) FROM $table", null).use {
+                it.moveToFirst()
+                it.getInt(0)
+            }
+
+        private fun android.database.Cursor.toContentValues(): ContentValues =
+            ContentValues().apply {
+                put("id", getString(getColumnIndexOrThrow("id")))
+                put("user", getString(getColumnIndexOrThrow("user")))
+                put(
+                    "user_normalized",
+                    getString(getColumnIndexOrThrow("user_normalized")),
+                )
+                put("pass", getString(getColumnIndexOrThrow("pass")))
+                put("pinned", getInt(getColumnIndexOrThrow("pinned")))
+                val lastUsedIndex = getColumnIndexOrThrow("last_used_at")
+                if (isNull(lastUsedIndex)) {
+                    putNull("last_used_at")
+                } else {
+                    put("last_used_at", getLong(lastUsedIndex))
+                }
+            }
+
+        private fun move(source: File, destination: File) {
+            try {
+                Files.move(
+                    source.toPath(),
+                    destination.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                )
+            } catch (error: IOException) {
+                throw IOException("database migration file operation failed", error)
+            }
+        }
     }
 }

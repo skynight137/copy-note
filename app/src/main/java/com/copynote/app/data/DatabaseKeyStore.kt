@@ -98,6 +98,33 @@ private constructor(
         }
     }
 
+    internal fun hasStoredDatabasePassphrase(): Boolean =
+        storage.read(KEY_VERSION) != null ||
+            storage.read(KEY_IV) != null ||
+            storage.read(KEY_CIPHERTEXT) != null
+
+    internal fun createDatabasePassphrase(): ByteArray {
+        if (hasStoredDatabasePassphrase()) {
+            throw DatabaseKeyException("Database key material already exists.")
+        }
+        return ByteArray(PASSPHRASE_BYTES).also { SecureRandom().nextBytes(it) }
+    }
+
+    internal fun storeDatabasePassphrase(passphrase: ByteArray) {
+        require(passphrase.isNotEmpty())
+        try {
+            val wrapped = protector.seal(passphrase)
+            storage.write(KEY_VERSION, FORMAT_VERSION.toString())
+            storage.write(KEY_IV, Base64.getEncoder().withoutPadding().encodeToString(wrapped.iv))
+            storage.write(
+                KEY_CIPHERTEXT,
+                Base64.getEncoder().withoutPadding().encodeToString(wrapped.ciphertext),
+            )
+        } catch (error: Exception) {
+            throw DatabaseKeyException("Database key could not be stored.", error)
+        }
+    }
+
     private companion object {
         const val PREFERENCES_NAME = "encrypted_account_database"
         const val KEY_VERSION = "format_version"
