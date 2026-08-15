@@ -113,12 +113,12 @@ install_skills() {
     install_skill_repo "$repository"
   done
 
-  sync_replit_skill_tree \
-    "$REPLIT_SKILL_SOURCE" \
-    "$SKILL_ROOT/replit/skills"
-  sync_replit_skill_tree \
-    "$REPLIT_SECONDARY_SKILL_SOURCE" \
-    "$SKILL_ROOT/replit/secondary_skills"
+#  sync_replit_skill_tree \
+#    "$REPLIT_SKILL_SOURCE" \
+#    "$SKILL_ROOT/replit/skills"
+#  sync_replit_skill_tree \
+#    "$REPLIT_SECONDARY_SKILL_SOURCE" \
+#    "$SKILL_ROOT/replit/secondary_skills"
 }
 
 sdkmgr() {
