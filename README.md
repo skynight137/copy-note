@@ -31,9 +31,14 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 ## Security and privacy
 
 - Entries remain in app-private local storage.
-- Internal storage uses an app-private indexed database and is not encrypted.
-  Existing `entries.yml` data is migrated once and retained as a recovery
-  source.
+- Internal storage uses an app-private indexed SQLCipher database. Its database
+  passphrase is wrapped by an Android Keystore key and is never stored in
+  plaintext preferences. Existing `accounts.db` data is migrated in place only
+  after row verification, with a temporary recovery copy retained during the
+  replacement.
+- If Android Keystore key material is invalidated or the app is uninstalled,
+  encrypted local data may be unrecoverable. Export a YAML or CSV backup before
+  making device or app-data changes.
 - Copied usernames and passwords are marked as sensitive clipboard content so
   Android can suppress them from clipboard previews and history where supported.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
@@ -45,6 +50,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - Restarting the app is safe and does not reset or replace local data.
 - If local entries cannot be opened, use the **Import backup** action and choose
   a YAML or CSV backup.
+- If the Android Keystore key is lost or invalidated, the encrypted local
+  database cannot be regenerated safely. Restore from an explicit backup
+  instead; the app will not silently replace the database key.
 - Exported YAML and CSV files are plaintext. Protect them like any other
   credential backup.
 - If support asks for diagnostics, use **Export app log** in the top bar and

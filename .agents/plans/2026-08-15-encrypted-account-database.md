@@ -98,11 +98,11 @@ git commit -m "feat: protect account database key with keystore"
 - Consumes: The Keystore-protected database passphrase and the existing account schema.
 - Produces: An encrypted `accounts.db` compatible with the repository's existing page, mutation, migration, and export APIs.
 
-- [ ] **Step 1: Write failing instrumentation tests**
+- [x] **Step 1: Write failing instrumentation tests**
 
 Cover a new encrypted database, reopening with the same key, migration of a populated plaintext database, preservation of `pinned` and `lastUsedAt`, preservation of `entries.yml` when migration fails, and refusal to open an encrypted database when its key is unavailable.
 
-- [ ] **Step 2: Run the instrumentation compile/test command**
+- [x] **Step 2: Run the instrumentation compile/test command**
 
 Run:
 
@@ -112,15 +112,15 @@ Run:
 
 Expected: the test APK compiles, while the new migration tests fail until SQLCipher is wired in. Running them requires an Android device or emulator.
 
-- [ ] **Step 3: Replace the database engine behind the existing boundary**
+- [x] **Step 3: Replace the database engine behind the existing boundary**
 
 Pin a SQLCipher dependency compatible with `minSdk 26`, update the database imports and helper lifecycle, load the SQLCipher native library through its supported initialization path, and keep schema versioning and all existing parameterized queries intact.
 
-- [ ] **Step 4: Implement one-way plaintext-to-encrypted migration**
+- [x] **Step 4: Implement one-way plaintext-to-encrypted migration**
 
 When a plaintext `accounts.db` exists and no encrypted key record exists, close all old connections, copy schema, metadata, and rows into an encrypted temporary database, verify row counts and representative metadata, then atomically replace the original file while retaining a recoverable rollback copy until the encrypted database opens successfully. Never delete the only readable copy before verification.
 
-- [ ] **Step 5: Preserve legacy YAML migration**
+- [x] **Step 5: Preserve legacy YAML migration**
 
 Run the existing `entries.yml` migration only after the encrypted database is ready. Keep the legacy file until the database migration marker is committed, and classify parse or key failures as `LOCAL_READ_FAILED` so the existing import-backup recovery path remains available.
 
@@ -134,7 +134,7 @@ Run:
 
 Expected: all database migration, reopening, query, and failure-classification tests pass on a connected Android device.
 
-- [ ] **Step 7: Compile, review, and commit**
+- [x] **Step 7: Compile, review, and commit**
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
@@ -160,15 +160,15 @@ git commit -m "feat: encrypt account database with sqlcipher"
 - Consumes: The SQLCipher database and Keystore-key lifecycle from Tasks 1 and 2.
 - Produces: Explicit Android backup policy and user-facing documentation describing encrypted local storage, key loss, and plaintext export behavior.
 
-- [ ] **Step 1: Write the failing policy assertion**
+- [x] **Step 1: Write the failing policy assertion**
 
 Add a manifest/resource test or static validation that requires `android:allowBackup="false"` and excludes the account database and key-storage preferences from any configured backup rules.
 
-- [ ] **Step 2: Implement the policy and documentation**
+- [x] **Step 2: Implement the policy and documentation**
 
 Set the manifest backup flag, add the Android backup-rules resource for supported API levels, explain that uninstall or Keystore invalidation can make encrypted local data unrecoverable without an explicit export, and retain the warning that YAML/CSV backups contain plaintext passwords.
 
-- [ ] **Step 3: Run verification**
+- [x] **Step 3: Run verification**
 
 Run:
 
@@ -179,7 +179,7 @@ git diff --check
 
 Expected: exit 0 with no manifest, lint, test, or formatting errors.
 
-- [ ] **Step 4: Review and commit**
+- [x] **Step 4: Review and commit**
 
 ```bash
 git diff -- app/src/main/AndroidManifest.xml app/src/main/res/xml/backup_rules.xml README.md SECURITY.md app/src/androidTest/java/com/copynote/app/data/AccountDatabaseTest.kt
@@ -189,3 +189,13 @@ git diff --cached --check
 git diff --cached
 git commit -m "security: disable backup of encrypted app state"
 ```
+
+## Reconciliation record
+
+- SQLCipher now backs the existing account repository boundary, with verified
+  plaintext migration and Keystore-wrapped passphrases.
+- Backup is disabled and encrypted database/key preferences are excluded from
+  both legacy and modern Android backup rules.
+- Unit tests, lint, debug packaging, and instrumentation APK compilation pass.
+  Connected instrumentation remains pending because this environment has no
+  Android device or emulator.

@@ -394,6 +394,7 @@ private constructor(
                 )
             try {
                 val encryptedDatabase = encrypted.openWritableDatabase()
+                var sourceCount = 0
                 encryptedDatabase.beginTransaction()
                 try {
                     plain.query("entries", ENTRY_COLUMNS, null, null, null, null, null).use { cursor
@@ -430,7 +431,7 @@ private constructor(
                                 }
                             }
                     }
-                    val sourceCount = countRows(plain, "entries")
+                    sourceCount = countRows(plain, "entries")
                     val encryptedCount = countRows(encryptedDatabase, "entries")
                     require(sourceCount == encryptedCount) {
                         "database migration row count verification failed"
@@ -446,7 +447,9 @@ private constructor(
                 try {
                     move(temporary, source)
                     val verification = AccountDatabase(context, legacyFile, passphrase, source.name)
-                    require(count(verification.openWritableDatabase()) == sourceCount) {
+                    require(
+                        verification.count(verification.openWritableDatabase()) == sourceCount
+                    ) {
                         "database migration reopen verification failed"
                     }
                     verification.close()
