@@ -54,81 +54,74 @@ put private keys or passwords in the repository.
 
 ### Android keystore values
 
-Keep the existing release keystore when one already exists. Replacing it
-changes the signing identity and prevents Android from treating future builds
-as updates to the installed app.
+Release builds always use `app/keystore.jks`. Do not replace an existing
+keystore: changing it changes the signing identity and prevents Android from
+treating future builds as updates to the installed app.
 
-If this is a new project, generate the keystore locally and answer the
-password prompts without putting passwords in shell history:
-
-```bash
-mkdir -p app
-keytool -genkeypair \
-  -v \
-  -keystore app/keystore.jks \
-  -storetype JKS \
-  -alias copynote-release \
-  -keyalg RSA \
-  -keysize 4096 \
-  -validity 10000
-```
-
-Record the values entered during that command:
-
-- `KEYSTORE_PASSWORD` is the keystore password.
-- `KEYSTORE_ENTRY_ALIAS` is `copynote-release` (or the alias chosen during
-  generation).
-- `KEYSTORE_ENTRY_PASSWORD` is the key-entry password.
-
-Create `KEYSTORE_B64` as a single-line base64 encoding of the binary keystore:
+For a new release setup, run this complete command sequence from the repository
+root. It generates the keystore without prompts, creates a single-line
+`KEYSTORE_B64`, and uploads the keystore values to GitHub:
 
 ```bash
-# Linux/GNU coreutils
+source .bin/env.sh
+export KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
+export KEYSTORE_ENTRY_ALIAS="copynote-release"
+export KEYSTORE_ENTRY_PASSWORD="${KEYSTORE_PASSWORD}"
+
+./scripts/generate-keystore.sh
 base64 -w 0 app/keystore.jks > /tmp/copynote-keystore.b64
 
-# macOS/BSD alternative
-base64 app/keystore.jks | tr -d '\n' > /tmp/copynote-keystore.b64
+gh secret set KEYSTORE_B64 < /tmp/copynote-keystore.b64
+gh secret set KEYSTORE_PASSWORD --body "${KEYSTORE_PASSWORD}"
+gh secret set KEYSTORE_ENTRY_ALIAS --body "${KEYSTORE_ENTRY_ALIAS}"
+gh secret set KEYSTORE_ENTRY_PASSWORD --body "${KEYSTORE_ENTRY_PASSWORD}"
+
+rm -f /tmp/copynote-keystore.b64
+unset KEYSTORE_PASSWORD KEYSTORE_ENTRY_ALIAS KEYSTORE_ENTRY_PASSWORD
 ```
 
-The file `/tmp/copynote-keystore.b64` contains sensitive material. Do not
-commit it. After uploading it as `KEYSTORE_B64`, remove the temporary file.
+Keep `app/keystore.jks` in the local release environment. It is ignored by
+Git and must never be committed.
 
 ### GPG signing values
 
-Use a dedicated release signing key. If one does not exist, create it with
-GPG's interactive key generator:
+Use one dedicated release signing key. If the key already exists, keep its
+fingerprint and passphrase. For a new key, this complete sequence generates the
+key, exports it as base64, and uploads all GPG secrets without interactive
+prompts:
 
 ```bash
-gpg --full-generate-key
+export GPG_PASSPHRASE="$(openssl rand -hex 32)"
+GPG_PASS_FILE="$(mktemp)"
+umask 077
+printf '%s' "${GPG_PASSPHRASE}" > "${GPG_PASS_FILE}"
+
+gpg --batch --pinentry-mode loopback \
+  --passphrase-file "${GPG_PASS_FILE}" \
+  --quick-generate-key \
+  "Copy Note Release <release@copynote.invalid>" rsa4096 sign 2y
+
+export GPG_FINGERPRINT="$(
+  gpg --batch --with-colons \
+    --list-secret-keys 'release@copynote.invalid' |
+    awk -F: '$1 == "fpr" { print $10; exit }'
+)"
+
+gpg --batch --pinentry-mode loopback \
+  --passphrase-file "${GPG_PASS_FILE}" \
+  --armor --export-secret-keys "${GPG_FINGERPRINT}" |
+  base64 -w 0 > /tmp/copynote-release-private.asc.b64
+
+gh secret set GPG_PRIVATE_KEY_B64 < /tmp/copynote-release-private.asc.b64
+gh secret set GPG_PASSPHRASE --body "${GPG_PASSPHRASE}"
+gh secret set GPG_FINGERPRINT --body "${GPG_FINGERPRINT}"
+
+rm -f "${GPG_PASS_FILE}" /tmp/copynote-release-private.asc.b64
+unset GPG_PASS_FILE GPG_PASSPHRASE GPG_FINGERPRINT
 ```
 
-Find the fingerprint of the secret key, not just its short key ID:
-
-```bash
-gpg --list-secret-keys --keyid-format LONG
-```
-
-Set `GPG_FINGERPRINT` to the full 40-character hexadecimal fingerprint shown
-for the release key. Export the private key in ASCII-armored form:
-
-```bash
-gpg --armor --export-secret-keys GPG_FINGERPRINT \
-  > /tmp/copynote-release-private.asc
-```
-
-Replace `GPG_FINGERPRINT` in the command with the fingerprint value locally;
-do not write the literal placeholder into the secret. Store the complete
-contents of `/tmp/copynote-release-private.asc` as a base64-encoded
-`GPG_PRIVATE_KEY_B64` repository secret and store the key's passphrase as
-`GPG_PASSPHRASE`. Create the encoded value without line wrapping:
-
-```bash
-base64 -w 0 /tmp/copynote-release-private.asc \
-  > /tmp/copynote-release-private.asc.b64
-```
-
-The file `/tmp/copynote-release-private.asc.b64` contains sensitive material.
-Remove both temporary files after uploading them.
+The generated private key remains in the local GPG keyring. Never commit or
+print the passphrase, fingerprint, or exported key material.
 
 ### Crowdin values
 
@@ -138,25 +131,9 @@ secrets. These values are used only by `.github/workflows/crowdin_push.yml`
 and `.github/workflows/crowdin_pull.yml`; they are not required to build or
 sign an APK.
 
-### GitHub CLI upload without displaying secret values
-
-After authenticating the GitHub CLI and selecting the repository, these
-commands upload prepared files without printing their contents:
-
-```bash
-gh secret set KEYSTORE_B64 < /tmp/copynote-keystore.b64
-gh secret set GPG_PRIVATE_KEY_B64 < /tmp/copynote-release-private.asc.b64
-gh secret set KEYSTORE_PASSWORD
-gh secret set KEYSTORE_ENTRY_ALIAS
-gh secret set KEYSTORE_ENTRY_PASSWORD
-gh secret set GPG_PASSPHRASE
-gh secret set GPG_FINGERPRINT
-```
-
-The password commands prompt for their values. Replace the fingerprint
-placeholder locally before running the final command. Verify only that secret
-names exist in the GitHub Actions settings; never echo or paste their values
-into issues, logs, chat, or committed files.
+After uploading, verify only that the secret names exist in GitHub Actions
+settings. Never echo or paste their values into issues, logs, chat, or
+committed files.
 
 ## APK size and reduction options
 
