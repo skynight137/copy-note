@@ -17,7 +17,7 @@ reporting an issue when possible.
 ## Reporting a vulnerability
 
 Please report security vulnerabilities privately through
-[GitHub's private vulnerability reporting](https://github.com/skynight137/app-note/security/advisories/new).
+[GitHub's private vulnerability reporting](https://github.com/skynight137/copy-note/security/advisories/new).
 Do not open a public issue, pull request, or discussion for an undisclosed
 vulnerability.
 

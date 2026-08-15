@@ -10,8 +10,8 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.Base64
-import net.sqlcipher.database.SQLiteDatabase
-import net.sqlcipher.database.SQLiteOpenHelper
+import net.zetetic.database.sqlcipher.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteOpenHelper
 
 internal class AccountDatabase
 private constructor(
@@ -19,9 +19,17 @@ private constructor(
     private val legacyFile: File,
     passphrase: ByteArray,
     databaseName: String,
-) : SQLiteOpenHelper(context, databaseName, null, DATABASE_VERSION) {
-
-    private val cipherPassword = Base64.getEncoder().encodeToString(passphrase)
+) : SQLiteOpenHelper(
+    context,
+    databaseName,
+    Base64.getEncoder().encodeToString(passphrase),
+    null,
+    DATABASE_VERSION,
+    1,
+    null,
+    null,
+    false,
+) {
 
     override fun onCreate(database: SQLiteDatabase) {
         database.execSQL(
@@ -56,7 +64,7 @@ private constructor(
         }
     }
 
-    fun openWritableDatabase(): SQLiteDatabase = getWritableDatabase(cipherPassword)
+    fun openWritableDatabase(): SQLiteDatabase = writableDatabase
 
     @Synchronized
     fun ensureMigrated(readLegacy: () -> Sequence<Entry>) {

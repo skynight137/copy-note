@@ -49,7 +49,7 @@ android {
             providers
                 .gradleProperty("releaseManifestUrl")
                 .orElse(
-                    "https://raw.githubusercontent.com/skynight137/app-note/main/app-release.json"
+                    "https://raw.githubusercontent.com/skynight137/copy-note/main/app-release.json"
                 )
                 .get()
         buildConfigField(
@@ -65,7 +65,7 @@ android {
             buildConfigField(
                 "String",
                 "RELEASE_MANIFEST_URL",
-                "\"https://raw.githubusercontent.com/skynight137/app-note/dev/app-release.json\"",
+                "\"https://raw.githubusercontent.com/skynight137/copy-note/dev/app-release.json\"",
             )
         }
 

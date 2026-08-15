@@ -171,6 +171,10 @@ Choose the distribution strategy based on where the APK is delivered:
    physical ARM devices and x86 emulators from one download, but necessarily
    includes all four SQLCipher binaries.
 
+The app uses `net.zetetic:sqlcipher-android`, whose native libraries are built
+with 16 KB ELF alignment for Android 15 and newer 16 KB page-size devices.
+Keep the SQLCipher dependency on a release that preserves that alignment.
+
 Do not remove SQLCipher or switch to plain SQLite merely to reduce the APK.
 That would change the encrypted-storage security model. Likewise, do not
 remove 32-bit ARM or x86 support without explicitly accepting the affected
@@ -214,8 +218,8 @@ The app update metadata is stored in `/app-release.json`:
 {
   "created_at": "2026-08-12T00:00:00Z",
   "description": "Release notes in Markdown.",
-  "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
-  "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
+  "signature_download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "size_bytes": 1351621,
   "version": "1.0.3"

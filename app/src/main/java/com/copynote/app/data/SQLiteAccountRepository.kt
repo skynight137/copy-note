@@ -8,10 +8,10 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
 import kotlin.text.Appendable
-import net.sqlcipher.database.SQLiteDatabase
+import net.zetetic.database.sqlcipher.SQLiteDatabase
 
 private fun initializeSqlCipher(context: Context): Context {
-    SQLiteDatabase.loadLibs(context)
+    System.loadLibrary("sqlcipher")
     return context
 }
 
