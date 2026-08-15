@@ -16,5 +16,4 @@ class DebugLogExportActionTest {
             QuickAccessPanel.instructions,
         )
     }
-
 }

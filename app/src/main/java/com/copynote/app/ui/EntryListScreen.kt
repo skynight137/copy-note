@@ -369,7 +369,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             },
         )
     }
-
 }
 
 @Composable
