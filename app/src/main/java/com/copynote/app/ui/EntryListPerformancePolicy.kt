@@ -4,7 +4,7 @@ internal const val SEARCH_DEBOUNCE_MILLIS = 250L
 internal const val PREFETCH_DISTANCE = 10
 
 internal object SearchCopy {
-    const val searchLabel = "Search account number or username"
+    const val searchLabel = "Search..."
 }
 
 internal fun shouldPrefetchNextPage(

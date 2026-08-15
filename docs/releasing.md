@@ -66,6 +66,11 @@ lowercase SHA-256 digest of the exact APK at `download_url`. `size_bytes` is the
 APK size advertised to the app before download. The signature URL, description,
 size, and creation timestamp are optional.
 
+Stable builds read the manifest from the `main` branch. Debug builds read the
+`dev` branch manifest so local testing follows prereleases and does not depend
+on the stable release metadata being available yet. A custom manifest endpoint
+can be supplied with the Gradle property `releaseManifestUrl`.
+
 ## Local verification
 
 Run the repository-managed toolchain before opening a release pull request:

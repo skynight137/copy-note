@@ -80,6 +80,24 @@ class AccountDatabaseTest {
     }
 
     @Test
+    fun pagedReadsSupportOffsetsWithoutBreakingLocalStorage() {
+        val repository = SQLiteAccountRepository(context)
+        repository.replaceAll(
+            sequenceOf(
+                Entry(id = "account-1", user = "alpha", pass = "a"),
+                Entry(id = "account-2", user = "bravo", pass = "b"),
+                Entry(id = "account-3", user = "charlie", pass = "c"),
+            )
+        )
+
+        val page = repository.page("", offset = 1, limit = 1)
+
+        assertEquals(listOf("bravo"), page.entries.map { it.user })
+        assertEquals(3, page.totalMatches)
+        assertTrue(page.hasNext)
+    }
+
+    @Test
     fun numericAccountPrefixSearchMatchesTheStoredTextValue() {
         val repository = SQLiteAccountRepository(context)
         repository.replaceAll(

@@ -62,6 +62,11 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField(
+                "String",
+                "RELEASE_MANIFEST_URL",
+                "\"https://raw.githubusercontent.com/skynight137/app-note/dev/app-release.json\"",
+            )
         }
 
         release {

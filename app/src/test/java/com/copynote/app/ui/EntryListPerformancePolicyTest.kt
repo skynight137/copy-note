@@ -48,7 +48,7 @@ class EntryListPerformancePolicyTest {
 
     @Test
     fun `search and quick access copy describe the bounded account flow`() {
-        assertEquals("Search account number or username", SearchCopy.searchLabel)
+        assertEquals("Search...", SearchCopy.searchLabel)
         assertEquals(
             "Pin accounts once, then tap Open, User, or Pass here.",
             QuickAccessPanel.instructions,

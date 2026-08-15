@@ -83,18 +83,7 @@ private constructor(
 
     fun queryPage(database: SQLiteDatabase, query: String, offset: Int, limit: Int): List<Entry> {
         val prefix = prefixSelection(query)
-        return database
-            .query(
-                "entries",
-                ENTRY_COLUMNS,
-                prefix?.first,
-                prefix?.second,
-                null,
-                null,
-                ORDER_BY,
-                "$limit OFFSET $offset",
-            )
-            .use { cursor -> cursor.toEntries() }
+        return queryEntries(database, prefix?.first, prefix?.second, offset, limit)
     }
 
     fun countMatches(database: SQLiteDatabase, query: String): Int {
@@ -164,18 +153,7 @@ private constructor(
     }
 
     fun queryWindow(database: SQLiteDatabase, offset: Int, limit: Int): List<Entry> =
-        database
-            .query(
-                "entries",
-                ENTRY_COLUMNS,
-                null,
-                null,
-                null,
-                null,
-                ORDER_BY,
-                "$limit OFFSET $offset",
-            )
-            .use { cursor -> cursor.toEntries() }
+        queryEntries(database, selection = null, selectionArgs = null, offset, limit)
 
     fun insert(database: SQLiteDatabase, entry: Entry) {
         database.insertOrThrow("entries", null, entry.toContentValues())
@@ -248,6 +226,31 @@ private constructor(
         } else {
             "user_normalized >= ? AND user_normalized < ?" to arrayOf(prefix, upperBound)
         }
+    }
+
+    private fun queryEntries(
+        database: SQLiteDatabase,
+        selection: String?,
+        selectionArgs: Array<String>?,
+        offset: Int,
+        limit: Int,
+    ): List<Entry> {
+        val whereClause = selection?.let { " WHERE $it" }.orEmpty()
+        val arguments =
+            (selectionArgs?.toList().orEmpty() + limit.toString() + offset.toString())
+                .toTypedArray()
+        return database
+            .rawQuery(
+                """
+                SELECT ${ENTRY_COLUMNS.joinToString(", ")}
+                FROM entries$whereClause
+                ORDER BY $ORDER_BY
+                LIMIT ? OFFSET ?
+                """
+                    .trimIndent(),
+                arguments,
+            )
+            .use { cursor -> cursor.toEntries() }
     }
 
     private fun nextLexicographicPrefix(value: String): String? {
