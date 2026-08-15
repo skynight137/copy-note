@@ -16,7 +16,7 @@ mode = "sequential"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "gh auth setup-git && git push origin dev"
+args = "git push origin dev"
 
 [[workflows.workflow]]
 name = "init"
@@ -50,4 +50,11 @@ PIP_TRUSTED_HOST = "pypi.org"
 UV_PYTHON_PREFERENCE = "managed"
 UV_PYTHON_DOWNLOADS = "auto"
 UV_PROJECT_ENVIRONMENT = ".venv"
-PYTHONPATH = ""
+
+[[ports]]
+localPort = 80
+externalPort = 80
+
+[[ports]]
+localPort = 8080
+externalPort = 8080

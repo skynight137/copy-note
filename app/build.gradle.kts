@@ -4,41 +4,69 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.compiler)
+    alias(libs.plugins.spotless)
     signing
 }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
 
     implementation(libs.androidx.ktx)
     implementation(libs.runtime.ktx)
     implementation(libs.splash.screen)
     implementation(libs.activity.compose)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.sqlcipher)
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.ui.preview)
     implementation(libs.compose.ui.tooling)
     implementation(libs.compose.material3)
+    implementation(libs.compose.material.icons.extended)
 
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.sqlite)
 }
 
 android {
-    namespace = "com.example.baseapp"
+    namespace = "com.copynote.app"
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.baseapp"
+        applicationId = "com.copynote.app"
         minSdk = 26
+        targetSdk = 37
         versionName = version.toString()
         versionCode = 1
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
+        val releaseManifestUrl =
+            providers
+                .gradleProperty("releaseManifestUrl")
+                .orElse(
+                    "https://raw.githubusercontent.com/skynight137/app-note/main/app-release.json"
+                )
+                .get()
+        buildConfigField(
+            "String",
+            "RELEASE_MANIFEST_URL",
+            "\"${releaseManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
     }
 
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
+            buildConfigField(
+                "String",
+                "RELEASE_MANIFEST_URL",
+                "\"https://raw.githubusercontent.com/skynight137/app-note/dev/app-release.json\"",
+            )
         }
 
         release {
@@ -52,16 +80,17 @@ android {
             }
 
             val keystoreFile = file("keystore.jks")
-            signingConfig = if (project.hasProperty("signAsDebug") || !keystoreFile.exists()) {
-                signingConfigs.getByName("debug")
-            } else {
-                signingConfigs.create("release") {
-                    storeFile = keystoreFile
-                    storePassword = System.getenv("KEYSTORE_PASSWORD")
-                    keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
-                    keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
+            signingConfig =
+                if (project.hasProperty("signAsDebug") || !keystoreFile.exists()) {
+                    signingConfigs.getByName("debug")
+                } else {
+                    signingConfigs.create("release") {
+                        storeFile = keystoreFile
+                        storePassword = System.getenv("KEYSTORE_PASSWORD")
+                        keyAlias = System.getenv("KEYSTORE_ENTRY_ALIAS")
+                        keyPassword = System.getenv("KEYSTORE_ENTRY_PASSWORD")
+                    }
                 }
-            }
         }
     }
 
@@ -75,6 +104,12 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
+
     lint {
         abortOnError = true
     }
@@ -85,5 +120,42 @@ base.archivesName.set(rootProject.name)
 kotlin {
     compilerOptions {
         jvmTarget = JvmTarget.JVM_24
+    }
+}
+
+spotless {
+    kotlin {
+        target("**/*.kt")
+        targetExclude("**/build/**/*.kt")
+        ktfmt().kotlinlangStyle()
+    }
+    kotlinGradle {
+        target("**/*.kts")
+        targetExclude("**/build/**/*.kts")
+        ktfmt().kotlinlangStyle()
+    }
+    // Beyond Kotlin/Gradle-DSL: every other tracked file type, kept to
+    // trailing-whitespace + final-newline hygiene rather than a full
+    // reformat. Tried Spotless's real formatters first (Jackson for
+    // JSON/YAML, eclipseWtp for XML) and reverted them — Jackson
+    // re-serializes from a parsed model, so it silently deletes every
+    // YAML/JSON comment, and eclipseWtp's default profile flattens
+    // AndroidManifest.xml's hand-indented structure onto one
+    // attribute-per-line with no indent. Both made the repo look worse,
+    // not better, so whitespace-only it is: always safe, still a visible
+    // cleanup.
+    format("misc") {
+        target(
+            "*.json",
+            ".github/**/*.yml",
+            "app/src/**/*.xml",
+            "*.md",
+            "*.gitignore",
+            "*.properties",
+            "*.sh",
+        )
+        targetExclude("package-lock.json", "CHANGELOG.md")
+        trimTrailingWhitespace()
+        endWithNewline()
     }
 }

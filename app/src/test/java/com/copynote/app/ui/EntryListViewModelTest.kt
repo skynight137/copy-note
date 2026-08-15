@@ -1,0 +1,909 @@
+package com.copynote.app.ui
+
+import android.app.Application
+import android.content.ClipDescription
+import android.content.Context
+import android.net.TestUri
+import android.net.Uri
+import com.copynote.app.data.BackupImportPreview
+import com.copynote.app.data.BackupImportRow
+import com.copynote.app.data.EntryPersistence
+import com.copynote.app.data.EntryStorageException
+import com.copynote.app.data.FileFormat
+import com.copynote.app.data.StorageFailureReason
+import com.copynote.app.data.StorageOperation
+import com.copynote.app.model.Entry
+import com.copynote.app.update.ReleaseManifest
+import com.copynote.app.update.UpdateGateway
+import com.copynote.app.update.UpdateResult
+import com.copynote.app.update.UpdateUiState
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class EntryListViewModelTest {
+
+    private val application = Application()
+
+    @Test
+    fun `valid add creates an entry with trimmed user and persists it`() {
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(store = store)
+
+        val result = viewModel.addEntry("  alice@example.test  ", " secret with spaces ")
+
+        assertEquals(ValidationResult.Success, result)
+        assertEquals(1, viewModel.entries.value.size)
+        assertEquals("alice@example.test", viewModel.entries.value.single().user)
+        assertEquals(" secret with spaces ", viewModel.entries.value.single().pass)
+        assertEquals(viewModel.entries.value, store.savedEntries.last())
+    }
+
+    @Test
+    fun `blank user is rejected with a field-level validation message`() {
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(store = store)
+
+        val result = viewModel.addEntry("   ", "secret")
+
+        assertEquals(ValidationResult.Invalid("User is required"), result)
+        assertTrue(viewModel.entries.value.isEmpty())
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `blank password is rejected with a field-level validation message`() {
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(store = store)
+
+        val result = viewModel.addEntry("alice@example.test", "   ")
+
+        assertEquals(ValidationResult.Invalid("Password is required"), result)
+        assertTrue(viewModel.entries.value.isEmpty())
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `update changes only the selected entry and preserves its metadata`() {
+        val selected =
+            Entry(
+                id = "selected",
+                user = "old@example.test",
+                pass = "old secret",
+                pinned = true,
+                lastUsedAt = 1_725_000_000_123,
+            )
+        val other = Entry(id = "other", user = "other@example.test", pass = "other secret")
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        val result = viewModel.updateEntry("selected", "  new@example.test  ", " new secret ")
+
+        assertEquals(ValidationResult.Success, result)
+        assertEquals(
+            listOf(selected.copy(user = "new@example.test", pass = " new secret "), other),
+            viewModel.entries.value,
+        )
+        assertEquals(viewModel.entries.value, store.savedEntries.last())
+    }
+
+    @Test
+    fun `delete removes only the selected entry and persists the result`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret")
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.deleteEntry("selected")
+
+        assertEquals(listOf(other), viewModel.entries.value)
+        assertEquals(listOf(other), store.savedEntries.last())
+    }
+
+    @Test
+    fun `deleting an unknown id is a no-op`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val store = FakeEntryPersistence()
+        val viewModel = viewModel(listOf(existing), store)
+
+        viewModel.deleteEntry("missing")
+
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `visible entries keep username order and filter users case insensitively`() {
+        val entries =
+            listOf(
+                Entry(id = "zeta", user = "zeta@example.test", pass = "zeta-pass"),
+                Entry(id = "alpha", user = "alpha@example.test", pass = "alpha-pass"),
+                Entry(
+                    id = "pinned",
+                    user = "pinned@example.test",
+                    pass = "pinned-pass",
+                    pinned = true,
+                ),
+            )
+        val viewModel = viewModel(initialEntries = entries)
+
+        assertEquals(listOf("alpha", "pinned", "zeta"), viewModel.visibleEntries.map { it.id })
+
+        viewModel.setQuery("ALPHA")
+
+        assertEquals(listOf("alpha"), viewModel.visibleEntries.map { it.id })
+        assertEquals(entries, viewModel.entries.value)
+    }
+
+    @Test
+    fun `caret-prefixed query remains visible and uses normal prefix search`() {
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(id = "caret", user = "^500", pass = "caret-pass"),
+                        Entry(id = "numeric", user = "500", pass = "numeric-pass"),
+                    )
+            )
+
+        viewModel.setQuery("^500")
+
+        assertEquals("^500", viewModel.query.value)
+        assertEquals("^500", viewModel.page.value.query)
+        assertEquals(listOf("caret"), viewModel.visibleEntries.map { it.id })
+        assertNull(viewModel.page.value.openedId)
+    }
+
+    @Test
+    fun `pinning keeps the entry in its current list position`() {
+        val entries =
+            listOf(
+                Entry(id = "zeta", user = "zeta@example.test", pass = "zeta-pass"),
+                Entry(id = "alpha", user = "alpha@example.test", pass = "alpha-pass"),
+            )
+        val viewModel = viewModel(initialEntries = entries)
+
+        viewModel.togglePin("zeta")
+
+        assertEquals(listOf("alpha", "zeta"), viewModel.visibleEntries.map { it.id })
+        assertEquals(listOf("zeta"), viewModel.pinnedEntries.value.map { it.id })
+    }
+
+    @Test
+    fun `paging retains every loaded row through an 800 account import`() {
+        val entries =
+            (1..800).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "%03d".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel = viewModel(initialEntries = entries)
+
+        repeat(20) { viewModel.loadNextPage() }
+
+        assertEquals(800, viewModel.page.value.rows.size)
+        assertEquals("001", viewModel.page.value.rows.first().user)
+        assertEquals("800", viewModel.page.value.rows.last().user)
+    }
+
+    @Test
+    fun `copying an entry updates only its last used timestamp and message`() {
+        val entries =
+            listOf(
+                Entry(id = "zeta", user = "zeta@example.test", pass = "zeta-pass"),
+                Entry(id = "alpha", user = "alpha@example.test", pass = "alpha-pass"),
+            )
+        val store = FakeEntryPersistence()
+        val clipboard = FakeClipboard()
+        val viewModel = viewModel(entries, store, clipboard)
+
+        viewModel.copyPass("alpha", application)
+
+        val copied = viewModel.entries.value
+        assertNull(copied.first { it.id == "zeta" }.lastUsedAt)
+        assertNotNull(copied.first { it.id == "alpha" }.lastUsedAt)
+        assertEquals("Copied", viewModel.message.value)
+        assertTrue(store.savedEntries.last().any { it.id == "alpha" && it.lastUsedAt != null })
+        assertTrue(clipboard.wasUsed)
+    }
+
+    @Test
+    fun `copying a username uses the clipboard`() {
+        val clipboard = FakeClipboard()
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(
+                        Entry(
+                            id = "alpha",
+                            user = "alpha@example.test",
+                            pass = "alpha-pass",
+                        )
+                    ),
+                clipboard = clipboard,
+            )
+
+        viewModel.copyUser("alpha", application)
+
+        assertTrue(clipboard.wasUsed)
+    }
+
+    @Test
+    fun `secure clipboard selects the platform sensitivity key for each API range`() {
+        assertEquals(
+            "android.content.extra.IS_SENSITIVE",
+            sensitiveClipboardExtraKey(android.os.Build.VERSION_CODES.TIRAMISU - 1),
+        )
+        assertEquals(
+            ClipDescription.EXTRA_IS_SENSITIVE,
+            sensitiveClipboardExtraKey(android.os.Build.VERSION_CODES.TIRAMISU),
+        )
+    }
+
+    @Test
+    fun `replace import discards existing entries and persists imported rows`() {
+        val imported = listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(Entry(id = "old", user = "old@example.test", pass = "pass")),
+                store = store,
+            )
+
+        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
+
+        assertEquals(imported, viewModel.entries.value)
+        assertEquals(imported, store.savedEntries.last())
+    }
+
+    @Test
+    fun `prepare import exposes counts without mutating visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported =
+            listOf(
+                Entry(id = "new", user = "new@example.test", pass = "new-secret"),
+                Entry(id = "duplicate", user = "NEW@example.test", pass = "duplicate-secret"),
+            )
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = true)
+
+        val preview = viewModel.importPreview.value
+        assertTrue(preview is ImportPreviewState.Ready)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertFalse((preview as ImportPreviewState.Ready).summary.summary.contains("new-secret"))
+        assertEquals(2, preview.summary.importCount)
+        assertEquals(1, preview.summary.duplicateUserCount)
+        assertEquals(3, preview.summary.resultCount)
+    }
+
+    @Test
+    fun `cancel import clears preview without mutating visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.cancelImport()
+
+        assertNull(viewModel.importPreview.value)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `confirm import replaces entries using retained preview`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.setReplaceConfirmed(true)
+        viewModel.confirmImport()
+
+        assertEquals(imported, viewModel.entries.value)
+        assertEquals(imported, store.savedEntries.last())
+        assertNull(viewModel.importPreview.value)
+    }
+
+    @Test
+    fun `preview selection projects totals and imports only selected valid rows`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "old-pass")
+        val first = Entry(id = "first", user = "first@example.test", pass = "first-secret")
+        val second = Entry(id = "second", user = "second@example.test", pass = "second-secret")
+        val preview =
+            BackupImportPreview.fromRows(
+                rows =
+                    listOf(
+                        BackupImportRow(rowNumber = 2, entry = first),
+                        BackupImportRow(
+                            rowNumber = 3,
+                            entry = null,
+                            issue =
+                                com.copynote.app.data.BackupImportIssue(
+                                    rowNumber = 3,
+                                    column = "pass",
+                                    reason =
+                                        com.copynote.app.data.BackupImportValidationReason
+                                            .BLANK_REQUIRED_FIELD,
+                                ),
+                        ),
+                        BackupImportRow(rowNumber = 4, entry = second),
+                    ),
+                currentCount = 1,
+            )
+        val store = FakeEntryPersistence(importPreview = preview)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.CSV, merge = true)
+        val ready = viewModel.importPreview.value as ImportPreviewState.Ready
+        assertEquals(2, ready.summary.importCount)
+        assertEquals(1, ready.summary.invalidCount)
+        assertEquals(3, ready.summary.resultCount)
+
+        viewModel.toggleImportRow(2)
+        val selected = viewModel.importPreview.value as ImportPreviewState.Ready
+        assertEquals(1, selected.summary.selectedCount)
+        assertEquals(2, selected.summary.resultCount)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing, second), store.savedEntries.last())
+    }
+
+    @Test
+    fun `empty import selection leaves storage untouched`() {
+        val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
+        val store =
+            FakeEntryPersistence(
+                importPreview = BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+            )
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(Entry(id = "old", user = "old@example.test", pass = "old-pass")),
+                store = store,
+            )
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.clearImportSelection()
+        viewModel.confirmImport()
+
+        assertTrue(store.savedEntries.isEmpty())
+        assertTrue(viewModel.importPreview.value is ImportPreviewState.Ready)
+    }
+
+    @Test
+    fun `replace import requires acknowledgement before mutating storage`() {
+        val imported = Entry(id = "new", user = "new@example.test", pass = "new-secret")
+        val store =
+            FakeEntryPersistence(
+                importPreview = BackupImportPreview.fromEntries(listOf(imported), currentCount = 1)
+            )
+        val viewModel = viewModel(store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.confirmImport()
+        assertTrue(store.savedEntries.isEmpty())
+
+        viewModel.setReplaceConfirmed(true)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(imported), store.savedEntries.last())
+    }
+
+    @Test
+    fun `confirm import merges entries using retained preview`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store = FakeEntryPersistence(importedEntries = imported)
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.CSV, merge = true)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing, imported.single()), viewModel.entries.value)
+        assertEquals(listOf(existing, imported.single()), store.savedEntries.last())
+        assertNull(viewModel.importPreview.value)
+    }
+
+    @Test
+    fun `invalid preview does not save or change visible entries`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val store =
+            FakeEntryPersistence(
+                importedEntries = listOf(Entry(id = "invalid", user = " ", pass = "secret"))
+            )
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+
+        assertTrue(viewModel.importPreview.value is ImportPreviewState.Error)
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+    }
+
+    @Test
+    fun `persistence failure leaves entries intact after preview confirmation`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = listOf(Entry(id = "new", user = "new@example.test", pass = "pass"))
+        val store =
+            FailingEntryPersistence(
+                importedEntries = imported,
+                saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED),
+            )
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.setReplaceConfirmed(true)
+        viewModel.confirmImport()
+
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(viewModel.message.value?.contains("could not be saved") == true)
+    }
+
+    @Test
+    fun `manual update check exposes release notes before download`() {
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Faster account search",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val viewModel =
+            viewModel(updateGateway = FakeUpdateGateway(UpdateResult.UpdateAvailable(manifest)))
+
+        viewModel.checkForUpdates()
+
+        val state = viewModel.updateState.value
+        assertTrue(state is UpdateUiState.Available)
+        assertEquals(
+            "Faster account search",
+            (state as UpdateUiState.Available).manifest.description,
+        )
+    }
+
+    @Test
+    fun `manual update check reports no update without blocking the app`() {
+        val viewModel = viewModel(updateGateway = FakeUpdateGateway(UpdateResult.NoUpdate("1.0.3")))
+
+        viewModel.checkForUpdates()
+
+        assertEquals("You're up to date.", viewModel.message.value)
+        assertEquals(UpdateUiState.Idle, viewModel.updateState.value)
+    }
+
+    @Test
+    fun `digest failure never exposes an install action`() {
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+        val viewModel =
+            viewModel(
+                updateGateway =
+                    FakeUpdateGateway(
+                        checkResult = UpdateResult.UpdateAvailable(manifest),
+                        downloadResult =
+                            UpdateResult.DigestMismatch(manifest.sha256, "1".repeat(64)),
+                    )
+            )
+
+        viewModel.checkForUpdates()
+        viewModel.downloadUpdate()
+
+        assertTrue(viewModel.updateState.value is UpdateUiState.Failure)
+    }
+
+    @Test
+    fun `merge import appends imported rows and persists the combined list`() {
+        val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
+        val imported = Entry(id = "imported", user = "imported@example.test", pass = "pass")
+        val store = FakeEntryPersistence(importedEntries = listOf(imported))
+        val viewModel = viewModel(initialEntries = listOf(existing), store = store)
+
+        viewModel.importFrom(TestUri(), FileFormat.CSV, merge = true)
+
+        assertEquals(listOf(existing, imported), viewModel.entries.value)
+        assertEquals(listOf(existing, imported), store.savedEntries.last())
+    }
+
+    @Test
+    fun `storage failure surfaces a generic message without sensitive details`() {
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store = FailingEntryPersistence(),
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `initial storage failure surfaces a generic message without exposing the cause`() {
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                store = FailingLoadEntryPersistence(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `local read failure explains how to recover from backup`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LOCAL_READ_FAILED)
+
+        assertSafeNotice(
+            "Saved entries could not be opened. Import a YAML or CSV backup.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `local write failure explains that entries were not saved`() {
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store =
+                    FailingEntryPersistence(
+                        saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED)
+                    ),
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertSafeNotice("Entries could not be saved. Try again.", viewModel.message.value)
+    }
+
+    @Test
+    fun `backup read failure explains that another file is required`() {
+        val viewModel =
+            viewModel(
+                store =
+                    FailingEntryPersistence(
+                        importFailure = storageFailure(StorageFailureReason.BACKUP_READ_FAILED)
+                    )
+            )
+
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+
+        assertSafeNotice(
+            "The backup could not be opened. Choose another file.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `backup write failure explains that another location is required`() {
+        val viewModel =
+            viewModel(
+                store =
+                    FailingEntryPersistence(
+                        exportFailure = storageFailure(StorageFailureReason.BACKUP_WRITE_FAILED)
+                    )
+            )
+
+        viewModel.exportTo(TestUri(), FileFormat.CSV)
+
+        assertSafeNotice(
+            "The backup could not be written. Choose another location.",
+            viewModel.message.value,
+        )
+    }
+
+    @Test
+    fun `debug log export includes storage events without entry credentials`() {
+        val store = FakeEntryPersistence()
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store = store,
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+        viewModel.exportDebugLog(TestUri())
+
+        val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.contains("save requested"))
+        assertTrue(debugLog.contains("save succeeded"))
+        assertTrue(debugLog.contains("debug log export requested"))
+        assertFalse(debugLog.contains("alice@example.test"))
+        assertFalse(debugLog.contains("secret"))
+    }
+
+    @Test
+    fun `debug log export includes safe storage failure details`() {
+        val store =
+            FailingEntryPersistence(
+                saveFailure =
+                    EntryStorageException(
+                        operation = StorageOperation.SAVE,
+                        reason = StorageFailureReason.LOCAL_WRITE_FAILED,
+                        cause = IllegalStateException("filesystem write failed"),
+                    )
+            )
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store = store,
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+        viewModel.exportDebugLog(TestUri())
+
+        val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.contains("save failed"))
+        assertTrue(debugLog.contains("LOCAL_WRITE_FAILED"))
+        assertTrue(debugLog.contains("filesystem write failed"))
+        assertFalse(debugLog.contains("alice@example.test"))
+        assertFalse(debugLog.contains("secret"))
+    }
+
+    @Test
+    fun `local read failure offers the import backup recovery action`() {
+        val viewModel = failingLoadViewModel(StorageFailureReason.LOCAL_READ_FAILED)
+
+        assertEquals(
+            StorageRecoveryAction.IMPORT_BACKUP,
+            viewModel.notice.value?.action,
+        )
+        assertEquals(
+            "Saved entries could not be opened. Import a YAML or CSV backup.",
+            viewModel.notice.value?.text,
+        )
+        assertEquals("Import backup", StorageRecoveryAction.IMPORT_BACKUP.label)
+    }
+
+    @Test
+    fun `local write failure does not offer a recovery action`() {
+        val viewModel =
+            viewModel(
+                initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
+                store =
+                    FailingEntryPersistence(
+                        saveFailure = storageFailure(StorageFailureReason.LOCAL_WRITE_FAILED)
+                    ),
+            )
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals(null, viewModel.notice.value?.action)
+    }
+
+    @Test
+    fun `rapid mutations serialize writes and persist the latest snapshot`() {
+        val store = BlockingEntryPersistence()
+        val executor = Executors.newFixedThreadPool(2)
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            val viewModel =
+                EntryListViewModel(
+                    application = application,
+                    store = store,
+                    dispatcher = dispatcher,
+                    initialEntries = emptyList(),
+                )
+
+            viewModel.addEntry("first@example.test", "first secret")
+            assertTrue(store.firstWriteStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.addEntry("second@example.test", "second secret")
+            store.secondWriteStarted.await(250, TimeUnit.MILLISECONDS)
+            store.releaseFirstWrite.countDown()
+
+            assertTrue(store.allWritesFinished.await(2, TimeUnit.SECONDS))
+            assertEquals(1, store.maxActiveWrites)
+            assertEquals(viewModel.entries.value, store.savedEntries.last())
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `android view model factory can construct the view model from an application`() {
+        val constructor =
+            EntryListViewModel::class.java.constructors.singleOrNull { candidate ->
+                candidate.parameterTypes.contentEquals(arrayOf(Application::class.java))
+            }
+
+        assertNotNull(constructor)
+    }
+
+    private fun failingLoadViewModel(reason: StorageFailureReason): EntryListViewModel =
+        EntryListViewModel(
+            application = application,
+            store = FailingEntryPersistence(loadFailure = storageFailure(reason)),
+            dispatcher = Dispatchers.Unconfined,
+        )
+
+    private fun storageFailure(reason: StorageFailureReason): EntryStorageException =
+        EntryStorageException(
+            operation =
+                when (reason) {
+                    StorageFailureReason.LOCAL_READ_FAILED -> StorageOperation.LOAD
+                    StorageFailureReason.LOCAL_WRITE_FAILED -> StorageOperation.SAVE
+                    StorageFailureReason.BACKUP_READ_FAILED -> StorageOperation.BACKUP_READ
+                    StorageFailureReason.BACKUP_WRITE_FAILED -> StorageOperation.BACKUP_WRITE
+                },
+            reason = reason,
+            cause = IllegalStateException("fixture alice@example.test secret"),
+        )
+
+    private fun assertSafeNotice(expected: String, actual: String?) {
+        assertEquals(expected, actual)
+        assertFalse(actual.orEmpty().contains("alice@example.test"))
+        assertFalse(actual.orEmpty().contains("secret"))
+        assertFalse(actual.orEmpty().contains("IllegalStateException"))
+    }
+
+    private fun viewModel(
+        initialEntries: List<Entry> = emptyList(),
+        store: EntryPersistence = FakeEntryPersistence(),
+        clipboard: FakeClipboard = FakeClipboard(),
+        updateGateway: UpdateGateway? = null,
+    ): EntryListViewModel =
+        EntryListViewModel(
+            application = application,
+            store = store,
+            clipboard = clipboard,
+            dispatcher = Dispatchers.Unconfined,
+            initialEntries = initialEntries,
+            updateGateway = updateGateway,
+        )
+
+    private class FakeEntryPersistence(
+        private val importedEntries: List<Entry> = emptyList(),
+        private val importPreview: BackupImportPreview? = null,
+    ) : EntryPersistence {
+        val savedEntries = mutableListOf<List<Entry>>()
+        var exportedDebugLog: String? = null
+
+        override fun load(): List<Entry> = emptyList()
+
+        override fun save(entries: List<Entry>) {
+            savedEntries += entries
+        }
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            importPreview ?: super.previewImport(uri, format)
+
+        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) {
+            exportedDebugLog = log
+        }
+    }
+
+    private class FakeClipboard : ClipboardGateway {
+        var wasUsed = false
+
+        override fun copy(context: Context, label: String, text: String) {
+            wasUsed = true
+        }
+    }
+
+    private class FakeUpdateGateway(
+        private val checkResult: UpdateResult,
+        private val downloadResult: UpdateResult = checkResult,
+    ) : UpdateGateway {
+        override fun check(): UpdateResult = checkResult
+
+        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult = downloadResult
+    }
+
+    private class BlockingEntryPersistence : EntryPersistence {
+        val firstWriteStarted = CountDownLatch(1)
+        val secondWriteStarted = CountDownLatch(1)
+        val releaseFirstWrite = CountDownLatch(1)
+        val allWritesFinished = CountDownLatch(2)
+        val savedEntries = mutableListOf<List<Entry>>()
+        var maxActiveWrites = 0
+            private set
+
+        private val writeCount = AtomicInteger()
+        private var activeWrites = 0
+
+        override fun load(): List<Entry> = emptyList()
+
+        override fun save(entries: List<Entry>) {
+            val writeNumber =
+                synchronized(this) {
+                    activeWrites += 1
+                    maxActiveWrites = maxOf(maxActiveWrites, activeWrites)
+                    writeCount.incrementAndGet()
+                }
+            try {
+                if (writeNumber == 1) {
+                    firstWriteStarted.countDown()
+                    releaseFirstWrite.await(2, TimeUnit.SECONDS)
+                } else {
+                    secondWriteStarted.countDown()
+                }
+                synchronized(this) { savedEntries += entries.toList() }
+            } finally {
+                synchronized(this) { activeWrites -= 1 }
+                allWritesFinished.countDown()
+            }
+        }
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private class FailingEntryPersistence(
+        private val loadFailure: EntryStorageException? = null,
+        private val saveFailure: Exception? =
+            IllegalStateException("secret should not reach the UI"),
+        private val importFailure: EntryStorageException? = null,
+        private val exportFailure: EntryStorageException? = null,
+        private val importedEntries: List<Entry> = emptyList(),
+    ) : EntryPersistence {
+        var exportedDebugLog: String? = null
+
+        override fun load(): List<Entry> {
+            loadFailure?.let { throw it }
+            return emptyList()
+        }
+
+        override fun save(entries: List<Entry>) {
+            saveFailure?.let { throw it }
+        }
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
+            importFailure?.let { throw it }
+            return importedEntries
+        }
+
+        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
+            exportFailure?.let { throw it }
+        }
+
+        override fun exportDebugLog(uri: Uri, log: String) {
+            exportedDebugLog = log
+            exportFailure?.let { throw it }
+        }
+    }
+
+    private class FailingLoadEntryPersistence : EntryPersistence {
+        override fun load(): List<Entry> {
+            throw IllegalStateException("secret should not reach the UI")
+        }
+
+        override fun save(entries: List<Entry>) = Unit
+
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+        override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+}

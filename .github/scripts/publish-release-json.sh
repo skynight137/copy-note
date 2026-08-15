@@ -18,8 +18,13 @@ fi
 
 DOWNLOAD_URL="$(read_field download_url)"
 SIGNATURE_URL="$(read_field signature_download_url)"
+SHA256="$(read_field sha256)"
 if [ -z "${DOWNLOAD_URL}" ]; then
   echo "ERROR: ${RELEASE_JSON} has no download_url" >&2
+  exit 1
+fi
+if [[ ! "${SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "ERROR: ${RELEASE_JSON} has no valid lowercase sha256 digest" >&2
   exit 1
 fi
 

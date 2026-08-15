@@ -17,7 +17,7 @@ reporting an issue when possible.
 ## Reporting a vulnerability
 
 Please report security vulnerabilities privately through
-[GitHub's private vulnerability reporting](https://github.com/skynight137/base-app/security/advisories/new).
+[GitHub's private vulnerability reporting](https://github.com/skynight137/app-note/security/advisories/new).
 Do not open a public issue, pull request, or discussion for an undisclosed
 vulnerability.
 
@@ -53,3 +53,15 @@ include the affected package and version so they can be triaged appropriately.
 This policy does not grant permission to access data that does not belong to
 you, disrupt services, bypass authentication, or test production systems
 without authorization.
+
+## Local data security boundary
+
+Copy Note stores account data in an app-private SQLCipher database. The database
+passphrase is protected by an Android Keystore AES-GCM key, and Android backup
+is disabled for the database and the preferences that contain its wrapped key.
+If Keystore material is invalidated or app-private data is removed, the database
+may not be recoverable without an explicit export.
+
+YAML and CSV exports are intentionally user-selected plaintext backups because
+they support recovery and portability. Treat exported files as sensitive
+credential material and do not attach them to public bug reports.

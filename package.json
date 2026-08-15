@@ -1,5 +1,5 @@
 {
-  "name": "base-app",
+  "name": "copy-note-release-tooling",
   "private": true,
   "devDependencies": {
     "@cleyrop-org/semantic-release-backmerge": "^6.2.0",

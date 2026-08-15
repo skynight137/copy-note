@@ -1,7 +1,9 @@
 {
   "created_at": "2026-08-12T06:46:47.737Z",
-  "description": "Start building your app from this template.",
-  "download_url": "https://github.com/skynight137/base-app/releases/download/v1.0.3/base-app-1.0.3.apk",
-  "signature_download_url": "https://github.com/skynight137/base-app/releases/download/v1.0.3/base-app-1.0.3.apk.asc",
+  "description": "Copy Note 1.0.3 release.",
+  "download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
+  "signature_download_url": "https://github.com/skynight137/app-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "sha256": "68327d0ae9e06b88d76ca88c4411976ad9313a8c21ab2d98acbcbcf7500e1f91",
+  "size_bytes": 1351621,
   "version": "1.0.3"
 }

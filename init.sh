@@ -2,20 +2,6 @@
 
 set -euo pipefail
 
-# skills
-npx -y skills
-for skill in \
-  affaan-m/everything-claude-code \
-  obra/superpowers \
-  # addyosmani/agent-skills
-do
-  npx skills add "$skill" --y
-done
-
-# GH Config
-git config --global user.name "skynight137"
-git config --global user.email "103868701+skynight137@users.noreply.github.com"
-
 # ── Version config ────────────────────────────────────────────────────────────
 JAVA_MAJOR="24"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
@@ -27,6 +13,18 @@ SDK="$BIN/android-sdk"
 JAVA_HOME_DIR="$BIN/java"
 GRADLE_USER_HOME="$WORKSPACE/.gradle"   # Gradle cache dir — binary comes from gradlew
 ENV_FILE="$BIN/env.sh"
+SKILL_ROOT="$WORKSPACE/.agents/skills"
+REPLIT_SKILL_SOURCE="$WORKSPACE/.local/skills"
+REPLIT_SECONDARY_SKILL_SOURCE="$WORKSPACE/.local/secondary_skills"
+SKILL_REPOS=(
+#  "obra/superpowers"
+#  "addyosmani/agent-skills"
+  "affaan-m/everything-claude-code"
+#  "remotion-dev/skills"
+  "skynight137/agent-skills"
+  "spillwavesolutions/design-doc-mermaid" # "cathrynlavery/diagram-design"
+  "github/awesome-copilot"
+)
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 COL_GREEN="\033[0;32m"
@@ -43,16 +41,85 @@ die()  { echo -e "\n  ${COL_RED}✗ ERROR:${COL_RESET} $*\n"; exit 1; }
 
 need_cmd() { command -v "$1" &>/dev/null || die "'$1' not found — required to continue"; }
 
-# Update .agents after the output helpers are available.
-#UPDATER=".agents/scripts/update.sh"
-#if [[ -f "$UPDATER" ]]; then
-#  echo "Updating .agents..."
-#  chmod +x "$UPDATER"
-#  "$UPDATER"
-#  ok "Updated .agents"
-#else
-#  warn "Skipping .agents update — $UPDATER not found"
-#fi
+assert_non_empty_tree() {
+  local root="$1"
+  local label="$2"
+
+  [[ -n "$(find "$root" -type f -print -quit)" ]] \
+    || die "$label produced no files: $root"
+}
+
+rewrite_replit_skill_references() {
+  local root="$1"
+  local file
+
+  while IFS= read -r -d '' file; do
+    sed -i \
+      -e 's#\.local/skills#\.agents/skills/replit/skills#g' \
+      -e 's#\.local/secondary_skills#\.agents/skills/replit/secondary_skills#g' \
+      "$file"
+  done < <(
+    rg -l -0 --hidden '\.local/(skills|secondary_skills)' "$root" 2>/dev/null || true
+  )
+}
+
+install_skill_repo() {
+  local repository="$1"
+  local owner="${repository%%/*}"
+  local stage="$SKILL_STAGE/$owner"
+
+  step "Installing skills from $repository"
+  mkdir -p "$stage"
+  printf '{"name":"copy-note-skill-stage","private":true}\n' > "$stage/package.json"
+  (
+    cd "$stage"
+    npx -y skills add "$repository" --agent codex --skill '*' --yes --copy
+  )
+
+  [[ -d "$stage/.agents/skills" ]] \
+    || die "Skill installer produced no .agents/skills directory for $repository"
+  assert_non_empty_tree "$stage/.agents/skills" "$repository installer"
+
+  mkdir -p "$SKILL_ROOT/$owner"
+  rsync -a --delete "$stage/.agents/skills/" "$SKILL_ROOT/$owner/"
+  assert_non_empty_tree "$SKILL_ROOT/$owner" "$repository synchronization"
+  ok "Synchronized $repository → .agents/skills/$owner"
+}
+
+sync_replit_skill_tree() {
+  local source="$1"
+  local destination="$2"
+
+  [[ -d "$source" ]] || die "Required Replit skill source is missing: $source"
+  assert_non_empty_tree "$source" "Replit skill source"
+  mkdir -p "$destination"
+  rsync -a --delete "$source/" "$destination/"
+  assert_non_empty_tree "$destination" "Replit skill synchronization"
+  rewrite_replit_skill_references "$destination"
+  ok "Synchronized $source → $destination"
+}
+
+install_skills() {
+  local repository
+
+  need_cmd npx
+  need_cmd rsync
+  need_cmd rg
+  mkdir -p "$SKILL_ROOT"
+  SKILL_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/copy-note-skills.XXXXXX")"
+  trap 'rm -rf -- "${SKILL_STAGE:-}"' EXIT
+
+  for repository in "${SKILL_REPOS[@]}"; do
+    install_skill_repo "$repository"
+  done
+
+#  sync_replit_skill_tree \
+#    "$REPLIT_SKILL_SOURCE" \
+#    "$SKILL_ROOT/replit/skills"
+#  sync_replit_skill_tree \
+#    "$REPLIT_SECONDARY_SKILL_SOURCE" \
+#    "$SKILL_ROOT/replit/secondary_skills"
+}
 
 sdkmgr() {
   ANDROID_HOME="$SDK" \
@@ -88,12 +155,11 @@ accept_licenses() {
 # ── 0. Preflight ──────────────────────────────────────────────────────────────
 step "Preflight"
 
-need_cmd node
-need_cmd npm
 need_cmd wget
 need_cmd unzip
 need_cmd tar
 need_cmd curl
+install_skills
 
 AVAIL_GB=$(df --output=avail -BG "$WORKSPACE" | tail -1 | tr -d 'G' | xargs)
 echo "  Workspace disk: ${AVAIL_GB} GB available  (need ~5 GB)"

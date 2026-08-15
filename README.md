@@ -1,40 +1,148 @@
-# Base App
+# Copy Note
 
-Base App is a minimal Android Compose starter template with a built-in release
-update check. It is designed to be copied and adapted for a new application.
+Copy Note is a private, offline Android app for keeping account details
+available when you need to copy them quickly. Entries can be searched, pinned,
+edited, copied one field at a time, and backed up through YAML or CSV files.
 
-## What is included
+> Copy Note stores data locally. It does not provide cloud sync or an online
+> account service.
 
-- A neutral Jetpack Compose starter screen
-- Semantic-versioned release metadata
-- An HTTPS update manifest checker
-- Visible loading, current, available, and error states
-- Generic semantic-release automation
-- Crowdin synchronization for Android strings
+## Features
 
-## Build locally
+- Add, edit, and delete entries without preparing an import file.
+- Search account numbers or usernames by prefix. The local index keeps searches
+  bounded and responsive for large collections.
+- Pin important entries to the Quick access panel without changing their
+  position in the main list.
+- Copy usernames or passwords with one tap.
+- Mask passwords until they are explicitly revealed.
+- Use the Quick access panel to keep frequently switched accounts together.
+  Pin each account once with the pin button, then tap **Open** to jump to it or
+  **User**/**Pass** to copy credentials without searching. Opening an account
+  clears the search, goes to its position, and shows surrounding rows so you
+  can continue to the next account. The panel stays at the top of the screen
+  and marks the account most recently used.
+- Import YAML or CSV files with replace or merge behavior.
+- Export YAML or CSV files through Android's file picker.
+- Export a credential-free app log for troubleshooting through the labeled
+  **Export app log** action.
+- Keep entries in app-private local data between app launches.
 
-The repository-managed toolchain is installed by `init.sh`:
+## Security and privacy
+
+- Entries remain in app-private local storage.
+- Internal storage uses an app-private indexed SQLCipher database. Its database
+  passphrase is wrapped by an Android Keystore key and is never stored in
+  plaintext preferences. Existing `accounts.db` data is migrated in place only
+  after row verification, with a temporary recovery copy retained during the
+  replacement.
+- If Android Keystore key material is invalidated or the app is uninstalled,
+  encrypted local data may be unrecoverable. Export a YAML or CSV backup before
+  making device or app-data changes.
+- Copied usernames and passwords are marked as sensitive clipboard content so
+  Android can suppress them from clipboard previews and history where supported.
+- YAML and CSV files explicitly exported by the user are plaintext backups.
+- Copy Note does not send entries to a server or log credential values. The
+  optional app log contains event metadata and sanitized error details only.
+
+## Troubleshooting local storage
+
+- Restarting the app is safe and does not reset or replace local data.
+- If local entries cannot be opened, use the **Import backup** action and choose
+  a YAML or CSV backup.
+- If the Android Keystore key is lost or invalidated, the encrypted local
+  database cannot be regenerated safely. Restore from an explicit backup
+  instead; the app will not silently replace the database key.
+- Exported YAML and CSV files are plaintext. Protect them like any other
+  credential backup.
+- If support asks for diagnostics, use **Export app log** in the top bar and
+  share only the resulting log file.
+- Clearing app data or uninstalling the app removes the app-private entries.
+
+## Requirements
+
+For users:
+
+- Android 8.0 or newer (API 26+).
+
+For development:
+
+- JDK 24.
+- Android SDK platform 37.
+- Android SDK Build Tools installed and available to Gradle.
+- Node.js and npm for release tooling.
+
+## Build and run
+
+Clone the repository and build the debug APK:
 
 ```bash
-./init.sh
 source .bin/env.sh
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+./gradlew :app:assembleDebug
 ```
 
-## Configure a copied project
+The debug APK is written to:
 
-See [docs/releasing.md](docs/releasing.md) for the values to change when
-adapting this template, including the application ID, update manifest URL,
-repository ownership, Crowdin project, and signing configuration.
+```text
+app/build/outputs/apk/debug/CopyNote-debug.apk
+```
 
-## Documentation
+The debug application ID is `com.copynote.app.debug`. Install it from Android
+Studio or with a connected device:
 
-- [Documentation index](docs/README.md)
-- [Release configuration](docs/releasing.md)
-- [Contribution guidelines](CONTRIBUTING.md)
+```bash
+./gradlew :app:installDebug
+```
+
+Development Gradle commands use the persistent daemon for faster repeat runs.
+
+## Verification
+
+Run the unit tests, Android lint, and debug build together:
+
+```bash
+source .bin/env.sh
+./gradlew check :app:assembleDebug
+```
+
+The test suite covers:
+
+- YAML and CSV round trips.
+- App-private local storage persistence.
+- Entry ordering, search, copy state, import, and persistence transitions.
+- Add, edit, delete, and Android ViewModel construction behavior.
+
+## Releases
+
+Releases use Conventional Commits and semantic-release:
+
+```text
+dev  ──> prerelease
+main ──> stable release
+```
+
+The release pipeline:
+
+1. Calculates the next version from commit messages.
+2. Updates the Android version and changelog.
+3. Builds and signs `CopyNote-<version>.apk`.
+4. Publishes the APK, detached signature, and release metadata.
+
+Release builds require the configured Android signing keystore and release
+secrets. See [docs/releasing.md](docs/releasing.md) for the complete release
+process and local verification commands.
+
+Published builds are available from the
+[GitHub Releases page](https://github.com/skynight137/app-note/releases).
+
+## Contributing
+
+Development happens on the `dev` branch. For substantial changes, open an issue
+before implementation, keep commits focused, use Conventional Commit messages,
+and include tests and verification details in the pull request.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution guidelines.
 
 ## License
 
-Base App is distributed under the [GNU General Public License v3.0](LICENSE).
-See [NOTICE](NOTICE) for additional origin-identification terms.
+See [LICENSE](LICENSE).

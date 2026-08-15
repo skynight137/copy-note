@@ -130,10 +130,11 @@ node_modules/
 local.properties
 
 .cxx
-AGENT.md
-to-do.txt
 
-.agents/
+# Local skills specific to this project
+.agents/skills/project/
+# Generated skill trees are fully managed by init.sh and never committed.
+.agents/skills
 .bin
 skills-lock.json
 attached_assets/

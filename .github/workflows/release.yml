@@ -85,5 +85,5 @@ jobs:
         if: steps.release.outputs.new_release_published == 'true'
         uses: actions/attest-build-provenance@v2
         with:
-          subject-name: 'Base App ${{ steps.release.outputs.new_release_git_tag }}'
-          subject-path: app/build/outputs/apk/release/base-app-*.apk
+          subject-name: 'Copy Note ${{ steps.release.outputs.new_release_git_tag }}'
+          subject-path: app/build/outputs/apk/release/CopyNote-*.apk

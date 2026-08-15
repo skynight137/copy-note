@@ -1,6 +1,6 @@
 # Contribution guidelines
 
-This document describes how to contribute to Base App.
+This document describes how to contribute to Copy Note.
 
 ## How to contribute
 
@@ -11,4 +11,4 @@ This document describes how to contribute to Base App.
 4. Submit a pull request to the `dev` branch with tests and verification details.
 5. Maintainers will review the change before it is merged.
 
-Thank you for contributing to Base App.
+Thank you for contributing to Copy Note.

@@ -16,5 +16,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "base-app"
+rootProject.name = "CopyNote"
 include(":app")
