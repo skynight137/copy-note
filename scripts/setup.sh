@@ -14,6 +14,7 @@ SDK="$BIN/android-sdk"
 JAVA_HOME_DIR="$BIN/java"
 GRADLE_USER_HOME="$WORKSPACE/.gradle"   # Gradle cache dir — binary comes from gradlew
 ENV_FILE="$BIN/env.sh"
+SETUP_MAX_PARALLEL="${SETUP_MAX_PARALLEL:-4}"
 SKILL_ROOT="$WORKSPACE/.agents/skills"
 REPLIT_SKILL_SOURCE="$WORKSPACE/.local/skills"
 REPLIT_SECONDARY_SKILL_SOURCE="$WORKSPACE/.local/secondary_skills"
@@ -41,6 +42,22 @@ warn() { echo -e "  ${COL_YELLOW}⚠${COL_RESET}  $*"; }
 die()  { echo -e "\n  ${COL_RED}✗ ERROR:${COL_RESET} $*\n"; exit 1; }
 
 need_cmd() { command -v "$1" &>/dev/null || die "'$1' not found — required to continue"; }
+
+wait_for_jobs() {
+  local context="$1"
+  shift
+  local failed=0
+  local pid
+
+  # Wait for every job so one failure does not leave sibling downloads running.
+  for pid in "$@"; do
+    if ! wait "$pid"; then
+      failed=1
+    fi
+  done
+
+  (( failed == 0 )) || die "$context failed"
+}
 
 assert_non_empty_tree() {
   local root="$1"
@@ -110,9 +127,23 @@ install_skills() {
   SKILL_STAGE="$(mktemp -d "${TMPDIR:-/tmp}/copy-note-skills.XXXXXX")"
   trap 'rm -rf -- "${SKILL_STAGE:-}"' EXIT
 
+  [[ "$SETUP_MAX_PARALLEL" =~ ^[1-9][0-9]*$ ]] \
+    || die "SETUP_MAX_PARALLEL must be a positive integer"
+
+  local -a pids=()
   for repository in "${SKILL_REPOS[@]}"; do
-    install_skill_repo "$repository"
+    install_skill_repo "$repository" &
+    pids+=("$!")
+
+    # Keep concurrent npx processes bounded so setup is faster without
+    # overwhelming the workspace or npm cache.
+    if ((${#pids[@]} >= SETUP_MAX_PARALLEL)); then
+      wait_for_jobs "Parallel skill installation" "${pids[@]}"
+      pids=()
+    fi
   done
+
+  ((${#pids[@]} == 0)) || wait_for_jobs "Parallel skill installation" "${pids[@]}"
 
 #  sync_replit_skill_tree \
 #    "$REPLIT_SKILL_SOURCE" \
@@ -153,6 +184,60 @@ accept_licenses() {
   ok "Licenses accepted"
 }
 
+install_cmdline_tools() {
+  if [[ -x "$SDK/cmdline-tools/bin/sdkmanager" ]]; then
+    skip "cmdline-tools"
+    return
+  fi
+
+  TMP_ZIP="$BIN/_cmdline-tools.zip"
+  TMP_DIR="$BIN/_cmdline-tools-extract"
+  echo "  Downloading cmdline-tools..."
+  wget -q --show-progress -O "$TMP_ZIP" "$CMDLINE_TOOLS_URL" \
+    || die "cmdline-tools download failed"
+  echo "  Extracting cmdline-tools..."
+  mkdir -p "$TMP_DIR"
+  unzip -q "$TMP_ZIP" -d "$TMP_DIR"
+  # zip unpacks to cmdline-tools/ — move into SDK root
+  mv "$TMP_DIR/cmdline-tools" "$SDK/cmdline-tools"
+  rm -rf "$TMP_DIR" "$TMP_ZIP"
+  chmod +x "$SDK/cmdline-tools/bin/sdkmanager"
+  ok "cmdline-tools installed → $SDK/cmdline-tools"
+}
+
+install_java() {
+  if [[ -x "$JAVA_HOME_DIR/bin/java" ]]; then
+    INSTALLED_JAVA=$("$JAVA_HOME_DIR/bin/java" -version 2>&1 | head -1)
+    skip "Java — $INSTALLED_JAVA"
+    return
+  fi
+
+  TMP_TGZ="$BIN/_jdk24.tar.gz"
+  TMP_DIR="$BIN/_jdk24-extract"
+
+  echo "  Downloading Eclipse Temurin JDK $JAVA_MAJOR (latest GA)..."
+
+  # Follow redirects — Adoptium API returns the actual latest GA release
+  wget -q --show-progress -L \
+    --header="Accept: application/octet-stream" \
+    "https://api.adoptium.net/v3/binary/latest/${JAVA_MAJOR}/ga/linux/x64/jdk/hotspot/normal/eclipse" \
+    -O "$TMP_TGZ" \
+    || die "JDK $JAVA_MAJOR download failed. Check https://adoptium.net for manual download."
+
+  echo "  Extracting Java..."
+  mkdir -p "$TMP_DIR"
+  tar -xzf "$TMP_TGZ" -C "$TMP_DIR"
+
+  # Temurin extracts to jdk-24.x.x+y/ — move contents into .bin/java/
+  EXTRACTED=$(ls "$TMP_DIR")
+  [[ -n "$EXTRACTED" ]] || die "JDK extraction produced empty directory"
+  mv "$TMP_DIR/$EXTRACTED"/* "$JAVA_HOME_DIR/"
+  rm -rf "$TMP_DIR" "$TMP_TGZ"
+
+  JAVA_VER=$("$JAVA_HOME_DIR/bin/java" -version 2>&1 | head -1)
+  ok "Java installed → $JAVA_HOME_DIR  ($JAVA_VER)"
+}
+
 # ── 0. Preflight ──────────────────────────────────────────────────────────────
 step "Preflight"
 
@@ -173,59 +258,13 @@ step "Creating .bin directory tree"
 mkdir -p "$SDK" "$JAVA_HOME_DIR" "$GRADLE_USER_HOME"
 ok "Created: $BIN/{android-sdk, java, gradle-home}"
 
-# ── 3. Android cmdline-tools (sdkmanager) ─────────────────────────────────────
-step "Android cmdline-tools"
-
-if [[ -x "$SDK/cmdline-tools/bin/sdkmanager" ]]; then
-  skip "cmdline-tools"
-else
-  TMP_ZIP="$BIN/_cmdline-tools.zip"
-  TMP_DIR="$BIN/_cmdline-tools-extract"
-  echo "  Downloading cmdline-tools..."
-  wget -q --show-progress -O "$TMP_ZIP" "$CMDLINE_TOOLS_URL" \
-    || die "cmdline-tools download failed"
-  echo "  Extracting..."
-  mkdir -p "$TMP_DIR"
-  unzip -q "$TMP_ZIP" -d "$TMP_DIR"
-  # zip unpacks to cmdline-tools/ — move into SDK root
-  mv "$TMP_DIR/cmdline-tools" "$SDK/cmdline-tools"
-  rm -rf "$TMP_DIR" "$TMP_ZIP"
-  chmod +x "$SDK/cmdline-tools/bin/sdkmanager"
-  ok "cmdline-tools installed → $SDK/cmdline-tools"
-fi
-
-# ── 4. Java 24 (Eclipse Temurin) — must be installed BEFORE sdkmanager calls ──
-step "Java $JAVA_MAJOR (Eclipse Temurin LTS)"
-
-if [[ -x "$JAVA_HOME_DIR/bin/java" ]]; then
-  INSTALLED_JAVA=$("$JAVA_HOME_DIR/bin/java" -version 2>&1 | head -1)
-  skip "Java — $INSTALLED_JAVA"
-else
-  TMP_TGZ="$BIN/_jdk24.tar.gz"
-  TMP_DIR="$BIN/_jdk24-extract"
-
-  echo "  Downloading Eclipse Temurin JDK $JAVA_MAJOR (latest GA)..."
-
-  # Follow redirects — Adoptium API returns the actual latest GA release
-  wget -q --show-progress -L \
-    --header="Accept: application/octet-stream" \
-    "https://api.adoptium.net/v3/binary/latest/${JAVA_MAJOR}/ga/linux/x64/jdk/hotspot/normal/eclipse" \
-    -O "$TMP_TGZ" \
-    || die "JDK $JAVA_MAJOR download failed. Check https://adoptium.net for manual download."
-
-  echo "  Extracting..."
-  mkdir -p "$TMP_DIR"
-  tar -xzf "$TMP_TGZ" -C "$TMP_DIR"
-
-  # Temurin extracts to jdk-24.x.x+y/ — move contents into .bin/java/
-  EXTRACTED=$(ls "$TMP_DIR")
-  [[ -n "$EXTRACTED" ]] || die "JDK extraction produced empty directory"
-  mv "$TMP_DIR/$EXTRACTED"/* "$JAVA_HOME_DIR/"
-  rm -rf "$TMP_DIR" "$TMP_TGZ"
-
-  JAVA_VER=$("$JAVA_HOME_DIR/bin/java" -version 2>&1 | head -1)
-  ok "Java installed → $JAVA_HOME_DIR  ($JAVA_VER)"
-fi
+# ── 3–4. Android cmdline-tools and Java — independent downloads ──────────────
+step "Android cmdline-tools and Java prerequisites"
+install_cmdline_tools &
+cmdline_tools_pid=$!
+install_java &
+java_pid=$!
+wait_for_jobs "Android prerequisite installation" "$cmdline_tools_pid" "$java_pid"
 
 # ── 5. SDK licenses ───────────────────────────────────────────────────────────
 step "SDK licenses"
