@@ -982,6 +982,7 @@ class EntryListViewModelTest {
         private val exportFailure: EntryStorageException? = null,
         private val importedEntries: List<Entry> = emptyList(),
     ) : EntryPersistence {
+        val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
 
         override fun load(): List<Entry> {

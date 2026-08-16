@@ -405,8 +405,11 @@ class EntryListViewModel(
             return it
         }
         val entry = Entry(user = user.trim(), pass = pass)
-        updateRows { rows -> rows + entry }
-        persistMutation("save") { accountRepository.save(entry) }
+        persistMutation(
+            operation = "save",
+            action = { accountRepository.save(entry) },
+            onSuccess = { updateRows { rows -> rows + entry } },
+        )
         return ValidationResult.Success
     }
 
@@ -418,27 +421,43 @@ class EntryListViewModel(
         }
         val existing = findEntry(id) ?: return ValidationResult.Success
         val updated = existing.copy(user = user.trim(), pass = pass)
-        updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-        replacePinnedEntry(updated)
-        persistMutation("save") { accountRepository.save(updated) }
+        persistMutation(
+            operation = "save",
+            action = { accountRepository.save(updated) },
+            onSuccess = {
+                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+                replacePinnedEntry(updated)
+            },
+        )
         return ValidationResult.Success
     }
 
     fun deleteEntry(id: String) {
         recordDebug("delete entry requested")
         if (findEntry(id) == null) return
-        updateRows { rows -> rows.filterNot { it.id == id } }
-        removePinnedEntry(id)
-        persistMutation("delete") { accountRepository.delete(id) }
+        persistMutation(
+            operation = "delete",
+            action = { accountRepository.delete(id) },
+            onSuccess = {
+                updateRows { rows -> rows.filterNot { it.id == id } }
+                removePinnedEntry(id)
+            },
+        )
     }
 
     fun togglePin(id: String) {
         recordDebug("toggle pin requested")
         val entry = findEntry(id) ?: return
         val pinned = !entry.pinned
-        updateRows { rows -> rows.map { if (it.id == id) it.copy(pinned = pinned) else it } }
-        replacePinnedEntry(entry.copy(pinned = pinned))
-        persistMutation("set pin") { accountRepository.setPinned(id, pinned) }
+        val updated = entry.copy(pinned = pinned)
+        persistMutation(
+            operation = "set pin",
+            action = { accountRepository.setPinned(id, pinned) },
+            onSuccess = {
+                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+                replacePinnedEntry(updated)
+            },
+        )
     }
 
     fun copyUser(id: String, context: Context) = copyField(id, context) { it.user }
@@ -455,10 +474,15 @@ class EntryListViewModel(
         clipboard.copy(context, "copy-note", field(entry))
         val now = System.currentTimeMillis()
         val updated = entry.copy(lastUsedAt = now)
-        updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-        replacePinnedEntry(updated)
-        persistMutation("mark used") { accountRepository.markUsed(id, now) }
-        setNotice(StorageNotice("Copied"))
+        persistMutation(
+            operation = "mark used",
+            action = { accountRepository.markUsed(id, now) },
+            onSuccess = {
+                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
+                replacePinnedEntry(updated)
+                setNotice(StorageNotice("Copied"))
+            },
+        )
     }
 
     fun clearMessage() {
@@ -781,13 +805,18 @@ class EntryListViewModel(
         _pinnedEntries.value = _pinnedEntries.value.filterNot { it.id == id }
     }
 
-    private fun persistMutation(operation: String, action: () -> Unit) {
+    private fun persistMutation(
+        operation: String,
+        action: () -> Unit,
+        onSuccess: () -> Unit,
+    ) {
         recordDebug("$operation requested")
         viewModelScope.launch(dispatcher) {
             try {
                 mutationMutex.withLock {
                     recordDebug("$operation started")
                     action()
+                    onSuccess()
                     recordDebug("$operation succeeded")
                 }
             } catch (error: CancellationException) {

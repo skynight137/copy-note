@@ -58,44 +58,54 @@ internal class LegacyAccountRepository(
 
     override fun save(entry: Entry) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == entry.id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == entry.id }
         if (index >= 0) {
-            current[index] = entry
+            updated[index] = entry
         } else {
-            ensureCanGrow(current.size, 1)
-            current += entry
+            ensureCanGrow(updated.size, 1)
+            updated += entry
         }
-        store.save(current)
+        store.save(updated)
+        entries = updated
     }
 
     override fun delete(id: String) {
         val current = currentEntries()
-        if (current.removeAll { it.id == id }) store.save(current)
+        val updated = current.toMutableList()
+        if (updated.removeAll { it.id == id }) {
+            store.save(updated)
+            entries = updated
+        }
     }
 
     override fun setPinned(id: String, pinned: Boolean) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == id }
         if (index >= 0) {
-            current[index] = current[index].copy(pinned = pinned)
-            store.save(current)
+            updated[index] = updated[index].copy(pinned = pinned)
+            store.save(updated)
+            entries = updated
         }
     }
 
     override fun markUsed(id: String, timestamp: Long) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == id }
         if (index >= 0) {
-            current[index] = current[index].copy(lastUsedAt = timestamp)
-            store.save(current)
+            updated[index] = updated[index].copy(lastUsedAt = timestamp)
+            store.save(updated)
+            entries = updated
         }
     }
 
     override fun replaceAll(entries: Sequence<Entry>): Int {
         val replacement = entries.toList()
         ensureWithinGrowthBoundary(replacement)
-        this.entries = replacement.toMutableList()
         store.save(replacement)
+        this.entries = replacement.toMutableList()
         return replacement.size
     }
 
@@ -104,8 +114,9 @@ internal class LegacyAccountRepository(
         if (imported.isEmpty()) return 0
         val current = currentEntries()
         ensureCanGrow(current.size, imported.size)
-        current.addAll(imported)
-        store.save(current)
+        val updated = current.toMutableList().apply { addAll(imported) }
+        store.save(updated)
+        this.entries = updated
         return imported.size
     }
 
