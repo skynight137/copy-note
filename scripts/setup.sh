@@ -7,7 +7,8 @@ JAVA_MAJOR="24"
 CMDLINE_TOOLS_URL="https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip"
 
 # ── Paths ─────────────────────────────────────────────────────────────────────
-WORKSPACE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+WORKSPACE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$WORKSPACE"
 BIN="$WORKSPACE/.bin"
 SDK="$BIN/android-sdk"
 JAVA_HOME_DIR="$BIN/java"
@@ -167,12 +168,12 @@ echo "  Workspace disk: ${AVAIL_GB} GB available  (need ~5 GB)"
 
 ok "Preflight passed"
 
-# ── 2. Directories ────────────────────────────────────────────────────────────
+# ── 2. Directories ───────────────────────────────────────────────────────────
 step "Creating .bin directory tree"
 mkdir -p "$SDK" "$JAVA_HOME_DIR" "$GRADLE_USER_HOME"
 ok "Created: $BIN/{android-sdk, java, gradle-home}"
 
-# ── 3. Android cmdline-tools (sdkmanager) ────────────────────────────────────
+# ── 3. Android cmdline-tools (sdkmanager) ─────────────────────────────────────
 step "Android cmdline-tools"
 
 if [[ -x "$SDK/cmdline-tools/bin/sdkmanager" ]]; then
@@ -233,7 +234,6 @@ ok "Licenses accepted"
 
 # ── 6. SDK packages via sdkmanager ────────────────────────────────────────────
 step "Android SDK packages"
-
 install_sdk_pkg() {
   local pkg="$1"
   local check_path="$2"   # relative to SDK root — used to detect existing install
@@ -258,9 +258,7 @@ install_sdk_pkg() {
 
 install_sdk_pkg "platform-tools"      "platform-tools/adb"              "platform-tools"
 
-
-
-# ── 7. Write env.sh ────────────────────────────────────────────────────────────
+# ── 7. Write env.sh ───────────────────────────────────────────────────────────
 step "Writing env file"
 
 cat > "$ENV_FILE" <<EOF
@@ -280,7 +278,7 @@ ok "env.sh written → $ENV_FILE"
 # ── 8. Write local.properties ─────────────────────────────────────────────────
 step "Writing local.properties"
 
-cat > "local.properties" <<EOF
+cat > "$WORKSPACE/local.properties" <<EOF
 sdk.dir=$SDK
 EOF
 

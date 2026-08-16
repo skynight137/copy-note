@@ -253,7 +253,7 @@ npm ci
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
-bash -n init.sh .github/scripts/*.sh
+bash -n scripts/setup.sh .github/scripts/*.sh
 ```
 
 To validate release planning without publishing or changing the repository:

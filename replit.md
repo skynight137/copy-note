@@ -15,7 +15,7 @@ in their canonical documents instead of duplicating them here.
 
 ## Skill bootstrap
 
-[[init.sh]] installs external skill repositories by owner under
+[[scripts/setup.sh]] installs external skill repositories by owner under
 `.agents/skills/<owner>` and organizes the existing Replit trees under
 `.agents/skills/replit/skills` and `.agents/skills/replit/secondary_skills`.
 References in the copied Replit tree are normalized to those destinations;

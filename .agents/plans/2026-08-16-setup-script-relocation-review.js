@@ -2,15 +2,23 @@ const PLAN_ROOT = ".agents/plans";
 const DATE = "2026-08-16";
 const SLUG = "setup-script-relocation-review";
 const MODE = "sequential";
-const DONE_IDS = [];
-const FINAL_DONE = false;
+const DONE_IDS = [
+  "01-reference-inventory",
+  "02-correctness",
+  "03-readability",
+  "04-architecture",
+  "05-security",
+  "06-performance",
+  "07-implementation-plan",
+];
+const FINAL_DONE = true;
 
 const PROJECT_CONTEXT = `
 ## Project context
 Repository: CopyNote Android application.
 Stack: Kotlin, Gradle Kotlin DSL, Jetpack Compose, JVM unit tests, Node semantic-release tooling.
 Branch: dev.
-Current commit: ff24daa3b9c2067b1d652b26a7ac836823a324a2.
+Current commit: 93c195e.
 Toolchain: source .bin/env.sh before Java/Android/Gradle verification.
 Canonical context: replit.md, README.md, docs/releasing.md, and .replit.
 Requested change: move the repository bootstrap script from init.sh to scripts/setup.sh,
