@@ -487,7 +487,8 @@ class EntryListViewModel(
                     is UpdateResult.UpdateAvailable -> {
                         _updateState.value = UpdateUiState.Available(result.manifest)
                     }
-                    is UpdateResult.MetadataFailure -> setUpdateFailure(result.message)
+                    is UpdateResult.MetadataFailure ->
+                        setUpdateFailure(result.message, result.kind)
                     else -> setUpdateFailure("The update could not be checked.")
                 }
             } catch (error: CancellationException) {
@@ -821,8 +822,11 @@ class EntryListViewModel(
             else -> StorageNotice(STORAGE_ERROR_MESSAGE)
         }
 
-    private fun setUpdateFailure(message: String) {
-        _updateState.value = UpdateUiState.Failure(message)
+    private fun setUpdateFailure(
+        message: String,
+        metadataFailureKind: com.copynote.app.update.MetadataFailureKind? = null,
+    ) {
+        _updateState.value = UpdateUiState.Failure(message, metadataFailureKind)
         setNotice(StorageNotice(message))
     }
 
