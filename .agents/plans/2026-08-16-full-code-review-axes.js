@@ -32,6 +32,7 @@ const DONE_IDS = [
   "04-infrastructure",
   "05-library-hygiene",
   "06-security",
+  "07-data-integrity-concurrency",
 ];
 const FINAL_DONE = false;
 

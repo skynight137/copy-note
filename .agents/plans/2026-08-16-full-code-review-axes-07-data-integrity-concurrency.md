@@ -30,10 +30,10 @@ Primary evidence came from:
 
 ### Required
 
-1. **Required — bulk import/replace operations are not transactionally atomic at the repository boundary.**
-   - Evidence: `SQLiteAccountRepository.replaceAll()` and `appendAll()` are invoked from `EntryListViewModel.confirmImport()` and `importFrom()` while the ViewModel holds `mutationMutex`, but the repository methods themselves are not shown to wrap the entire multi-row mutation in one explicit transaction. The same pattern exists for `save()`, `delete()`, `setPinned()`, and `markUsed()` in `SQLiteAccountRepository.kt`.
-   - Risk: a process kill, exception, or concurrent reader between row-level operations can expose partially imported/replaced state, duplicate IDs, or mixed old/new rows.
-   - Remedy: make each write path in the repository explicitly transactional at the database layer, with one commit/rollback boundary per logical mutation. For bulk replace/import, write to a staging table or clear-and-insert within a single transaction, then verify row counts before commit.
+1. **Optional/Consider — repository write atomicity is explicit for bulk/save paths but not uniform across single-row mutations.**
+   - Evidence: `SQLiteAccountRepository.save()`, `replaceAll()`, and `appendAll()` already wrap their database work in explicit `beginTransaction()` / `setTransactionSuccessful()` / `endTransaction()` blocks (`SQLiteAccountRepository.kt:96-162`). `delete()`, `setPinned()`, and `markUsed()` instead rely on one autocommit `DELETE` or `UPDATE` statement (`SQLiteAccountRepository.kt:111-125, 291-296`) and do not check affected-row counts.
+   - Risk: the bulk import/replace paths are not exposed to row-by-row partial commits as previously stated. The remaining concern is that a stale or concurrently changed ID can be reported as a successful single-row mutation even when no row was affected, which makes retries and ViewModel state reconciliation less explicit.
+   - Remedy: document the single-statement atomicity contract and return/check affected-row counts, or route all repository mutations through a small transaction/result helper that distinguishes “updated”, “missing”, and “rolled back”.
 
 2. **Required — migration recovery depends on file moves without an explicit lock/ownership model.**
    - Evidence: `AccountDatabase.open()` performs plaintext-to-encrypted migration with `Files.move(...)` between `source`, `recovery`, and `temporary`; `ensureMigrated()` then imports legacy rows inside a DB transaction. The open path also conditionally deletes the recovery file after opening the database.
@@ -45,10 +45,10 @@ Primary evidence came from:
    - Risk: a preview can report duplicates while the eventual import writes them anyway, or a later repository change can silently alter duplicate ordering/selection.
    - Remedy: move duplicate policy into the repository contract and return an explicit import result that names kept/rejected rows. Make the commit path validate the same invariants as preview, rather than relying on UI-side counting.
 
-4. **Required — cancellation/stale-generation protection exists for paging, but not for all mutation side effects.**
-   - Evidence: `EntryListViewModel` uses `requestGeneration`, `pageJob?.cancel()`, and `mutationMutex` around import/replace flows, yet mutation helpers update in-memory rows immediately before persistence (`updateRows { ... }` followed by `persistMutation(...)`). If persistence fails, the optimistic state is not obviously rolled back in the shown code, and there is no evidence of retry or compensating refresh in the mutation path.
-   - Risk: concurrent ViewModel events can leave the UI showing committed changes that never persisted, or can overwrite a newer state with an older optimistic snapshot.
-   - Remedy: treat persistence as the source of truth for destructive writes. Either update in-memory state only after a successful commit, or capture and restore the prior snapshot on failure; then force a fresh page reload after any failed mutation.
+4. **Required — direct import bypasses the mutation lock, and optimistic single-row mutations have no failure reconciliation.**
+   - Evidence: `EntryListViewModel.confirmImport()` wraps `appendAll()` / `replaceAll()` in `mutationMutex` (`EntryListViewModel.kt:579-603`), but the direct `importFrom()` path calls those same repository mutations without the mutex (`EntryListViewModel.kt:620-640`). Separately, `addEntry()`, `updateEntry()`, `deleteEntry()`, `togglePin()`, and copy timestamp updates call `updateRows { ... }` before asynchronously invoking `persistMutation(...)` (`EntryListViewModel.kt:401-460, 766-807`); `handleStorageFailure()` reports the error but does not restore the prior snapshot or reload from storage.
+   - Risk: a direct import can overlap with a queued save/delete/pin/last-used mutation, while a failed optimistic mutation can leave the UI and pinned list displaying a change that never committed.
+   - Remedy: put every repository write, including direct import, behind the same mutation coordinator. Treat persistence as the source of truth for destructive writes: update in-memory state after a successful commit, or capture/restore the prior snapshot and force a fresh page reload after failure.
 
 ### Optional/Consider
 
@@ -90,7 +90,7 @@ Completed source review against the current tree and corroborated behavior in th
 ## Remaining risks
 
 - The repository may contain additional invariants in uninspected helper classes or test fixtures that could narrow or eliminate some of the above risks.
-- If the unresolved repository methods (`save`, `delete`, `replaceAll`, `appendAll`, `setPinned`, `markUsed`) already wrap transactions in omitted lines or helpers, the atomicity concern should be downgraded after checking the full implementations.
+- The bulk/save transaction claim was downgraded after checking the complete implementations; the remaining repository concern is the less explicit single-row mutation result contract.
 - The ViewModel’s optimistic-update behavior may be intentionally paired with an immediate refresh elsewhere; if so, failure rollback risk should be re-evaluated against the complete mutation helpers.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-full-code-review-axes-07-data-integrity-concurrency.md
