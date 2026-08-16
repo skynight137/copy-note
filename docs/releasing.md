@@ -195,7 +195,10 @@ unzip -lv app/build/outputs/apk/release/CopyNote-release.apk \
 Use Conventional Commits. `feat:` creates a minor release, `fix:` creates a
 patch release, and breaking-change markers create a major release. Docs,
 style, test, and chore commits do not create a release unless the release
-configuration explicitly says otherwise.
+configuration explicitly says otherwise. Keep the Conventional Commits preset
+on the 9.x line while `@semantic-release/release-notes-generator` remains at
+14.1.0, because that generator version is only compatible with the 9.x preset
+line used by this repository.
 
 Semantic-release:
 
@@ -255,7 +258,7 @@ Run the repository-managed toolchain before opening a release pull request:
 ```bash
 source .bin/env.sh 2>/dev/null || true
 ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
-npm ci
+npm ci --include=dev
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
@@ -267,6 +270,11 @@ To validate release planning without publishing or changing the repository:
 ```bash
 npx semantic-release --dry-run --no-ci
 ```
+
+The full dry-run path still requires the CI-provided GitHub authentication
+available in the release workflow. Locally, the generator probe can verify
+changelog rendering and release-note output without publishing anything or
+depending on authenticated release access.
 
 For a real signed preparation test, configure the release secrets in the
 environment, source `.bin/env.sh`, and run:
