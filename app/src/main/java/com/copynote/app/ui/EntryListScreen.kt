@@ -41,7 +41,6 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 
@@ -169,13 +168,11 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
 
     LaunchedEffect(listState, visible.size, page.hasNext, page.isLoading) {
         if (!page.hasNext || page.isLoading || visible.isEmpty()) return@LaunchedEffect
-        snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }
-            .map { lastVisibleIndex ->
-                shouldPrefetchNextPage(
-                    lastVisibleIndex = lastVisibleIndex,
+        snapshotFlow {
+                isWithinPrefetchBoundary(
+                    lastVisibleIndex =
+                        listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
                     rowCount = visible.size,
-                    hasNext = page.hasNext,
-                    isLoading = page.isLoading,
                 )
             }
             .distinctUntilChanged()
