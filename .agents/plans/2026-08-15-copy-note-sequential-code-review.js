@@ -20,6 +20,8 @@ const DONE_IDS = [
   "06-security",
   "07-data-concurrency",
   "08-observability",
+  "09-maintainability",
+  "10-readability",
 ];
 const FINAL_DONE = false;
 
@@ -32,13 +34,13 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD 0994f95 on branch
-chore/sequential-code-review. The branch contains the resumable review
-dispatcher, the reconciled plan, and historical axis result files from prior
-review handoffs. The tracked working tree is clean; .bin/ is generated and
-ignored, and the addyosmani skill repository entry in init.sh is already
-committed and is part of the current checkout. Review the whole app and
-repository contracts,
+Review scope: the complete current checkout at HEAD 4c0d197 plus the current
+working-tree diff on branch chore/sequential-code-review. The branch contains
+the resumable review dispatcher, the reconciled plan, and historical axis result
+files from prior review handoffs. The working tree currently has one
+uncommitted init.sh skill-bootstrap change; review it as part of the current
+scope, then keep the review read-only for application source. .bin/ is
+generated and ignored. Review the whole app and repository contracts,
 paying particular attention to the latest updater redirect fix and the
 preceding SQLCipher/encrypted-storage migration, backup recovery flow, release
 metadata, and tests. This is a review-only run: do not modify application
@@ -58,14 +60,13 @@ build.gradle.kts, settings.gradle.kts, gradle/libs.versions.toml,
 app-release.json, .releaserc, package.json/package-lock.json, README.md,
 SECURITY.md, NOTICE, docs/, .github/, and .bin/.
 
-Reconciled baseline at this handoff: generated .bin/env.sh is available and
-the tracked working tree is clean; release JSON/config parsing and git
-diff --check passed. Axis result files 01 and 03 through 08 validate against
-the durable review contract. The existing Performance file is not valid under
-the current contract because its Scope, Axis, and Verification labels are not
-the required bolded markers, so axis 02 must be rerun. Axes 09 Maintainability
-and 10 Readability have no result files and remain pending. Do not claim a
-clean build unless the documented source .bin/env.sh && ./gradlew check
+Reconciled baseline at this handoff: generated .bin/env.sh is available;
+release JSON/config parsing passed; and the current working-tree diff is the
+intentional init.sh bootstrap change. Axis result files 01, 03 through 10
+validate against the durable review contract. The existing Performance file is
+not valid under the current contract because its Scope, Axis, and Verification
+labels are not the required bolded markers, so axis 02 must be rerun. Do not
+claim a clean build unless the documented source .bin/env.sh && ./gradlew check
 :app:assembleDebug command is rerun successfully.
 `;
 
