@@ -1,9 +1,20 @@
-// ============================================================================
-// PLAN: .agents/plans/2026-08-16-full-code-review-axes.js
-//
-// Resumable sequential whole-tree review. Each worker writes a durable plan
-// result; rerun this file after updating DONE_IDS with only validated results.
-// ============================================================================
+/**
+ * Main-agent handoff pattern:
+ *
+ * ```js
+ * const planFile = await readFile({
+ *   path: ".agents/plans/2026-08-16-full-code-review-axes.js",
+ *   maxBytes: 1000000,
+ * });
+ * if (!planFile.ok) throw new Error(planFile.errorKind || "Unable to read review plan");
+ * const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+ * const runPlan = new AsyncFunction(planFile.content);
+ * await runPlan();
+ * ```
+ *
+ * Resumable sequential whole-tree review. Each worker writes a durable plan
+ * result; rerun this file after updating DONE_IDS with only validated results.
+ */
 
 const WORKSPACE = process.env.REPLIT_WORKSPACE || process.cwd();
 const PLAN_ROOT = ".agents/plans";
@@ -223,42 +234,24 @@ const finalOutput = `${PLAN_DIR}/${DATE}-${SLUG}-FINAL.md`;
 
 const fs = await import("node:fs/promises");
 const path = await import("node:path");
-const { fileURLToPath, pathToFileURL } = await import("node:url");
-
-async function loadValidationCore() {
-  const candidates = [
-    path.join(WORKSPACE, "skills/delegation-mode/scripts/plan-validation-core.js"),
-    path.join(WORKSPACE, ".agents/skills/replit/skills/delegation-mode/scripts/plan-validation-core.js"),
-    path.join(WORKSPACE, ".agents/skills/delegation-mode/scripts/plan-validation-core.js"),
-    path.join(path.dirname(fileURLToPath(import.meta.url)), "../skills/skynight137/delegation-mode/scripts/plan-validation-core.js"),
-  ];
-  for (const candidate of candidates) {
-    try {
-      return await import(pathToFileURL(candidate).href);
-    } catch (error) {
-      if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
-    }
-  }
-  throw new Error("Unable to locate shared plan-validation-core.js");
+function fail(message) {
+  throw new Error(`Invalid delegation plan: ${message}`);
 }
 
-const { createPlanValidation } = await loadValidationCore();
-const validation = createPlanValidation({
-  fs,
-  path,
-  planDir: PLAN_DIR,
-  errorPrefix: "Invalid delegation plan",
-});
-const { fail, assertSafePlanPath } = validation;
-
 async function validResultFile(output, taskId) {
-  return validation.validateDurableFile({
-    output,
-    label: `${taskId} output`,
-    expectedFrontmatter: { kind: "plan", status: "done" },
-    frontmatterReason: "missing truthful plan frontmatter with kind: plan and status: done",
-    minLines: 8,
-  });
+  const result = await readFile({ path: output, maxBytes: 1000000 });
+  if (!result.ok) return { ok: false, reason: `${taskId} output is missing` };
+  const content = result.content;
+  if (content.split(/\r?\n/).length < 8) {
+    return { ok: false, reason: `${taskId} output is too short` };
+  }
+  if (!/^---\s*[\s\S]*^kind:\s*plan\s*$[\s\S]*^status:\s*done\s*$/m.test(content)) {
+    return { ok: false, reason: `${taskId} output lacks kind: plan and status: done frontmatter` };
+  }
+  if (!content.trimEnd().endsWith(`FILE_WRITTEN: ${output}`)) {
+    return { ok: false, reason: `${taskId} output lacks its final FILE_WRITTEN marker` };
+  }
+  return { ok: true };
 }
 
 function validateConfiguration() {
@@ -272,9 +265,12 @@ function validateConfiguration() {
     if (ids.has(task.id)) fail(`duplicate task ID: ${task.id}`);
     ids.add(task.id);
     task.output = `${PLAN_DIR}/${DATE}-${SLUG}-${task.id}.md`;
-    const resolved = assertSafePlanPath(task.output, `${task.id} output`);
-    if (outputs.has(resolved)) fail(`duplicate output path: ${resolved}`);
-    outputs.add(resolved);
+    const normalized = path.normalize(task.output);
+    if (!normalized.startsWith(`${path.normalize(PLAN_ROOT)}${path.sep}`)) {
+      fail(`${task.id} output must remain inside ${PLAN_ROOT}`);
+    }
+    if (outputs.has(normalized)) fail(`duplicate output path: ${normalized}`);
+    outputs.add(normalized);
     task.dependsOn ??= [];
     if (!Array.isArray(task.dependsOn)) fail(`${task.id}.dependsOn must be an array`);
     for (const dependency of task.dependsOn) {
@@ -284,16 +280,12 @@ function validateConfiguration() {
       }
     }
   }
-  validation.validatePlanConfiguration({
-    date: DATE,
-    slug: SLUG,
-    projectContext: PROJECT_CONTEXT,
-    mode: MODE,
-    doneIds: DONE_IDS,
-    knownIds: [...ids],
-    outputPaths: TASKS.map((task) => ({ output: task.output, label: `${task.id} output` })),
-    finalOutput,
-  });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(DATE)) fail(`invalid plan date: ${DATE}`);
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(SLUG)) fail(`invalid plan slug: ${SLUG}`);
+  if (!["sequential", "parallel"].includes(MODE)) fail(`invalid plan mode: ${MODE}`);
+  for (const doneId of DONE_IDS) {
+    if (!ids.has(doneId)) fail(`DONE_IDS contains unknown task: ${doneId}`);
+  }
 }
 
 async function validateDoneIds() {
