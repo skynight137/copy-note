@@ -199,6 +199,26 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `load next page keeps advancing while more rows remain`() {
+        val entries =
+            (1..75).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "%03d".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel = viewModel(initialEntries = entries)
+
+        repeat(3) { viewModel.loadNextPage() }
+
+        assertEquals(75, viewModel.page.value.rows.size)
+        assertEquals("001", viewModel.page.value.rows.first().user)
+        assertEquals("075", viewModel.page.value.rows.last().user)
+        assertTrue(viewModel.page.value.hasNext.not())
+    }
+
+    @Test
     fun `copying an entry updates only its last used timestamp and message`() {
         val entries =
             listOf(

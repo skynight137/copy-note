@@ -41,7 +41,6 @@ import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.launch
 
 internal object DebugLogExportAction {
@@ -177,8 +176,9 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             }
             .distinctUntilChanged()
             .filter { it }
-            .take(1)
-            .collect { viewModel.loadNextPage() }
+            .collect {
+                viewModel.loadNextPage()
+            }
     }
 
     Scaffold(
