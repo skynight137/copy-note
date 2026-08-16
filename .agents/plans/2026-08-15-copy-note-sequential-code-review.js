@@ -32,7 +32,7 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD 9f98bf9 on branch
+Review scope: the complete current checkout at HEAD 0994f95 on branch
 chore/sequential-code-review. The branch contains the resumable review
 dispatcher, the reconciled plan, and historical axis result files from prior
 review handoffs. The tracked working tree is clean; .bin/ is generated and
