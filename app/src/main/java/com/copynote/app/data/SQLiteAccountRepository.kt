@@ -161,6 +161,7 @@ private constructor(
             count
         }
 
+    @Deprecated("Use previewImport followed by replaceAll or appendAll")
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> {
         val reader =
             try {

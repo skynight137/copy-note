@@ -46,3 +46,15 @@ github_repository_for_release() {
 
   printf '%s\n' "${repository:-OWNER/REPOSITORY}"
 }
+
+github_repository_from_gradle_properties() {
+  local properties_file="${1:-gradle.properties}"
+  local repository
+
+  [[ -f "${properties_file}" ]] || return 1
+  repository="$(
+    sed -n 's/^release\.repository[[:space:]]*=[[:space:]]*//p' "${properties_file}" \
+      | head -1
+  )"
+  github_repository_from_name "${repository}"
+}

@@ -2,7 +2,6 @@ package com.copynote.app.data
 
 import android.net.Uri
 import com.copynote.app.model.Entry
-import java.util.Locale
 
 internal class LegacyAccountRepository(
     private val store: EntryPersistence,
@@ -19,34 +18,22 @@ internal class LegacyAccountRepository(
     }
 
     override fun page(query: String, offset: Int, limit: Int): AccountPage {
-        val normalized = query.trim().lowercase(Locale.ROOT)
-        val matching =
-            currentEntries()
-                .asSequence()
-                .filter {
-                    normalized.isEmpty() || it.user.lowercase(Locale.ROOT).startsWith(normalized)
-                }
-                .sortedWith(compareBy<Entry> { it.user.lowercase(Locale.ROOT) }.thenBy { it.id })
-                .toList()
-        val rows = matching.drop(offset).take(limit)
-        return AccountPage(
-            entries = rows,
-            totalMatches = matching.size,
-            offset = offset,
-            hasNext = offset + rows.size < matching.size,
-        )
+        return AccountOrdering.page(currentEntries(), query, offset, limit)
     }
 
-    override fun pinned(limit: Int): List<Entry> =
-        currentEntries()
-            .asSequence()
-            .filter { it.pinned }
-            .sortedWith(compareBy<Entry> { it.user.lowercase(Locale.ROOT) }.thenBy { it.id })
-            .take(limit)
-            .toList()
+    override fun pinned(limit: Int): List<Entry> = AccountOrdering.pinned(currentEntries(), limit)
 
     override fun openWindow(id: String, radius: Int): AccountWindow {
-        val ordered = page("", 0, currentEntries().size.coerceAtLeast(1)).entries
+        require(radius >= 0) { "radius must be non-negative" }
+        val current = currentEntries()
+        val ordered =
+            AccountOrdering.page(
+                    entries = current,
+                    query = "",
+                    offset = 0,
+                    limit = current.size.coerceAtLeast(1),
+                )
+                .entries
         val position = ordered.indexOfFirst { it.id == id }
         if (position < 0) return AccountWindow(emptyList(), -1)
         val start = (position - radius).coerceAtLeast(0)
@@ -58,44 +45,54 @@ internal class LegacyAccountRepository(
 
     override fun save(entry: Entry) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == entry.id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == entry.id }
         if (index >= 0) {
-            current[index] = entry
+            updated[index] = entry
         } else {
-            ensureCanGrow(current.size, 1)
-            current += entry
+            ensureCanGrow(updated.size, 1)
+            updated += entry
         }
-        store.save(current)
+        store.save(updated)
+        entries = updated
     }
 
     override fun delete(id: String) {
         val current = currentEntries()
-        if (current.removeAll { it.id == id }) store.save(current)
+        val updated = current.toMutableList()
+        if (updated.removeAll { it.id == id }) {
+            store.save(updated)
+            entries = updated
+        }
     }
 
     override fun setPinned(id: String, pinned: Boolean) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == id }
         if (index >= 0) {
-            current[index] = current[index].copy(pinned = pinned)
-            store.save(current)
+            updated[index] = updated[index].copy(pinned = pinned)
+            store.save(updated)
+            entries = updated
         }
     }
 
     override fun markUsed(id: String, timestamp: Long) {
         val current = currentEntries()
-        val index = current.indexOfFirst { it.id == id }
+        val updated = current.toMutableList()
+        val index = updated.indexOfFirst { it.id == id }
         if (index >= 0) {
-            current[index] = current[index].copy(lastUsedAt = timestamp)
-            store.save(current)
+            updated[index] = updated[index].copy(lastUsedAt = timestamp)
+            store.save(updated)
+            entries = updated
         }
     }
 
     override fun replaceAll(entries: Sequence<Entry>): Int {
         val replacement = entries.toList()
         ensureWithinGrowthBoundary(replacement)
-        this.entries = replacement.toMutableList()
         store.save(replacement)
+        this.entries = replacement.toMutableList()
         return replacement.size
     }
 
@@ -104,13 +101,15 @@ internal class LegacyAccountRepository(
         if (imported.isEmpty()) return 0
         val current = currentEntries()
         ensureCanGrow(current.size, imported.size)
-        current.addAll(imported)
-        store.save(current)
+        val updated = current.toMutableList().apply { addAll(imported) }
+        store.save(updated)
+        this.entries = updated
         return imported.size
     }
 
+    @Deprecated("Use previewImport followed by replaceAll or appendAll")
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> =
-        store.importFrom(uri, format).asSequence()
+        @Suppress("DEPRECATION") store.importFrom(uri, format).asSequence()
 
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
         store.previewImport(uri, format).withCurrentCount(currentEntries().size)

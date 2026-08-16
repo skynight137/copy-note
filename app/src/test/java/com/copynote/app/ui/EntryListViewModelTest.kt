@@ -31,6 +31,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@Suppress("DEPRECATION")
 class EntryListViewModelTest {
 
     private val application = Application()
@@ -108,6 +109,77 @@ class EntryListViewModelTest {
 
         assertEquals(listOf(other), viewModel.entries.value)
         assertEquals(listOf(other), store.savedEntries.last())
+    }
+
+    @Test
+    fun `failed add keeps visible rows unchanged`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(existing), store)
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed update keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.updateEntry("selected", "updated@example.test", "updated secret")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed delete keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.deleteEntry("selected")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed toggle pin keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret", pinned = true)
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.togglePin("selected")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertEquals(listOf(other), viewModel.pinnedEntries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed copy marks used keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val clipboard = FakeClipboard()
+        val viewModel = viewModel(listOf(selected), store, clipboard)
+
+        viewModel.copyPass("selected", application)
+
+        assertEquals(listOf(selected), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+        assertTrue(clipboard.wasUsed)
     }
 
     @Test
@@ -196,6 +268,26 @@ class EntryListViewModelTest {
         assertEquals(800, viewModel.page.value.rows.size)
         assertEquals("001", viewModel.page.value.rows.first().user)
         assertEquals("800", viewModel.page.value.rows.last().user)
+    }
+
+    @Test
+    fun `load next page keeps advancing while more rows remain`() {
+        val entries =
+            (1..75).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "%03d".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel = viewModel(initialEntries = entries)
+
+        repeat(3) { viewModel.loadNextPage() }
+
+        assertEquals(75, viewModel.page.value.rows.size)
+        assertEquals("001", viewModel.page.value.rows.first().user)
+        assertEquals("075", viewModel.page.value.rows.last().user)
+        assertTrue(viewModel.page.value.hasNext.not())
     }
 
     @Test
@@ -815,7 +907,7 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
-            importPreview ?: super.previewImport(uri, format)
+            importPreview ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
@@ -878,6 +970,11 @@ class EntryListViewModelTest {
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
+        override fun previewImport(
+            uri: Uri,
+            format: FileFormat,
+        ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
+
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
         override fun exportDebugLog(uri: Uri, log: String) = Unit
@@ -891,6 +988,7 @@ class EntryListViewModelTest {
         private val exportFailure: EntryStorageException? = null,
         private val importedEntries: List<Entry> = emptyList(),
     ) : EntryPersistence {
+        val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
 
         override fun load(): List<Entry> {
@@ -905,6 +1003,11 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
             importFailure?.let { throw it }
             return importedEntries
+        }
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+            importFailure?.let { throw it }
+            return BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
         }
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
@@ -925,6 +1028,11 @@ class EntryListViewModelTest {
         override fun save(entries: List<Entry>) = Unit
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+        override fun previewImport(
+            uri: Uri,
+            format: FileFormat,
+        ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 

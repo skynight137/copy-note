@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@Suppress("DEPRECATION")
 class AccountRepositoryTest {
 
     @Test
@@ -91,6 +92,11 @@ class AccountRepositoryTest {
                         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
                             emptyList()
 
+                        override fun previewImport(
+                            uri: Uri,
+                            format: FileFormat,
+                        ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
+
                         override fun exportTo(
                             uri: Uri,
                             format: FileFormat,
@@ -131,7 +137,13 @@ class AccountRepositoryTest {
                         override fun save(entries: List<Entry>) = Unit
 
                         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
-                            imported
+                            error("preview must not use direct import")
+
+                        override fun previewImport(
+                            uri: Uri,
+                            format: FileFormat,
+                        ): BackupImportPreview =
+                            BackupImportPreview.fromEntries(imported, currentCount = 0)
 
                         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) =
                             Unit
@@ -161,6 +173,11 @@ class AccountRepositoryTest {
                     }
 
                     override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+                    override fun previewImport(
+                        uri: Uri,
+                        format: FileFormat,
+                    ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
 
                     override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 

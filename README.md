@@ -112,6 +112,7 @@ The test suite covers:
 - Entry ordering, search, copy state, import, and persistence transitions.
 - Add, edit, delete, and Android ViewModel construction behavior.
 - Encrypted account-database migration and verified update transport behavior.
+- Compose UI smoke coverage for the empty state and accessible entry actions.
 
 ## Releases
 
@@ -133,8 +134,8 @@ Release builds require the configured Android signing keystore and release
 secrets. See [docs/releasing.md](docs/releasing.md) for the complete release
 process and local verification commands.
 
-Published builds are available from the
-[GitHub Releases page](https://github.com/skynight137/copy-note/releases).
+Published builds are available from the GitHub Releases page for the repository
+declared by `release.repository` in `gradle.properties`.
 
 ## Contributing
 

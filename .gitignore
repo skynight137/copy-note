@@ -136,7 +136,7 @@ local.properties
 
 # Local skills specific to this project
 .agents/skills/project/
-# Generated skill trees are fully managed by init.sh and never committed.
+# Generated skill trees are fully managed by scripts/setup.sh and never committed.
 .agents/skills
 .bin
 skills-lock.json

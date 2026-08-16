@@ -14,6 +14,9 @@ dependencies {
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 
     implementation(libs.androidx.ktx)
     implementation(libs.runtime.ktx)
@@ -37,6 +40,12 @@ android {
     namespace = "com.copynote.app"
     compileSdk = 37
 
+    val releaseRepository =
+        providers.gradleProperty("release.repository").orElse("skynight137/copy-note").get().trim()
+    require(releaseRepository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
+        "release.repository must use the OWNER/REPOSITORY format"
+    }
+
     defaultConfig {
         applicationId = "com.copynote.app"
         minSdk = 26
@@ -49,7 +58,7 @@ android {
             providers
                 .gradleProperty("releaseManifestUrl")
                 .orElse(
-                    "https://raw.githubusercontent.com/skynight137/copy-note/main/app-release.json"
+                    "https://raw.githubusercontent.com/${releaseRepository}/main/app-release.json"
                 )
                 .get()
         buildConfigField(
@@ -65,7 +74,7 @@ android {
             buildConfigField(
                 "String",
                 "RELEASE_MANIFEST_URL",
-                "\"https://raw.githubusercontent.com/skynight137/copy-note/dev/app-release.json\"",
+                "\"https://raw.githubusercontent.com/${releaseRepository}/dev/app-release.json\"",
             )
         }
 

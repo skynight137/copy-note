@@ -8,7 +8,7 @@ packages = ["rsync", "gnupg"]
 expertMode = true
 
 [workflows]
-runButton = "init"
+runButton = "Setup Project"
 
 [[workflows.workflow]]
 name = "Push (dev)"
@@ -19,13 +19,13 @@ task = "shell.exec"
 args = "git push origin dev"
 
 [[workflows.workflow]]
-name = "init"
+name = "Setup Project"
 mode = "sequential"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "bash init.sh"
+args = "bash scripts/setup.sh"
 
 [workflows.workflow.metadata]
 outputType = "console"

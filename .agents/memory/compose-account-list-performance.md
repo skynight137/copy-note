@@ -13,5 +13,6 @@ search requests, or duplicate prefetches, and would add interop complexity.
 
 **How to apply:** Keep search input debounced at the UI boundary, derive the
 prefetch flow from the Boolean threshold state with `distinctUntilChanged()` and
-one-shot collection, use stable row keys/content types, and never widen the
-rendered state to the full account collection.
+continuous collection guarded by the page/loading state, use stable row
+keys/content types, and never widen the rendered state to the full account
+collection.

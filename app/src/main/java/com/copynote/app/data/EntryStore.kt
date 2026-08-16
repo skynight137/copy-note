@@ -15,10 +15,14 @@ interface EntryPersistence {
 
     fun save(entries: List<Entry>)
 
+    /**
+     * Compatibility-only direct import path. Interactive imports use [previewImport] and commit the
+     * retained selection.
+     */
+    @Deprecated("Use previewImport followed by save")
     fun importFrom(uri: Uri, format: FileFormat): List<Entry>
 
-    fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
-        BackupImportPreview.fromEntries(importFrom(uri, format), currentCount = 0)
+    fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview
 
     fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>)
 
@@ -61,6 +65,7 @@ internal constructor(
         localStore.writeText(YamlCodec.encode(entries))
     }
 
+    @Deprecated("Use previewImport followed by save")
     override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
         val text =
             documentStore.read(uri)

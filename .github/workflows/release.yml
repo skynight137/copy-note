@@ -41,6 +41,25 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate release signing secrets
+        env:
+          GPG_PRIVATE_KEY_B64: ${{ secrets.GPG_PRIVATE_KEY_B64 }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_FINGERPRINT: ${{ secrets.GPG_FINGERPRINT }}
+        run: |
+          test -n "${GPG_PRIVATE_KEY_B64}" || {
+            echo "::error::GPG_PRIVATE_KEY_B64 is not configured"
+            exit 1
+          }
+          test -n "${GPG_PASSPHRASE}" || {
+            echo "::error::GPG_PASSPHRASE is not configured"
+            exit 1
+          }
+          test -n "${GPG_FINGERPRINT}" || {
+            echo "::error::GPG_FINGERPRINT is not configured"
+            exit 1
+          }
+
       - name: Import GPG key
         env:
           GPG_PRIVATE_KEY_B64: ${{ secrets.GPG_PRIVATE_KEY_B64 }}

@@ -60,4 +60,14 @@ fi
 [[ "$(github_repository_for_release "" "https://example.com/other/project.git")" == "OWNER/REPOSITORY" ]]
 [[ "$(github_repository_for_release "token@gitlab.example:owner/repo" "")" == "OWNER/REPOSITORY" ]]
 
+configured_properties="$(mktemp)"
+trap 'rm -f "${configured_properties}"' EXIT
+printf 'release.repository = skynight137/copy-note\n' >"${configured_properties}"
+[[ "$(github_repository_from_gradle_properties "${configured_properties}")" == "skynight137/copy-note" ]]
+printf 'release.repository = malformed\n' >"${configured_properties}"
+if github_repository_from_gradle_properties "${configured_properties}" >/dev/null; then
+  echo "Expected malformed release.repository values to be rejected" >&2
+  exit 1
+fi
+
 echo "GitHub repository parsing tests passed"
