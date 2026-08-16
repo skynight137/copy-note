@@ -8,7 +8,7 @@ packages = ["rsync", "gnupg"]
 expertMode = true
 
 [workflows]
-runButton = "init"
+runButton = "Setup Project"
 
 [[workflows.workflow]]
 name = "Push (dev)"

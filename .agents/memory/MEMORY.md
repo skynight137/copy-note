@@ -2,3 +2,4 @@
 - [Compose account list performance](compose-account-list-performance.md) — keep LazyColumn; bounded pages and guarded query/prefetch work are the scalability boundary.
 - [Update release-origin boundary](update-release-origin.md) — updater metadata, downloads, and redirects must stay on one normalized HTTPS origin.
 - [Gradle verification resource pressure](gradle-verification-resource-pressure.md) — retry combined Android gates with one worker and a bounded heap when the daemon disappears without a task failure.
+- [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow targets and documented compatibility commands synchronized.

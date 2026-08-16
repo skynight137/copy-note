@@ -65,6 +65,7 @@ CopyNote/
 │   └── proguard-rules.pro
 ├── gradle/libs.versions.toml
 ├── scripts/
+│   ├── setup.sh
 │   └── generate-keystore.sh
 ├── docs/
 ├── build.gradle.kts
