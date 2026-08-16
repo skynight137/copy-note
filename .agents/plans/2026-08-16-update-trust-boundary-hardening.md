@@ -1,3 +1,12 @@
+---
+id: 2026-08-16-update-trust-boundary-hardening
+name: Update trust-boundary hardening implementation plan
+kind: plan
+category: security
+status: complete
+description: Keep update metadata, APK downloads, and redirects on the configured HTTPS release origin.
+---
+
 # Prevent Unsafe Update Downloads from Crossing Release Hosts Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -57,7 +66,7 @@ internal fun String.matchesUpdateOrigin(origin: UpdateOrigin): Boolean {
 }
 ```
 
-- [ ] **Step 1: Add failing unit tests for origin normalization and rejection**
+- [x] **Step 1: Add failing unit tests for origin normalization and rejection**
 
 Add tests to `UpdateCheckerTest` that establish these exact behaviors:
 
@@ -94,7 +103,7 @@ Also add a manifest-check case using an injected response whose `download_url` p
 - a subdomain being rejected;
 - `http`, user-info, malformed, and blank-host URLs being rejected.
 
-- [ ] **Step 2: Run the focused test and confirm it fails**
+- [x] **Step 2: Run the focused test and confirm it fails**
 
 Run:
 
@@ -105,17 +114,17 @@ source .bin/env.sh
 
 Expected: the new origin-policy tests fail because `UpdateChecker` currently checks HTTPS but does not compare the manifest/download host to the configured release host.
 
-- [ ] **Step 3: Implement the minimal normalized-origin policy**
+- [x] **Step 3: Implement the minimal normalized-origin policy**
 
 Derive the expected origin once from `manifestUrl` inside `UpdateChecker`. Reject a malformed or non-HTTPS configured manifest URL as `MetadataFailure`. Before opening a manifest-provided APK URL, require it to match the configured origin. Keep the existing digest and size checks unchanged.
 
 Do not use string prefix matching. Compare parsed scheme, host, and normalized port so `raw.githubusercontent.com.attacker.test` cannot pass as a prefix of the approved host.
 
-- [ ] **Step 4: Run the focused test and confirm it passes**
+- [x] **Step 4: Run the focused test and confirm it passes**
 
 Run the same focused Gradle command. Expected: all `UpdateCheckerTest` tests pass, including the new foreign-host and normalization cases.
 
-- [ ] **Step 5: Run formatting and commit the policy slice**
+- [x] **Step 5: Run formatting and commit the policy slice**
 
 ```bash
 source .bin/env.sh && ./gradlew :app:spotlessKotlinCheck :app:testDebugUnitTest --tests com.copynote.app.update.UpdateCheckerTest
@@ -144,7 +153,7 @@ internal interface UpdateTransport {
 
 The default `null` keeps the transport reusable in tests that only exercise HTTPS behavior, while `UpdateChecker` always passes the configured origin.
 
-- [ ] **Step 1: Add failing redirect-policy tests**
+- [x] **Step 1: Add failing redirect-policy tests**
 
 Extend the existing `FakeHttpURLConnection` tests with:
 
@@ -176,7 +185,7 @@ fun `http transport rejects cross-host https redirect`() {
 
 Add a same-origin absolute redirect test and retain the existing relative redirect and HTTP downgrade tests.
 
-- [ ] **Step 2: Run the focused test and confirm it fails**
+- [x] **Step 2: Run the focused test and confirm it fails**
 
 ```bash
 source .bin/env.sh
@@ -185,7 +194,7 @@ source .bin/env.sh
 
 Expected: the cross-host redirect test fails because `resolveHttpsRedirect` currently checks HTTPS only.
 
-- [ ] **Step 3: Thread the policy through the transport**
+- [x] **Step 3: Thread the policy through the transport**
 
 Update `HttpUrlConnectionTransport.open` to:
 
@@ -198,11 +207,11 @@ Update `HttpUrlConnectionTransport.open` to:
 
 Update `UpdateChecker.check()` and `downloadAndVerify()` to pass the configured origin. Update `RecordingTransport` in the test file to accept the optional origin parameter and continue recording opened URLs.
 
-- [ ] **Step 4: Run the focused test and confirm it passes**
+- [x] **Step 4: Run the focused test and confirm it passes**
 
 Run the focused test command again. Expected: same-origin redirects pass, cross-host redirects fail before the foreign host is opened, HTTP downgrade fails, and existing digest/download tests remain green.
 
-- [ ] **Step 5: Run the full verification gate**
+- [x] **Step 5: Run the full verification gate**
 
 ```bash
 source .bin/env.sh && ./gradlew check :app:assembleDebug
@@ -212,7 +221,7 @@ node -e "for (const f of ['app-release.json','.releaserc']) { JSON.parse(require
 
 Expected: Gradle reports `BUILD SUCCESSFUL`; diff check and JSON parsing exit successfully.
 
-- [ ] **Step 6: Commit the redirect enforcement**
+- [x] **Step 6: Commit the redirect enforcement**
 
 ```bash
 git add app/src/main/java/com/copynote/app/update/UpdateChecker.kt app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt
@@ -221,9 +230,22 @@ git commit -m "fix(update): constrain redirect destinations"
 
 ### Self-review checklist
 
-- [ ] Manifest URLs and download URLs are compared against the configured release origin, not merely checked for `https://`.
-- [ ] Cross-host HTTPS redirects are rejected before opening the foreign host.
-- [ ] Same-origin relative and absolute redirects still work.
-- [ ] Debug builds continue using the `dev` host and release builds continue using the `main` host.
-- [ ] No dependency was added.
-- [ ] Existing digest verification, size limits, and `UpdateResult` categories remain intact.
+- [x] Manifest URLs and download URLs are compared against the configured release origin, not merely checked for `https://`.
+- [x] Cross-host HTTPS redirects are rejected before opening the foreign host.
+- [x] Same-origin relative and absolute redirects still work.
+- [x] Debug builds continue using the `dev` host and release builds continue using the `main` host.
+- [x] No dependency was added.
+- [x] Existing digest verification, size limits, and `UpdateResult` categories remain intact.
+
+## Reconciliation record
+
+- Reconciled against the current updater implementation, tests, release configuration,
+  and git history before changing this plan.
+- Normalized configured-origin validation and foreign-host download rejection are
+  implemented in commit `3b45497`.
+- Same-origin redirect enforcement, optional transport policy propagation, and
+  redirect regression coverage are implemented in commit `ff27a55`.
+- The focused updater test and Kotlin formatting gate pass with
+  `source .bin/env.sh && ./gradlew :app:testDebugUnitTest --tests com.copynote.app.update.UpdateCheckerTest :app:spotlessKotlinCheck`.
+- The complete `check :app:assembleDebug` gate, diff check, and release JSON
+  validation are rerun before the reconciliation commit.
