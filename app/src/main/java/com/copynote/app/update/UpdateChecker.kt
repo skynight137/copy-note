@@ -11,6 +11,34 @@ import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
+internal data class UpdateOrigin(
+    val host: String,
+    val port: Int,
+)
+
+internal fun httpsOrigin(url: String): UpdateOrigin {
+    val uri = URI(url)
+    require(uri.scheme.equals("https", ignoreCase = true))
+    require(uri.userInfo == null)
+    val host = uri.host
+    require(!host.isNullOrBlank())
+    return UpdateOrigin(
+        host = host.lowercase(),
+        port = uri.port.takeIf { it >= 0 } ?: 443,
+    )
+}
+
+internal fun String.matchesUpdateOrigin(origin: UpdateOrigin): Boolean =
+    runCatching {
+            val uri = URI(this)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.userInfo == null &&
+                !uri.host.isNullOrBlank() &&
+                (uri.port.takeIf { it >= 0 } ?: 443) == origin.port &&
+                uri.host.equals(origin.host, ignoreCase = true)
+        }
+        .getOrDefault(false)
+
 internal interface UpdateTransport {
     fun open(url: String): InputStream
 }
@@ -42,8 +70,12 @@ internal constructor(
     private val cacheDirectory: File,
     private val transport: UpdateTransport = HttpUrlConnectionTransport(),
 ) : UpdateGateway {
+    private val configuredOrigin: UpdateOrigin? =
+        runCatching { httpsOrigin(manifestUrl) }.getOrNull()
+
     override fun check(): UpdateResult {
-        if (!manifestUrl.isHttpsUrl()) {
+        val origin = configuredOrigin
+        if (origin == null || !manifestUrl.matchesUpdateOrigin(origin)) {
             return UpdateResult.MetadataFailure("Release metadata must use HTTPS.")
         }
 
@@ -65,8 +97,11 @@ internal constructor(
     }
 
     override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult {
-        if (!manifest.downloadUrl.isHttpsUrl()) {
-            return UpdateResult.DownloadFailure("The update download must use HTTPS.")
+        val origin = configuredOrigin
+        if (origin == null || !manifest.downloadUrl.matchesUpdateOrigin(origin)) {
+            return UpdateResult.DownloadFailure(
+                "The update download must use the configured release host."
+            )
         }
         if (!LOWERCASE_SHA256.matches(manifest.sha256)) {
             return UpdateResult.DownloadFailure("The update metadata has an invalid digest.")

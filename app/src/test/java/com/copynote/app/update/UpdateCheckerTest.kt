@@ -82,6 +82,97 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `foreign-host manifest url is rejected before transport access`() {
+        val transport = RecordingTransport(emptyMap())
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+            )
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://cdn.example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.DownloadFailure)
+        assertFalse(transport.opened)
+    }
+
+    @Test
+    fun `foreign-host download from accepted manifest is rejected`() {
+        val transport =
+            RecordingTransport(
+                mapOf(
+                    MANIFEST_URL to
+                        manifestJson(
+                                version = "1.1.0",
+                                description = "Update",
+                                downloadUrl = "https://cdn.example.test/update.apk",
+                                payload = "apk",
+                            )
+                            .toByteArray()
+                )
+            )
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+            )
+
+        assertTrue(checker.check() is UpdateResult.UpdateAvailable)
+        val result =
+            checker.downloadAndVerify(
+                ReleaseManifest(
+                    version = "1.1.0",
+                    description = "Update",
+                    downloadUrl = "https://cdn.example.test/update.apk",
+                    sha256 = sha256("apk".toByteArray()),
+                )
+            )
+
+        assertTrue(result is UpdateResult.DownloadFailure)
+    }
+
+    @Test
+    fun `https origin normalizes omitted and explicit default ports`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+
+        assertEquals(UpdateOrigin(host = "example.test", port = 443), origin)
+        assertTrue("https://example.test:443/update.apk".matchesUpdateOrigin(origin))
+    }
+
+    @Test
+    fun `https origin rejects foreign hosts and subdomains`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+
+        assertFalse("https://cdn.example.test/update.apk".matchesUpdateOrigin(origin))
+        assertFalse("https://example.test.attacker.test/update.apk".matchesUpdateOrigin(origin))
+    }
+
+    @Test
+    fun `https origin rejects insecure user-info malformed and blank-host urls`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+        val rejectedUrls =
+            listOf(
+                "http://example.test/update.apk",
+                "https://user@example.test/update.apk",
+                "https://%",
+                "https:///update.apk",
+            )
+
+        rejectedUrls.forEach { url -> assertFalse(url.matchesUpdateOrigin(origin)) }
+    }
+
+    @Test
     fun `malformed manifest is rejected`() {
         val checker =
             checker(
