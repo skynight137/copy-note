@@ -268,6 +268,68 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `http transport follows same-origin absolute redirects`() {
+        val openedUrls = mutableListOf<String>()
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(
+                        url,
+                        302,
+                        location = "https://example.test/final.apk",
+                    )
+                "https://example.test/final.apk" ->
+                    FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
+                else -> error("unexpected URL: $url")
+            }
+        }
+
+        val body =
+            transport
+                .open(
+                    "https://example.test/start.apk",
+                    UpdateOrigin(host = "example.test", port = 443),
+                )
+                .use { it.readBytes() }
+
+        assertEquals("verified apk", body.toString(Charsets.UTF_8))
+        assertEquals(
+            listOf("https://example.test/start.apk", "https://example.test/final.apk"),
+            openedUrls,
+        )
+    }
+
+    @Test
+    fun `http transport rejects cross-host https redirect`() {
+        val openedUrls = mutableListOf<String>()
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(
+                        url,
+                        302,
+                        location = "https://cdn.example.test/final.apk",
+                    )
+                else -> error("cross-host redirect must not be opened")
+            }
+        }
+
+        val error =
+            runCatching {
+                    transport.open(
+                        "https://example.test/start.apk",
+                        UpdateOrigin(host = "example.test", port = 443),
+                    )
+                }
+                .exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(listOf("https://example.test/start.apk"), openedUrls)
+    }
+
+    @Test
     fun `http transport rejects redirects that downgrade to http`() {
         val transport = HttpUrlConnectionTransport {
             FakeHttpURLConnection(it, 302, location = "http://example.test/final.apk")
@@ -329,7 +391,7 @@ class UpdateCheckerTest {
         UpdateTransport {
         var opened = false
 
-        override fun open(url: String): InputStream {
+        override fun open(url: String, allowedOrigin: UpdateOrigin?): InputStream {
             opened = true
             return ByteArrayInputStream(responses[url] ?: error("no response for $url"))
         }

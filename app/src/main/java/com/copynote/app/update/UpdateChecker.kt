@@ -40,7 +40,7 @@ internal fun String.matchesUpdateOrigin(origin: UpdateOrigin): Boolean =
         .getOrDefault(false)
 
 internal interface UpdateTransport {
-    fun open(url: String): InputStream
+    fun open(url: String, allowedOrigin: UpdateOrigin? = null): InputStream
 }
 
 interface UpdateGateway {
@@ -81,7 +81,7 @@ internal constructor(
 
         return try {
             val manifest =
-                transport.open(manifestUrl).use { input ->
+                transport.open(manifestUrl, origin).use { input ->
                     ReleaseManifest.parse(readBoundedText(input, MAX_MANIFEST_BYTES))
                 }
             val installed = SemanticVersion.parse(installedVersion)
@@ -117,7 +117,7 @@ internal constructor(
             temporary.delete()
             val digest = MessageDigest.getInstance("SHA-256")
             var bytes = 0L
-            transport.open(manifest.downloadUrl).use { input ->
+            transport.open(manifest.downloadUrl, origin).use { input ->
                 temporary.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
@@ -210,8 +210,13 @@ internal class HttpUrlConnectionTransport(
             ?: throw IOException("unsupported update connection")
     }
 ) : UpdateTransport {
-    override fun open(url: String): InputStream {
-        require(url.isHttpsUrl()) { "update URL must use HTTPS" }
+    override fun open(url: String, allowedOrigin: UpdateOrigin?): InputStream {
+        httpsOrigin(url)
+        if (allowedOrigin != null) {
+            require(url.matchesUpdateOrigin(allowedOrigin)) {
+                "update URL must use the configured release host"
+            }
+        }
         var currentUrl = url
         var redirects = 0
         while (true) {
@@ -240,7 +245,7 @@ internal class HttpUrlConnectionTransport(
                 if (redirects++ >= MAX_REDIRECTS) {
                     throw IOException("too many update redirects")
                 }
-                currentUrl = resolveHttpsRedirect(currentUrl, location)
+                currentUrl = resolveHttpsRedirect(currentUrl, location, allowedOrigin)
                 continue
             }
             connection.disconnect()
@@ -253,9 +258,18 @@ internal class HttpUrlConnectionTransport(
     }
 }
 
-internal fun resolveHttpsRedirect(currentUrl: String, location: String): String {
+internal fun resolveHttpsRedirect(
+    currentUrl: String,
+    location: String,
+    allowedOrigin: UpdateOrigin? = null,
+): String {
     val resolvedUrl = URI(currentUrl).resolve(location).toString()
-    require(resolvedUrl.isHttpsUrl()) { "update redirects must use HTTPS" }
+    httpsOrigin(resolvedUrl)
+    if (allowedOrigin != null) {
+        require(resolvedUrl.matchesUpdateOrigin(allowedOrigin)) {
+            "update redirects must use the configured release host"
+        }
+    }
     return resolvedUrl
 }
 
