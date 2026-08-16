@@ -333,10 +333,11 @@ Record the commit hash, test results, and any unavailable instrumentation result
   windows, Compose `LazyColumn`, backup streaming, and documentation described
   above are present on the current `dev` branch.
 - The final UI increment debounces search input for 250 ms, preserves stable
-  row keys/content types, and performs one-shot near-end prefetching. JVM policy
-  tests cover the prefetch guard, user-facing copy, and literal caret-prefixed
-  search behavior; caret-prefixed index navigation is intentionally not part of
-  the product behavior.
+  row keys/content types, and continuously observes the near-end prefetch
+  boundary while the page can advance. JVM policy tests cover the prefetch
+  guard, user-facing copy, and literal caret-prefixed search behavior;
+  caret-prefixed index navigation is intentionally not part of the product
+  behavior.
 - Verification completed with `./gradlew check :app:assembleDebug` and
   `git diff --check`. `connectedDebugAndroidTest` compiled the instrumentation
   APK but could not execute because no Android device was connected.

@@ -18,7 +18,7 @@ The plan keeps the ten-axis verdict visible, preserves the context reconciliatio
 
 - Context reconciliation: current checkout and docs are aligned; stale items are limited to illustrative examples and environment/generated artifacts.
 - Correctness: several boundary and contract issues remain, especially backup/import error fidelity, stale preview confirmation, optimistic UI state, and updater failure typing.
-- Performance: hot paths are mostly bounded, but search debounce, one-shot prefetch, duplicate import materialization, and repeated pinned-list rebuilds remain avoidable costs.
+- Performance: hot paths are mostly bounded; continuous prefetch and validated import reuse are now in place, while search debounce, whole-document codec parsing, and repeated pinned-list rebuilds remain follow-on costs.
 - Scalability: the largest growth risks are text-buffered import/export, OFFSET paging at deep positions, and synchronous repository cancellation limits.
 - Infrastructure: release-origin defaults, branch assumptions, backup-rule duplication, FileProvider path coupling, and workflow secret handling need consolidation.
 - Library hygiene: Compose test coverage is missing, Compose artifact ownership is mixed, `org.json` is owned outside the version catalog, and `mavenLocal()` remains a provenance tradeoff.
@@ -37,14 +37,20 @@ The plan keeps the ten-axis verdict visible, preserves the context reconciliatio
 
 ## Post-plan implementation status
 
-The final plan's `status: done` records completion of the plan artifact, not completion of its implementation batches. The current implementation ledger is:
+The final plan's `status: done` records completion of the plan artifact. The
+current implementation ledger was refreshed against the source tree, git
+history, and verification results:
 
 - **Implemented:** batch 1, `b49bb55`, release manifest origin centralization.
 - **Implemented:** batch 2, `3e6540f`, early release signing-secret validation.
-- **Partially implemented:** batch 3, `0e5a733`, duplicate ViewModel import materialization removal; codec/repository streaming and error-contract work remains.
-- **Planned:** batches 4-8, covering continuous pagination prefetch, mutation failure reconciliation, migration ownership, import-contract/legacy-shim consolidation, and Compose/dependency hygiene.
+- **Implemented:** batches 3 and 7, `0e5a733` plus `b02d143`, validated import reuse and the explicit preview contract; codec parsing remains whole-document and bounded.
+- **Implemented:** batch 4, `2627fad`, continuous pagination prefetch.
+- **Implemented:** batch 5, `6a9cbf7`, mutation failure reconciliation.
+- **Implemented:** batch 6, `3c5bc08`, migration ownership.
+- **Partially implemented:** batch 8, `a665233`, Compose smoke coverage and explicit Compose override notes; the direct `org.json` test dependency remains outside the version catalog.
 
-The current source tree and git log are authoritative. Do not infer implementation completion from `status: done`.
+The current source tree, git log, and fresh verification are authoritative. Do
+not infer implementation completion from `status: done`.
 
 ## Highest-priority findings
 

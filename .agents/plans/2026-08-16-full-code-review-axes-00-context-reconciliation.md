@@ -11,7 +11,7 @@ Read-only context reconciliation only. No application source, build configuratio
 
 ## Evidence and current state
 
-- Git state: `git status --short` returned clean; current `git rev-parse --short HEAD` is `0e5a733` on `feature/full-code-review-remediation`, matching its remote-tracking branch. The review dispatcher, axis result files, setup-script improvement, and three remediation commits are present in history. The current checkout is not `dev`, and no local `origin/dev` ref is available for comparison.
+- Git state: the original reconciliation snapshot was `0e5a733` on `feature/full-code-review-remediation`; subsequent remediation work advanced the same branch to `a665233`, matching its remote-tracking branch, with a clean tree at the time of this update. The current checkout is not `dev`, and no local `origin/dev` ref is available for comparison.
 - Repository map: top-level tree still contains the expected Android app, Gradle, docs, scripts, workflows, tests, plans, and memory files. Current review-plan artifacts exist under `.agents/plans/` including `2026-08-16-full-code-review-axes.js`, the release-review axis files, setup relocation review files, prior analysis plans, and the final remediation artifacts.
 - Canonical docs are aligned on the current product story:
   - `replit.md:7-47` still points to README, docs, release, CONTRIBUTING, and `.replit`; the stack and architectural split match the current app, encrypted indexed storage, backup codecs, clipboard gateway, and same-origin updater.
@@ -38,15 +38,25 @@ Read-only context reconciliation only. No application source, build configuratio
 
 ## Post-review implementation reconciliation
 
-The review artifacts were completed before remediation began. Their `status: done` frontmatter means the assigned report or plan was written and verified; it does not mean that the recommended implementation was completed.
+The review artifacts were completed before remediation began. Their `status: done`
+frontmatter means the assigned report or plan was written and verified; it does
+not mean that the recommended implementation was completed.
 
-The current branch contains these implementation commits:
+All eight ordered remediation batches now have implementation commits on the
+current branch:
 
-- `b49bb55` — `fix(update): centralize release manifest origin` — remediation batch 1 implemented.
-- `3e6540f` — `fix(release): fail fast on missing signing secrets` — remediation batch 2 implemented.
-- `0e5a733` — `refactor(backup): preserve validated import results` — remediation batch 3 partially implemented; the ViewModel duplicate materialization was removed, but the broader codec streaming/error-contract work remains.
+- `b49bb55` — `fix(update): centralize release manifest origin` — batch 1.
+- `3e6540f` — `fix(release): fail fast on missing signing secrets` — batch 2.
+- `0e5a733` and `b02d143` — validated import reuse and the explicit preview contract — batches 3 and 7.
+- `2627fad` — `fix(ui): keep account prefetch collecting` — batch 4.
+- `6a9cbf7` — `fix(viewmodel): reconcile optimistic mutations on failure` — batch 5.
+- `3c5bc08` — `refactor(storage): add explicit migration ownership` — batch 6.
+- `a665233` — Compose smoke coverage and dependency-ownership notes — batch 8.
 
-Required remediation batches 4-8 remain planned. The source tree, not the plan frontmatter, is authoritative for implementation status.
+The source tree, git history, and fresh verification are authoritative. Batch 3
+still uses bounded whole-document codec parsing, and the direct `org.json` test
+dependency remains outside the version catalog; both are documented follow-on
+risks rather than unrecorded planned work.
 
 ## Stale or historical items
 
@@ -98,9 +108,14 @@ bash -n scripts/setup.sh .github/scripts/*.sh
 - The repository still contains generated artifacts and environment files, so later axes should avoid treating them as source changes.
 - The setup-script change committed after the original reconciliation moved/bootstrap-adjusted external skill setup; the current `scripts/setup.sh` and its committed review results are the source of truth for that path.
 - The current branch includes post-review implementation commits, so older statements that describe the review tree before remediation must be read as historical-at-generation-time evidence.
-- Memory-based guidance about patch-file final newlines and bounded Gradle verification remains relevant if any future implementation edits occur, but this pass made no edits and therefore did not apply them.
+- Memory-based guidance about patch-file final newlines and bounded Gradle verification was applied while validating the later remediation commits.
 
 ## Conclusion
-Current project context is aligned with the current checkout and the post-review implementation history. The canonical docs, workflow names, stack, and verification gates are current. Review planning is complete; remediation is partial, with batches 1 and 2 implemented and batch 3 only partially implemented. Future work must use the implementation ledger and git history rather than treating `status: done` as an implementation claim.
+Current project context is aligned with the current checkout and the post-review
+implementation history. The canonical docs, workflow names, stack, and
+verification gates are current. All ordered batches have implementation
+commits; the remaining codec-streaming and dependency-catalog items are
+explicit follow-on risks. Future work must use the implementation ledger and
+git history rather than treating `status: done` as an implementation claim.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-full-code-review-axes-00-context-reconciliation.md

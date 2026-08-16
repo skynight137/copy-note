@@ -23,18 +23,20 @@ The plan deduplicates findings, keeps Critical/Required ahead of Optional/Nit/FY
 
 ## Post-plan implementation reconciliation
 
-This artifact's `status: done` means the remediation plan was produced and verified. It does not mean that every remediation item below is complete.
+This artifact's `status: done` means the remediation plan was produced and
+verified. The implementation ledger below was reconciled against the current
+source tree and git history after the planned batches were executed.
 
 | Batch | Planned change | Current implementation state | Evidence |
 |---|---|---|---|
 | 1 | Centralize release manifest origin | Implemented | `b49bb55` — `fix(update): centralize release manifest origin` |
 | 2 | Fail fast on missing release signing secrets | Implemented | `3e6540f` — `fix(release): fail fast on missing signing secrets` |
-| 3 | Preserve validated import results and remove duplicate buffering | Partially implemented | `0e5a733` removes duplicate ViewModel materialization; codec/repository streaming and error-contract work remains |
-| 4 | Keep pagination prefetch collecting continuously | Planned | `EntryListScreen.kt` still contains `.take(1)` |
-| 5 | Reconcile optimistic mutations on failure | Planned | No rollback/reload implementation commit is present |
-| 6 | Add explicit migration ownership | Planned | No migration-lock/ownership implementation commit is present |
-| 7 | Unify import contract and narrow the legacy shim | Planned | No contract/legacy-shim implementation commit is present |
-| 8 | Add Compose UI test coverage and resolve version ownership | Planned | No Compose UI harness/version-ownership implementation commit is present |
+| 3 | Preserve validated import results and remove duplicate buffering | Implemented for the preview/confirm path; follow-on risk remains | `0e5a733` and `b02d143`; codec parsing remains bounded whole-document parsing |
+| 4 | Keep pagination prefetch collecting continuously | Implemented | `2627fad`; the collector no longer uses `.take(1)` |
+| 5 | Reconcile optimistic mutations on failure | Implemented | `6a9cbf7`; failed mutations restore/reload visible state |
+| 6 | Add explicit migration ownership | Implemented | `3c5bc08`; migration entry is guarded by `MigrationLock` |
+| 7 | Unify import contract and narrow the legacy shim | Implemented | `b02d143`; preview and commit use the retained import contract |
+| 8 | Add Compose UI test coverage and resolve version ownership | Partially implemented; Compose coverage and override rationale are present | `a665233`; the direct `org.json` test dependency remains outside the catalog |
 
 Implementation status is derived from the current source tree and git history, not from the plan artifact's `status` field.
 

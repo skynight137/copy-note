@@ -112,6 +112,7 @@ The test suite covers:
 - Entry ordering, search, copy state, import, and persistence transitions.
 - Add, edit, delete, and Android ViewModel construction behavior.
 - Encrypted account-database migration and verified update transport behavior.
+- Compose UI smoke coverage for the empty state and accessible entry actions.
 
 ## Releases
 

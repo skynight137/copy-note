@@ -4,10 +4,16 @@ name: Prefetch throttling implementation plan
 kind: plan
 category: performance
 status: complete
+implementation_status: superseded
 description: Emit a stable near-end boundary state so fast scrolling does not repeatedly evaluate page-prefetch work.
 ---
 
 # Keep Fast Scrolling from Triggering Duplicate Page Prefetch Work Implementation Plan
+
+> **Current-state note:** This historical plan specified a one-shot collector.
+> Remediation batch 4 superseded that lifecycle with a continuous threshold
+> collector in `EntryListScreen.kt` (`2627fad`), so the current implementation
+> no longer uses `take(1)`.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
