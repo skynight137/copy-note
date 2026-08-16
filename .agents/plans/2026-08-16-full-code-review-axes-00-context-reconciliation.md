@@ -10,7 +10,7 @@ Read-only context reconciliation only. No application source, build configuratio
 
 ## Evidence and current state
 
-- Git state: `git status --short` returned clean; `git rev-parse --short HEAD` is `06dd790` on `dev`, matching `origin/dev`. Since the original reconciliation pass, the review dispatcher and its first two result files were committed as review-plan artifacts; no application source changed.
+- Git state: `git status --short` returned clean; current `git rev-parse --short HEAD` is `0b59f75` on `dev`, matching `origin/dev`. Since the original reconciliation pass, the review dispatcher, its axis result files, and the setup-script improvement were committed as review-plan/bootstrap changes; no application source or build configuration changed after the context pass.
 - Repository map: top-level tree still contains the expected Android app, Gradle, docs, scripts, workflows, tests, plans, and memory files. Current review-plan artifacts exist under `.agents/plans/` including `2026-08-16-full-code-review-axes.js`, the release-review axis files, setup relocation review files, and prior analysis plans.
 - Canonical docs are aligned on the current product story:
   - `replit.md:7-47` still points to README, docs, release, CONTRIBUTING, and `.replit`; the stack and architectural split match the current app, encrypted indexed storage, backup codecs, clipboard gateway, and same-origin updater.
@@ -33,7 +33,7 @@ Read-only context reconciliation only. No application source, build configuratio
   - `app/src/test/java/android/net/TestUri.java` is a test support shim.
 - Existing review/plan artifacts:
   - There are multiple completed review-plan docs for release, setup-script relocation, trust-boundary hardening, encrypted storage, safer backup recovery, million-account search, and prefetch throttling under `.agents/plans/`.
-  - The current context-reconciliation plan driver is `.agents/plans/2026-08-16-full-code-review-axes.js:17-218`, which explicitly says the later axes must review the ten requested axes sequentially and prohibits editing source during review.
+  - The current context-reconciliation plan driver is `.agents/plans/2026-08-16-full-code-review-axes.js:17-218`, which explicitly says the later axes must review the ten requested axes sequentially and prohibits editing source during review. Its confirmed resume state now includes completed axis artifacts `08-observability`, `09-maintainability`, and `10-readability`; the remaining gates are `11-compile-diff-commit-gate` and `12-remediation-plan`.
 
 ## Stale or historical items
 
@@ -83,9 +83,10 @@ bash -n scripts/setup.sh .github/scripts/*.sh
 
 - The documented `releaseManifestUrl` defaults differ between debug and default builds in `app/build.gradle.kts`; later review axes should confirm any current behavior against the updater implementation and tests.
 - The repository still contains generated artifacts and environment files, so later axes should avoid treating them as source changes.
+- The setup-script change committed after the original reconciliation moved/bootstrap-adjusted external skill setup; the current `scripts/setup.sh` and its committed review results are the source of truth for that path.
 - Memory-based guidance about patch-file final newlines and bounded Gradle verification remains relevant if any future implementation edits occur, but this pass made no edits and therefore did not apply them.
 
 ## Conclusion
-Current project context is mostly aligned with the saved context. The main stale items are illustrative release examples and environment/generated artifacts; the canonical docs, workflow names, stack, and verification gates are still current. Later review axes should use the command set above and treat `.replit`/`replit.md` plus the canonical docs as the governing references.
+Current project context is aligned with the current checkout after refreshing the historical HEAD and recording the committed setup-script change. The remaining stale items are illustrative release examples and environment/generated artifacts; the canonical docs, workflow names, stack, and verification gates are still current. The dispatcher can resume at the compile/diff/commit gate, then generate the deduplicated remediation plan.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-full-code-review-axes-00-context-reconciliation.md

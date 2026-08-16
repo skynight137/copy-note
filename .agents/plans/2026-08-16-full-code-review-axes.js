@@ -33,6 +33,10 @@ const DONE_IDS = [
   "05-library-hygiene",
   "06-security",
   "07-data-integrity-concurrency",
+  "08-observability",
+  "09-maintainability",
+  "10-readability",
+  "11-compile-diff-commit-gate",
 ];
 const FINAL_DONE = false;
 
