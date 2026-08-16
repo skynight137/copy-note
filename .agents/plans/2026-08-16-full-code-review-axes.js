@@ -20,7 +20,7 @@
 // process global; all file callbacks use workspace-relative paths.
 const WORKSPACE = "";
 const PLAN_ROOT = ".agents/plans";
-const PLAN_DIR = `${WORKSPACE}/${PLAN_ROOT}`;
+const PLAN_DIR = PLAN_ROOT;
 const DATE = "2026-08-16";
 const SLUG = "full-code-review-axes";
 const MODE = "sequential";
@@ -234,8 +234,6 @@ message shape. Do not implement or edit application files.`,
 
 const finalOutput = `${PLAN_DIR}/${DATE}-${SLUG}-FINAL.md`;
 
-const fs = await import("node:fs/promises");
-const path = await import("node:path");
 function fail(message) {
   throw new Error(`Invalid delegation plan: ${message}`);
 }
@@ -267,12 +265,11 @@ function validateConfiguration() {
     if (ids.has(task.id)) fail(`duplicate task ID: ${task.id}`);
     ids.add(task.id);
     task.output = `${PLAN_DIR}/${DATE}-${SLUG}-${task.id}.md`;
-    const normalized = path.normalize(task.output);
-    if (!normalized.startsWith(`${path.normalize(PLAN_ROOT)}${path.sep}`)) {
+    if (!task.output.startsWith(`${PLAN_ROOT}/`)) {
       fail(`${task.id} output must remain inside ${PLAN_ROOT}`);
     }
-    if (outputs.has(normalized)) fail(`duplicate output path: ${normalized}`);
-    outputs.add(normalized);
+    if (outputs.has(task.output)) fail(`duplicate output path: ${task.output}`);
+    outputs.add(task.output);
     task.dependsOn ??= [];
     if (!Array.isArray(task.dependsOn)) fail(`${task.id}.dependsOn must be an array`);
     for (const dependency of task.dependsOn) {
@@ -354,7 +351,7 @@ async function report(task, result) {
 }
 
 validateConfiguration();
-await fs.mkdir(PLAN_DIR, { recursive: true });
+await shellExec({ command: `mkdir -p ${PLAN_DIR}` });
 await validateDoneIds();
 
 const doneSet = new Set(DONE_IDS);
