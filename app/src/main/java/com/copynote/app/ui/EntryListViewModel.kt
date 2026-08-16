@@ -621,31 +621,22 @@ class EntryListViewModel(
         recordDebug("import requested: format=$format merge=$merge")
         viewModelScope.launch(dispatcher) {
             try {
-                val imported = accountRepository.importFrom(uri, format)
+                val imported = accountRepository.importFrom(uri, format).toList()
                 val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
-                val legacyImported = if (preserveLegacyEntriesSnapshot) imported.toList() else null
                 val count =
                     if (merge) {
-                        if (legacyImported != null) {
-                            accountRepository.appendAll(legacyImported.asSequence())
-                        } else {
-                            accountRepository.appendAll(imported)
-                        }
+                        accountRepository.appendAll(imported.asSequence())
                     } else {
-                        if (legacyImported != null) {
-                            accountRepository.replaceAll(legacyImported.asSequence())
-                        } else {
-                            accountRepository.replaceAll(imported)
-                        }
+                        accountRepository.replaceAll(imported.asSequence())
                     }
                 requestGeneration.incrementAndGet()
                 _query.value = ""
                 val refreshed = accountRepository.page("", 0, PAGE_SIZE)
                 applyPage(refreshed)
-                if (merge && legacyBeforeImport != null && legacyImported != null) {
-                    _entries.value = legacyBeforeImport + legacyImported
-                } else if (!merge && legacyImported != null) {
-                    _entries.value = legacyImported
+                if (merge && legacyBeforeImport != null) {
+                    _entries.value = legacyBeforeImport + imported
+                } else if (!merge && legacyBeforeImport != null) {
+                    _entries.value = imported
                 }
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
