@@ -14,6 +14,7 @@ const SLUG = "copy-note-sequential-code-review";
 const MODE = "sequential";
 const DONE_IDS = [
   "01-correctness",
+  "02-performance",
   "03-scalability",
   "04-infra-fit",
   "05-library-hygiene",
