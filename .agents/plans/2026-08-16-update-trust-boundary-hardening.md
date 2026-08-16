@@ -17,7 +17,7 @@ description: Keep update metadata, APK downloads, and redirects on the configure
 
 **Tech Stack:** Kotlin 2.4.10, Android Gradle Plugin 9, JVM unit tests with JUnit 4, `java.net.URI`, `HttpURLConnection`, existing `UpdateTransport`, `ReleaseManifest`, and Gradle/Spotless verification.
 
-**Spec:** `.agents/plans/2026-08-15-copy-note-sequential-code-review-FINAL.md`, especially the updater trust-boundary work item and findings COR-01, COR-02, SEC-01, and SEC-02.
+**Source context:** The completed sequential code-review record that motivated this plan was removed during plan cleanup. This plan retains the updater trust-boundary requirements and verification record.
 
 ## Global Constraints
 
