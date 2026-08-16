@@ -2,7 +2,8 @@
 id: 2026-08-16-semantic-release-notes-fix
 name: Restore semantic-release changelog entries and simplify release execution
 kind: plan
-status: planned
+status: done
+implementation_status: verified
 ---
 
 # Restore semantic-release changelog entries and simplify release execution
@@ -49,11 +50,11 @@ status: planned
 - Consumes: Existing `@semantic-release/release-notes-generator@14.1.0` configuration in `.releaserc`.
 - Produces: An installed `conventional-changelog-conventionalcommits` 9.x preset that exposes the writer behavior expected by the release-notes generator.
 
-- [ ] **Step 1: Record the current failure before changing dependencies**
+- [x] **Step 1: Record the current failure before changing dependencies**
 
 Run the already-reproduced generator check against the real `v1.0.2..v1.0.3` commit range. The current output is expected to contain the version heading but no `### Bug Fixes` section or fix subject.
 
-- [ ] **Step 2: Change the dependency through npm**
+- [x] **Step 2: Change the dependency through npm**
 
 Run:
 
@@ -63,7 +64,7 @@ npm install --save-dev conventional-changelog-conventionalcommits@^9.1.0 --ignor
 
 Expected result: `package.json` requests the 9.x range and npm updates `package-lock.json` without changing unrelated direct dependencies.
 
-- [ ] **Step 3: Verify the resolved package versions**
+- [x] **Step 3: Verify the resolved package versions**
 
 Run:
 
@@ -81,7 +82,7 @@ NODE
 
 Expected result: the requested range is `^9.1.0` and the resolved version begins with `9.`.
 
-- [ ] **Step 4: Re-run the release-notes generator against the real tag range**
+- [x] **Step 4: Re-run the release-notes generator against the real tag range**
 
 Run a Node ESM probe that:
 
@@ -92,7 +93,7 @@ Run a Node ESM probe that:
 
 Expected result: the output retains the `## [1.0.3]` heading and includes visible fix entries. Documentation, style, chore, and refactor entries may remain hidden according to the preset’s default policy.
 
-- [ ] **Step 5: Commit the dependency fix separately**
+- [x] **Step 5: Commit the dependency fix separately**
 
 Run:
 
@@ -114,7 +115,7 @@ The commit must contain only the dependency and lockfile changes.
 - Consumes: The existing semantic-release plugin order and release scripts.
 - Produces: The same build/sign/publish flow without the no-op `publishCmd`, plus documentation that prevents local verification from omitting dev dependencies.
 
-- [ ] **Step 1: Remove the no-op publish command**
+- [x] **Step 1: Remove the no-op publish command**
 
 In `.releaserc`, remove only this property:
 
@@ -131,7 +132,7 @@ Keep these commands and their order unchanged:
 
 This is a behavior-preserving simplification: the removed command only prints a message, while `@semantic-release/github` remains responsible for GitHub publication.
 
-- [ ] **Step 2: Document the dependency and local-install requirement**
+- [x] **Step 2: Document the dependency and local-install requirement**
 
 Update `docs/releasing.md` so the release-process section states that the Conventional Commits preset must remain on the 9.x line while the release-notes generator is 14.1.0. Update the local verification command from:
 
@@ -147,7 +148,7 @@ npm ci --include=dev
 
 Keep the existing `npx semantic-release --dry-run --no-ci` guidance, and state that a full dry-run requires CI-provided GitHub authentication while the local generator probe verifies changelog rendering without publishing.
 
-- [ ] **Step 3: Validate configuration syntax and shell references**
+- [x] **Step 3: Validate configuration syntax and shell references**
 
 Run:
 
@@ -159,7 +160,7 @@ git diff --check
 
 Expected result: all commands succeed; no release script is modified.
 
-- [ ] **Step 4: Commit the simplification and documentation separately**
+- [x] **Step 4: Commit the simplification and documentation separately**
 
 Run:
 
@@ -180,7 +181,7 @@ The commit must contain only the release-config simplification and its documenta
 - Consumes: The two focused commits from Tasks 1 and 2.
 - Produces: Compile/test evidence and a clean, reviewable release-tooling diff.
 
-- [ ] **Step 1: Reinstall from the lockfile with development dependencies**
+- [x] **Step 1: Reinstall from the lockfile with development dependencies**
 
 Run:
 
@@ -190,7 +191,7 @@ npm ci --include=dev
 
 Expected result: the lockfile installs successfully and the configured release plugins resolve locally. Do not run `npm audit fix`, which could introduce unrelated dependency changes.
 
-- [ ] **Step 2: Run the release-tooling regression probe**
+- [x] **Step 2: Run the release-tooling regression probe**
 
 Re-run the Task 1 generator probe and confirm that the generated notes contain the expected fix entry. Also run:
 
@@ -198,7 +199,7 @@ Re-run the Task 1 generator probe and confirm that the generated notes contain t
 node -e 'JSON.parse(require("fs").readFileSync("app-release.json", "utf8")); console.log("release JSON valid")'
 ```
 
-- [ ] **Step 3: Run the Android verification gates**
+- [x] **Step 3: Run the Android verification gates**
 
 Run:
 
@@ -209,7 +210,7 @@ source .bin/env.sh
 
 Expected result: unit tests, Android test compilation, and the debug assembly complete successfully without changing release metadata.
 
-- [ ] **Step 4: Review the final diff and repository state**
+- [x] **Step 4: Review the final diff and repository state**
 
 Run:
 
@@ -230,7 +231,7 @@ Confirm:
 - no historical release artifact was rewritten;
 - no secret-looking values were added in the diff.
 
-- [ ] **Step 5: Final completion check**
+- [x] **Step 5: Final completion check**
 
 Report the two commit subjects, the generator regression result, the Android verification result, and any environment-only warnings without claiming a full authenticated semantic-release dry-run unless CI credentials were available.
 
@@ -244,5 +245,21 @@ Report the two commit subjects, the generator regression result, the Android ver
 | Release documentation is accurate | `docs/releasing.md` documents preset compatibility and `npm ci --include=dev` |
 | Android behavior remains intact | Gradle unit test, Android test compilation, and debug assembly pass |
 | Diff is focused and safe | `git diff --check`, final diff review, and repository status inspection pass |
+
+## Implementation record
+
+- `524d96f fix(release): restore semantic release notes` pins
+  `conventional-changelog-conventionalcommits` to `^9.1.0` and refreshes the
+  lockfile.
+- `0e9169a refactor(release): simplify semantic release commands` removes only
+  the no-op `publishCmd` and documents the release-tooling compatibility and
+  verification boundary.
+- The real `v1.0.2..v1.0.3` generator probe now reports the `### Bug Fixes`
+  section and the `reconcile optimistic mutations on failure` entry.
+- `source .bin/env.sh && ./gradlew :app:testDebugUnitTest
+  :app:compileDebugAndroidTestKotlin :app:assembleDebug` completed successfully.
+- Final review confirmed the combined diff is limited to the four planned
+  implementation files. npm emitted the existing Node engine warning for
+  `@semantic-release/git@11.0.1`; no `npm audit fix` was run.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-semantic-release-notes-fix.md
