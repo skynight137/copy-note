@@ -236,6 +236,12 @@ Stable builds read the manifest from the `main` branch. Debug builds read the
 on the stable release metadata being available yet. A custom manifest endpoint
 can be supplied with the Gradle property `releaseManifestUrl`.
 
+For update safety, the manifest URL and its `download_url` must use the same
+normalized HTTPS origin, including the effective port. The updater also rejects
+cross-host or HTTP-downgrade redirects before opening the next connection.
+Changing `releaseManifestUrl` therefore requires publishing the referenced APK
+from that same HTTPS origin.
+
 ## Local verification
 
 Run the repository-managed toolchain before opening a release pull request:

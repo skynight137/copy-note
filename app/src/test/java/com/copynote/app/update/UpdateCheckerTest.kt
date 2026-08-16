@@ -2,6 +2,8 @@ package com.copynote.app.update
 
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.security.MessageDigest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,6 +82,97 @@ class UpdateCheckerTest {
     }
 
     @Test
+    fun `foreign-host manifest url is rejected before transport access`() {
+        val transport = RecordingTransport(emptyMap())
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+            )
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://cdn.example.test/update.apk",
+                sha256 = "0".repeat(64),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.DownloadFailure)
+        assertFalse(transport.opened)
+    }
+
+    @Test
+    fun `foreign-host download from accepted manifest is rejected`() {
+        val transport =
+            RecordingTransport(
+                mapOf(
+                    MANIFEST_URL to
+                        manifestJson(
+                                version = "1.1.0",
+                                description = "Update",
+                                downloadUrl = "https://cdn.example.test/update.apk",
+                                payload = "apk",
+                            )
+                            .toByteArray()
+                )
+            )
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+            )
+
+        assertTrue(checker.check() is UpdateResult.UpdateAvailable)
+        val result =
+            checker.downloadAndVerify(
+                ReleaseManifest(
+                    version = "1.1.0",
+                    description = "Update",
+                    downloadUrl = "https://cdn.example.test/update.apk",
+                    sha256 = sha256("apk".toByteArray()),
+                )
+            )
+
+        assertTrue(result is UpdateResult.DownloadFailure)
+    }
+
+    @Test
+    fun `https origin normalizes omitted and explicit default ports`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+
+        assertEquals(UpdateOrigin(host = "example.test", port = 443), origin)
+        assertTrue("https://example.test:443/update.apk".matchesUpdateOrigin(origin))
+    }
+
+    @Test
+    fun `https origin rejects foreign hosts and subdomains`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+
+        assertFalse("https://cdn.example.test/update.apk".matchesUpdateOrigin(origin))
+        assertFalse("https://example.test.attacker.test/update.apk".matchesUpdateOrigin(origin))
+    }
+
+    @Test
+    fun `https origin rejects insecure user-info malformed and blank-host urls`() {
+        val origin = httpsOrigin(MANIFEST_URL)
+        val rejectedUrls =
+            listOf(
+                "http://example.test/update.apk",
+                "https://user@example.test/update.apk",
+                "https://%",
+                "https:///update.apk",
+            )
+
+        rejectedUrls.forEach { url -> assertFalse(url.matchesUpdateOrigin(origin)) }
+    }
+
+    @Test
     fun `malformed manifest is rejected`() {
         val checker =
             checker(
@@ -151,6 +244,103 @@ class UpdateCheckerTest {
         assertTrue(checker.downloadAndVerify(manifest) is UpdateResult.DownloadFailure)
     }
 
+    @Test
+    fun `http transport follows relative https redirects`() {
+        val openedUrls = mutableListOf<String>()
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(url, 302, location = "/final.apk")
+                "https://example.test/final.apk" ->
+                    FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
+                else -> error("unexpected URL: $url")
+            }
+        }
+
+        val body = transport.open("https://example.test/start.apk").use { it.readBytes() }
+
+        assertEquals("verified apk", body.toString(Charsets.UTF_8))
+        assertEquals(
+            listOf("https://example.test/start.apk", "https://example.test/final.apk"),
+            openedUrls,
+        )
+    }
+
+    @Test
+    fun `http transport follows same-origin absolute redirects`() {
+        val openedUrls = mutableListOf<String>()
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(
+                        url,
+                        302,
+                        location = "https://example.test/final.apk",
+                    )
+                "https://example.test/final.apk" ->
+                    FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
+                else -> error("unexpected URL: $url")
+            }
+        }
+
+        val body =
+            transport
+                .open(
+                    "https://example.test/start.apk",
+                    UpdateOrigin(host = "example.test", port = 443),
+                )
+                .use { it.readBytes() }
+
+        assertEquals("verified apk", body.toString(Charsets.UTF_8))
+        assertEquals(
+            listOf("https://example.test/start.apk", "https://example.test/final.apk"),
+            openedUrls,
+        )
+    }
+
+    @Test
+    fun `http transport rejects cross-host https redirect`() {
+        val openedUrls = mutableListOf<String>()
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(
+                        url,
+                        302,
+                        location = "https://cdn.example.test/final.apk",
+                    )
+                else -> error("cross-host redirect must not be opened")
+            }
+        }
+
+        val error =
+            runCatching {
+                    transport.open(
+                        "https://example.test/start.apk",
+                        UpdateOrigin(host = "example.test", port = 443),
+                    )
+                }
+                .exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(listOf("https://example.test/start.apk"), openedUrls)
+    }
+
+    @Test
+    fun `http transport rejects redirects that downgrade to http`() {
+        val transport = HttpUrlConnectionTransport {
+            FakeHttpURLConnection(it, 302, location = "http://example.test/final.apk")
+        }
+
+        val error =
+            runCatching { transport.open("https://example.test/start.apk") }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+    }
+
     private fun checker(
         installedVersion: String,
         responses: Map<String, ByteArray>,
@@ -201,10 +391,30 @@ class UpdateCheckerTest {
         UpdateTransport {
         var opened = false
 
-        override fun open(url: String): InputStream {
+        override fun open(url: String, allowedOrigin: UpdateOrigin?): InputStream {
             opened = true
             return ByteArrayInputStream(responses[url] ?: error("no response for $url"))
         }
+    }
+
+    private class FakeHttpURLConnection(
+        url: URL,
+        private val status: Int,
+        private val location: String? = null,
+        private val body: ByteArray = ByteArray(0),
+    ) : HttpURLConnection(url) {
+        override fun disconnect() = Unit
+
+        override fun usingProxy(): Boolean = false
+
+        override fun connect() = Unit
+
+        override fun getResponseCode(): Int = status
+
+        override fun getHeaderField(name: String): String? =
+            if (name.equals("Location", ignoreCase = true)) location else null
+
+        override fun getInputStream(): InputStream = ByteArrayInputStream(body)
     }
 
     companion object {

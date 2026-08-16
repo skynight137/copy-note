@@ -5,13 +5,42 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
+internal data class UpdateOrigin(
+    val host: String,
+    val port: Int,
+)
+
+internal fun httpsOrigin(url: String): UpdateOrigin {
+    val uri = URI(url)
+    require(uri.scheme.equals("https", ignoreCase = true))
+    require(uri.userInfo == null)
+    val host = uri.host
+    require(!host.isNullOrBlank())
+    return UpdateOrigin(
+        host = host.lowercase(),
+        port = uri.port.takeIf { it >= 0 } ?: 443,
+    )
+}
+
+internal fun String.matchesUpdateOrigin(origin: UpdateOrigin): Boolean =
+    runCatching {
+            val uri = URI(this)
+            uri.scheme.equals("https", ignoreCase = true) &&
+                uri.userInfo == null &&
+                !uri.host.isNullOrBlank() &&
+                (uri.port.takeIf { it >= 0 } ?: 443) == origin.port &&
+                uri.host.equals(origin.host, ignoreCase = true)
+        }
+        .getOrDefault(false)
+
 internal interface UpdateTransport {
-    fun open(url: String): InputStream
+    fun open(url: String, allowedOrigin: UpdateOrigin? = null): InputStream
 }
 
 interface UpdateGateway {
@@ -41,14 +70,18 @@ internal constructor(
     private val cacheDirectory: File,
     private val transport: UpdateTransport = HttpUrlConnectionTransport(),
 ) : UpdateGateway {
+    private val configuredOrigin: UpdateOrigin? =
+        runCatching { httpsOrigin(manifestUrl) }.getOrNull()
+
     override fun check(): UpdateResult {
-        if (!manifestUrl.isHttpsUrl()) {
+        val origin = configuredOrigin
+        if (origin == null || !manifestUrl.matchesUpdateOrigin(origin)) {
             return UpdateResult.MetadataFailure("Release metadata must use HTTPS.")
         }
 
         return try {
             val manifest =
-                transport.open(manifestUrl).use { input ->
+                transport.open(manifestUrl, origin).use { input ->
                     ReleaseManifest.parse(readBoundedText(input, MAX_MANIFEST_BYTES))
                 }
             val installed = SemanticVersion.parse(installedVersion)
@@ -64,8 +97,11 @@ internal constructor(
     }
 
     override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult {
-        if (!manifest.downloadUrl.isHttpsUrl()) {
-            return UpdateResult.DownloadFailure("The update download must use HTTPS.")
+        val origin = configuredOrigin
+        if (origin == null || !manifest.downloadUrl.matchesUpdateOrigin(origin)) {
+            return UpdateResult.DownloadFailure(
+                "The update download must use the configured release host."
+            )
         }
         if (!LOWERCASE_SHA256.matches(manifest.sha256)) {
             return UpdateResult.DownloadFailure("The update metadata has an invalid digest.")
@@ -81,7 +117,7 @@ internal constructor(
             temporary.delete()
             val digest = MessageDigest.getInstance("SHA-256")
             var bytes = 0L
-            transport.open(manifest.downloadUrl).use { input ->
+            transport.open(manifest.downloadUrl, origin).use { input ->
                 temporary.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
@@ -168,21 +204,73 @@ internal constructor(
     }
 }
 
-private class HttpUrlConnectionTransport : UpdateTransport {
-    override fun open(url: String): InputStream {
-        val connection =
-            (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000
-                readTimeout = 20_000
-                instanceFollowRedirects = false
-                requestMethod = "GET"
-            }
-        if (connection.responseCode !in 200..299) {
-            connection.disconnect()
-            throw IOException("HTTP ${connection.responseCode}")
-        }
-        return connection.inputStream
+internal class HttpUrlConnectionTransport(
+    private val openConnection: (URL) -> HttpURLConnection = { url ->
+        (url.openConnection() as? HttpURLConnection)
+            ?: throw IOException("unsupported update connection")
     }
+) : UpdateTransport {
+    override fun open(url: String, allowedOrigin: UpdateOrigin?): InputStream {
+        httpsOrigin(url)
+        if (allowedOrigin != null) {
+            require(url.matchesUpdateOrigin(allowedOrigin)) {
+                "update URL must use the configured release host"
+            }
+        }
+        var currentUrl = url
+        var redirects = 0
+        while (true) {
+            val connection =
+                openConnection(URL(currentUrl)).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 20_000
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                }
+            val responseCode = connection.responseCode
+            if (responseCode in 200..299) {
+                return try {
+                    connection.inputStream
+                } catch (error: Exception) {
+                    connection.disconnect()
+                    throw error
+                }
+            }
+            if (responseCode in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IOException("redirect has no location")
+                }
+                if (redirects++ >= MAX_REDIRECTS) {
+                    throw IOException("too many update redirects")
+                }
+                currentUrl = resolveHttpsRedirect(currentUrl, location, allowedOrigin)
+                continue
+            }
+            connection.disconnect()
+            throw IOException("HTTP $responseCode")
+        }
+    }
+
+    private companion object {
+        private const val MAX_REDIRECTS = 5
+    }
+}
+
+internal fun resolveHttpsRedirect(
+    currentUrl: String,
+    location: String,
+    allowedOrigin: UpdateOrigin? = null,
+): String {
+    val resolvedUrl = URI(currentUrl).resolve(location).toString()
+    httpsOrigin(resolvedUrl)
+    if (allowedOrigin != null) {
+        require(resolvedUrl.matchesUpdateOrigin(allowedOrigin)) {
+            "update redirects must use the configured release host"
+        }
+    }
+    return resolvedUrl
 }
 
 private fun readBoundedText(input: InputStream, maximumBytes: Long): String {
