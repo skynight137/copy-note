@@ -9,32 +9,17 @@ description: Merged outcome of the ten-axis copy-note-sequential-code-review rev
 tags: [code-review]
 ---
 
-**Scope:** Aggregated the ten axis reviews for the current Copy Note checkout on `chore/sequential-code-review`, covering correctness, performance, scalability, infrastructure fit, library hygiene, security, data integrity/concurrency, observability, maintainability, and readability. The merged result preserves only unresolved items and deduplicates overlapping findings across axes.
+**Scope:** Reconciled the ten axis reviews against the current Copy Note `dev` checkout after the updater origin hardening and Compose prefetch throttling commits. The review covers correctness, performance, scalability, infrastructure fit, library hygiene, security, data integrity/concurrency, observability, maintainability, and readability; overlapping findings remain deduplicated.
 
-**Verification context:** This final report is based on the ten completed source reviews. Several axes reported static verification only; performance and maintainability additionally reported successful Gradle runs in their review notes, while correctness, scalability, security, data/concurrency, observability, and readability explicitly did not rerun the full build/test gate in their pass. The merged verdict therefore reflects review findings rather than a fresh end-to-end validation run.
+**Verification context:** The current checkout passed `source .bin/env.sh && ./gradlew check :app:assembleDebug` and the focused prefetch/ViewModel/updater unit tests. The remaining review findings are static follow-ups or accepted risks; no new application source changes were made during this reconciliation.
 
 **Deduplicated priority work items**
 
 ### High-severity blockers
 No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
 
-### Required / medium-priority follow-up
-1. **Updater trust-boundary hardening**
-   - Deduped findings: COR-01, COR-02, SEC-01, SEC-02
-   - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`, `app/src/main/java/com/copynote/app/update/ReleaseManifest.kt`
-   - Problem: HTTPS-only validation is not enough; redirects and manifest-provided URLs can still leave the expected release origin.
-   - Priority work item: Constrain redirects and manifest/download URLs to the expected release origin or a signed metadata contract, and add tests for cross-host HTTPS redirects and foreign-host manifest URLs.
-   - Change-size/decomposition: Small-to-medium; best split into redirect policy, manifest validation, and download verification tests.
-   - Dependency hygiene: Keep the minimal parser/transport stack unless stronger validation requires a new library.
-
-2. **Compose prefetch throttling**
-   - Deduped findings: PERF-1
-   - Scope: `app/src/main/java/com/copynote/app/ui/EntryListScreen.kt`
-   - Problem: Prefetch evaluation can re-run frequently during scroll/layout churn.
-   - Priority work item: Gate prefetch on stable threshold transitions or a derived paging boundary so repeated visible-index updates do not repeatedly traverse the load-next-page path.
-   - Change-size/decomposition: Small; likely localized to the composable effect and one focused test update.
-
-3. **Large-storage migration complexity**
+### Required follow-up
+1. **Large-storage migration complexity**
    - Deduped findings: SCAL-1, MNT-01, RDR-02
    - Scope: `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
    - Problem: Plaintext-to-encrypted migration is correct but monolithic, with repeated-row-count verification and intertwined rollback/recovery state.
@@ -42,12 +27,24 @@ No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
    - Change-size/decomposition: Medium; should be split into smaller helpers plus targeted migration/recovery tests.
    - Dependency hygiene: No new dependency required; keep the orchestration within existing storage code.
 
-4. **Update checker class separation**
+2. **Update checker class separation**
    - Deduped findings: MNT-04, RDR-01
    - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
    - Problem: Manifest parsing, comparison, download, redirect policy, and digest verification are too densely coupled in one class.
    - Priority work item: Factor into smaller collaborators or private helpers with narrow responsibilities to reduce future change risk.
    - Change-size/decomposition: Medium; can be staged without changing behavior.
+
+3. **Legacy repository growth boundary**
+   - Deduped findings: SCAL-2
+   - Scope: `app/src/main/java/com/copynote/app/data/LegacyAccountRepository.kt`
+   - Conclusion: The production composition root uses `SQLiteAccountRepository`, but the legacy implementation remains a full-list fallback and is not suitable for large production collections.
+   - Required follow-up: Keep this repository test-only or explicitly cap its use; do not promote it to a growth path without indexed/paged access.
+
+4. **Typed update metadata failures**
+   - Deduped findings: DC-01
+   - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
+   - Conclusion: Metadata transport, parse, and version failures still collapse into one `MetadataFailure`, weakening retry/diagnostic decisions without corrupting stored data.
+   - Required follow-up: Introduce typed internal failure distinctions if retry policy or diagnostics become a product requirement.
 
 ### Low-priority follow-up / accepted risk
 1. **Export buffering and writer lifecycle**
@@ -56,32 +53,27 @@ No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
    - Conclusion: Backup/debug export paths are acceptable but buffer full payloads and do some manual writer management.
    - Recommendation: Consider streaming or `use {}` cleanup if export volume grows.
 
-2. **Scalability of legacy in-memory repository**
-   - Deduped findings: SCAL-2
-   - Scope: `app/src/main/java/com/copynote/app/data/LegacyAccountRepository.kt`
-   - Conclusion: Keep this path test-only or explicitly capped to small fixtures; do not promote it to production growth paths without replacing full-list sorts.
-
-3. **Early size checks for update downloads**
+2. **Early size checks for update downloads**
    - Deduped findings: SCAL-3
    - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
    - Conclusion: Optional optimization to reject oversize artifacts earlier using manifest/response size hints.
 
-4. **Release/config contract drift**
+3. **Release/config contract drift**
    - Deduped findings: INF-1, INF-3
    - Scope: `.github/workflows/release.yml`, `.releaserc`, `.github/scripts/*`, `app/build.gradle.kts`, `README.md`, `docs/releasing.md`, `app-release.json`
    - Conclusion: Add lightweight contract checks for manifest/release wiring if release automation evolves further.
 
-5. **Dependency hygiene**
+4. **Dependency hygiene**
    - Deduped findings: LH-001, LH-002, LH-003, LH-004, LH-005, LH-006
    - Scope: `gradle/libs.versions.toml`, `app/build.gradle.kts`, `package.json`, `package-lock.json`, release metadata
    - Conclusion: Mostly accepted-risk items; the only active hygiene follow-up is to move toward stable Compose Material 3 and remove production-only tooling dependencies if unused.
 
-6. **Diagnostics/observability**
+5. **Diagnostics/observability**
    - Deduped findings: OBS-01, OBS-02, OBS-03
    - Scope: ViewModel, storage, update-check flows
    - Conclusion: Debug logging is local-only; consider structured, sanitized failure codes and optional telemetry if operational visibility becomes important.
 
-7. **Maintainability/readability refinements**
+6. **Maintainability/readability refinements**
    - Deduped findings: MNT-02, MNT-03, RDR-03, RDR-04
    - Scope: `PlainTextFileStore.kt`, `DatabaseKeyStore.kt`, tests
    - Conclusion: Useful refactors, but not blockers.
@@ -89,14 +81,22 @@ No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
 ### Dead-code / accepted-risk conclusions
 - No dead-code removal is required by the reviews.
 - Several items were explicitly marked accepted-risk and should remain documented rather than fixed immediately: debug manifest branch wiring, backup boundary docs, SQLCipher size cost, and the one-shot import preview contract.
-- No unresolved CRITICAL/HIGH findings remain in the reviewed axes.
+- No unresolved CRITICAL or HIGH findings remain in the reviewed axes.
+- `SCAL-2` and `DC-01` remain required review follow-ups; the final verdict stays
+  `REQUEST_CHANGES` until their disposition is explicitly changed or the
+  corresponding implementation work is completed.
 
 **Next-session instructions**
-1. Start with the deduplicated updater trust-boundary work; it is the most important remaining correctness/security follow-up.
-2. Then address the Compose prefetch throttling fix and the AccountDatabase migration refactor, splitting them into small testable steps.
-3. If time remains, refactor UpdateChecker into smaller helpers/collaborators and decide whether export buffering or observability follow-ups are worth implementing now or deferring.
-4. Preserve the accepted-risk conclusions unless a product decision changes the release, backup, or dependency policy.
-5. Re-run the relevant targeted tests for updater, migration, and list-prefetch behavior after any code change.
+1. The updater trust-boundary and Compose prefetch work items are complete and
+   verified in the current checkout.
+2. Address the remaining required legacy-repository growth boundary and typed
+   metadata-failure disposition before changing the review verdict.
+3. Then address the AccountDatabase migration refactor, splitting it into small
+   testable steps.
+4. Preserve the accepted-risk conclusions unless a product decision changes the
+   release, backup, or dependency policy.
+5. Re-run the relevant targeted tests for updater, migration, and list-prefetch
+   behavior after any code change.
 
 **Verdict:** REQUEST_CHANGES
 

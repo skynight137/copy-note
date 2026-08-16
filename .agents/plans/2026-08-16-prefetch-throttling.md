@@ -1,3 +1,12 @@
+---
+id: 2026-08-16-prefetch-throttling
+name: Prefetch throttling implementation plan
+kind: plan
+category: performance
+status: complete
+description: Emit a stable near-end boundary state so fast scrolling does not repeatedly evaluate page-prefetch work.
+---
+
 # Keep Fast Scrolling from Triggering Duplicate Page Prefetch Work Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
