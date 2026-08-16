@@ -14,12 +14,12 @@ const SLUG = "copy-note-sequential-code-review";
 const MODE = "sequential";
 const DONE_IDS = [
   "01-correctness",
-  "02-performance",
   "03-scalability",
   "04-infra-fit",
   "05-library-hygiene",
   "06-security",
   "07-data-concurrency",
+  "08-observability",
 ];
 const FINAL_DONE = false;
 
@@ -32,11 +32,10 @@ tooling. Primary verification is:
 source .bin/env.sh && ./gradlew check :app:assembleDebug
 plus git diff --check and release JSON/config parsing.
 
-Review scope: the complete current checkout at HEAD 5d9251b on branch
+Review scope: the complete current checkout at HEAD 9f98bf9 on branch
 chore/sequential-code-review. The branch contains the resumable review
-dispatcher, the reconciled plan, the validated Performance result, and the
-historical Correctness and Scalability result files from the prior
-reconciliation. The tracked working tree is clean; .bin/ is generated and
+dispatcher, the reconciled plan, and historical axis result files from prior
+review handoffs. The tracked working tree is clean; .bin/ is generated and
 ignored, and the addyosmani skill repository entry in init.sh is already
 committed and is part of the current checkout. Review the whole app and
 repository contracts,
@@ -59,18 +58,15 @@ build.gradle.kts, settings.gradle.kts, gradle/libs.versions.toml,
 app-release.json, .releaserc, package.json/package-lock.json, README.md,
 SECURITY.md, NOTICE, docs/, .github/, and .bin/.
 
-Verified baseline at current reconciliation: generated .bin/env.sh was
-bootstrapped successfully and the tracked working tree was clean;
-release JSON/config parsing, shell syntax, and git diff --check passed. The
-documented source .bin/env.sh && ./gradlew check :app:assembleDebug command was
-run and failed at :app:spotlessKotlinCheck because
-app/src/main/java/com/copynote/app/update/UpdateChecker.kt and
-app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt have formatting
-violations. Do not claim a clean build unless it is rerun successfully. The
-existing 2026-08-15-copy-note-sequential-code-review-02-performance.md result
-was validated against the plan contract before this run and remains the only
-confirmed DONE_IDS entry; the older Correctness and Scalability files must be
-revalidated against this checkout before aggregation.
+Reconciled baseline at this handoff: generated .bin/env.sh is available and
+the tracked working tree is clean; release JSON/config parsing and git
+diff --check passed. Axis result files 01 and 03 through 08 validate against
+the durable review contract. The existing Performance file is not valid under
+the current contract because its Scope, Axis, and Verification labels are not
+the required bolded markers, so axis 02 must be rerun. Axes 09 Maintainability
+and 10 Readability have no result files and remain pending. Do not claim a
+clean build unless the documented source .bin/env.sh && ./gradlew check
+:app:assembleDebug command is rerun successfully.
 `;
 
 const AXES = [

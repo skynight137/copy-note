@@ -156,17 +156,16 @@ class UpdateCheckerTest {
     @Test
     fun `http transport follows relative https redirects`() {
         val openedUrls = mutableListOf<String>()
-        val transport =
-            HttpUrlConnectionTransport { url ->
-                openedUrls += url.toString()
-                when (url.toString()) {
-                    "https://example.test/start.apk" ->
-                        FakeHttpURLConnection(url, 302, location = "/final.apk")
-                    "https://example.test/final.apk" ->
-                        FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
-                    else -> error("unexpected URL: $url")
-                }
+        val transport = HttpUrlConnectionTransport { url ->
+            openedUrls += url.toString()
+            when (url.toString()) {
+                "https://example.test/start.apk" ->
+                    FakeHttpURLConnection(url, 302, location = "/final.apk")
+                "https://example.test/final.apk" ->
+                    FakeHttpURLConnection(url, 200, body = "verified apk".toByteArray())
+                else -> error("unexpected URL: $url")
             }
+        }
 
         val body = transport.open("https://example.test/start.apk").use { it.readBytes() }
 
@@ -179,10 +178,9 @@ class UpdateCheckerTest {
 
     @Test
     fun `http transport rejects redirects that downgrade to http`() {
-        val transport =
-            HttpUrlConnectionTransport {
-                FakeHttpURLConnection(it, 302, location = "http://example.test/final.apk")
-            }
+        val transport = HttpUrlConnectionTransport {
+            FakeHttpURLConnection(it, 302, location = "http://example.test/final.apk")
+        }
 
         val error =
             runCatching { transport.open("https://example.test/start.apk") }.exceptionOrNull()

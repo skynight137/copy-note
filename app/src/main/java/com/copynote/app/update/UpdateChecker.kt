@@ -173,7 +173,7 @@ internal class HttpUrlConnectionTransport(
     private val openConnection: (URL) -> HttpURLConnection = { url ->
         (url.openConnection() as? HttpURLConnection)
             ?: throw IOException("unsupported update connection")
-    },
+    }
 ) : UpdateTransport {
     override fun open(url: String): InputStream {
         require(url.isHttpsUrl()) { "update URL must use HTTPS" }
