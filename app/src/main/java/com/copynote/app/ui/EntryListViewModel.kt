@@ -642,6 +642,7 @@ class EntryListViewModel(
 
     /** merge = false replaces the whole store; true appends imported rows in one transaction. */
     @Deprecated("Use prepareImport and confirmImport")
+    @Suppress("DEPRECATION")
     fun importFrom(uri: Uri, format: FileFormat, merge: Boolean) {
         recordDebug("import requested: format=$format merge=$merge")
         viewModelScope.launch(dispatcher) {
