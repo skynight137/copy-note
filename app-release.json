@@ -1,9 +1,9 @@
 {
-  "created_at": "2026-08-15T09:47:00.557Z",
+  "created_at": "2026-08-16T05:00:13.371Z",
   "description": "Copy Note 1.0.0 release.",
-  "download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.0/CopyNote-1.0.0.apk",
-  "signature_download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.0/CopyNote-1.0.0.apk.asc",
-  "sha256": "4b5dd8d86bb753c9581e15c0f7e5bb7d2384e66e9d0172d5bc91748fc8432618",
-  "size_bytes": 14824731,
-  "version": "1.0.0"
+  "download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.1/CopyNote-1.0.1.apk",
+  "signature_download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.1/CopyNote-1.0.1.apk.asc",
+  "sha256": "1cf818afda84844570d5742aeb70d7702ea963a813e35bdf2f050a42015dc5d4",
+  "size_bytes": 9095647,
+  "version": "1.0.1"
 }
