@@ -2,7 +2,6 @@ package com.copynote.app.data
 
 import android.net.Uri
 import com.copynote.app.model.Entry
-import java.util.Locale
 
 internal class LegacyAccountRepository(
     private val store: EntryPersistence,
@@ -19,34 +18,23 @@ internal class LegacyAccountRepository(
     }
 
     override fun page(query: String, offset: Int, limit: Int): AccountPage {
-        val normalized = query.trim().lowercase(Locale.ROOT)
-        val matching =
-            currentEntries()
-                .asSequence()
-                .filter {
-                    normalized.isEmpty() || it.user.lowercase(Locale.ROOT).startsWith(normalized)
-                }
-                .sortedWith(compareBy<Entry> { it.user.lowercase(Locale.ROOT) }.thenBy { it.id })
-                .toList()
-        val rows = matching.drop(offset).take(limit)
-        return AccountPage(
-            entries = rows,
-            totalMatches = matching.size,
-            offset = offset,
-            hasNext = offset + rows.size < matching.size,
-        )
+        return AccountOrdering.page(currentEntries(), query, offset, limit)
     }
 
     override fun pinned(limit: Int): List<Entry> =
-        currentEntries()
-            .asSequence()
-            .filter { it.pinned }
-            .sortedWith(compareBy<Entry> { it.user.lowercase(Locale.ROOT) }.thenBy { it.id })
-            .take(limit)
-            .toList()
+        AccountOrdering.pinned(currentEntries(), limit)
 
     override fun openWindow(id: String, radius: Int): AccountWindow {
-        val ordered = page("", 0, currentEntries().size.coerceAtLeast(1)).entries
+        require(radius >= 0) { "radius must be non-negative" }
+        val current = currentEntries()
+        val ordered =
+            AccountOrdering.page(
+                    entries = current,
+                    query = "",
+                    offset = 0,
+                    limit = current.size.coerceAtLeast(1),
+                )
+                .entries
         val position = ordered.indexOfFirst { it.id == id }
         if (position < 0) return AccountWindow(emptyList(), -1)
         val start = (position - radius).coerceAtLeast(0)
@@ -120,8 +108,9 @@ internal class LegacyAccountRepository(
         return imported.size
     }
 
+    @Deprecated("Use previewImport followed by replaceAll or appendAll")
     override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> =
-        store.importFrom(uri, format).asSequence()
+        @Suppress("DEPRECATION") store.importFrom(uri, format).asSequence()
 
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
         store.previewImport(uri, format).withCurrentCount(currentEntries().size)

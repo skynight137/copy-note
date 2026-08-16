@@ -906,7 +906,7 @@ class EntryListViewModelTest {
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
-            importPreview ?: super.previewImport(uri, format)
+            importPreview ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
@@ -969,6 +969,11 @@ class EntryListViewModelTest {
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
+        override fun previewImport(
+            uri: Uri,
+            format: FileFormat,
+        ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
+
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
         override fun exportDebugLog(uri: Uri, log: String) = Unit
@@ -999,6 +1004,11 @@ class EntryListViewModelTest {
             return importedEntries
         }
 
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+            importFailure?.let { throw it }
+            return BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
+        }
+
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) {
             exportFailure?.let { throw it }
         }
@@ -1017,6 +1027,11 @@ class EntryListViewModelTest {
         override fun save(entries: List<Entry>) = Unit
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
+
+        override fun previewImport(
+            uri: Uri,
+            format: FileFormat,
+        ): BackupImportPreview = BackupImportPreview.fromEntries(emptyList(), 0)
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
