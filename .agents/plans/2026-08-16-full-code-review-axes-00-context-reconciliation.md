@@ -3,6 +3,7 @@ id: 2026-08-16-full-code-review-axes-00-context-reconciliation
 name: full-code-review-axes — Reconcile saved context with the current project
 kind: plan
 status: done
+implementation_status: partial
 ---
 
 ## Scope
@@ -10,8 +11,8 @@ Read-only context reconciliation only. No application source, build configuratio
 
 ## Evidence and current state
 
-- Git state: `git status --short` returned clean; current `git rev-parse --short HEAD` is `0b59f75` on `dev`, matching `origin/dev`. Since the original reconciliation pass, the review dispatcher, its axis result files, and the setup-script improvement were committed as review-plan/bootstrap changes; no application source or build configuration changed after the context pass.
-- Repository map: top-level tree still contains the expected Android app, Gradle, docs, scripts, workflows, tests, plans, and memory files. Current review-plan artifacts exist under `.agents/plans/` including `2026-08-16-full-code-review-axes.js`, the release-review axis files, setup relocation review files, and prior analysis plans.
+- Git state: `git status --short` returned clean; current `git rev-parse --short HEAD` is `0e5a733` on `feature/full-code-review-remediation`, matching its remote-tracking branch. The review dispatcher, axis result files, setup-script improvement, and three remediation commits are present in history. The current checkout is not `dev`, and no local `origin/dev` ref is available for comparison.
+- Repository map: top-level tree still contains the expected Android app, Gradle, docs, scripts, workflows, tests, plans, and memory files. Current review-plan artifacts exist under `.agents/plans/` including `2026-08-16-full-code-review-axes.js`, the release-review axis files, setup relocation review files, prior analysis plans, and the final remediation artifacts.
 - Canonical docs are aligned on the current product story:
   - `replit.md:7-47` still points to README, docs, release, CONTRIBUTING, and `.replit`; the stack and architectural split match the current app, encrypted indexed storage, backup codecs, clipboard gateway, and same-origin updater.
   - `README.md:31-115` documents local encrypted storage, YAML/CSV backups, same-origin verified updater behavior, and the verification command `source .bin/env.sh && ./gradlew check :app:assembleDebug`.
@@ -33,7 +34,19 @@ Read-only context reconciliation only. No application source, build configuratio
   - `app/src/test/java/android/net/TestUri.java` is a test support shim.
 - Existing review/plan artifacts:
   - There are multiple completed review-plan docs for release, setup-script relocation, trust-boundary hardening, encrypted storage, safer backup recovery, million-account search, and prefetch throttling under `.agents/plans/`.
-  - The current context-reconciliation plan driver is `.agents/plans/2026-08-16-full-code-review-axes.js:17-218`, which explicitly says the later axes must review the ten requested axes sequentially and prohibits editing source during review. Its confirmed resume state now includes completed axis artifacts `08-observability`, `09-maintainability`, and `10-readability`; the remaining gates are `11-compile-diff-commit-gate` and `12-remediation-plan`.
+- The current context-reconciliation plan driver is `.agents/plans/2026-08-16-full-code-review-axes.js:17-218`, which explicitly says the later axes must review the ten requested axes sequentially and prohibits editing source during review. All review artifacts and the verification gate are complete. Implementation progress is tracked separately below and is not represented by the review artifact `status: done` field.
+
+## Post-review implementation reconciliation
+
+The review artifacts were completed before remediation began. Their `status: done` frontmatter means the assigned report or plan was written and verified; it does not mean that the recommended implementation was completed.
+
+The current branch contains these implementation commits:
+
+- `b49bb55` — `fix(update): centralize release manifest origin` — remediation batch 1 implemented.
+- `3e6540f` — `fix(release): fail fast on missing signing secrets` — remediation batch 2 implemented.
+- `0e5a733` — `refactor(backup): preserve validated import results` — remediation batch 3 partially implemented; the ViewModel duplicate materialization was removed, but the broader codec streaming/error-contract work remains.
+
+Required remediation batches 4-8 remain planned. The source tree, not the plan frontmatter, is authoritative for implementation status.
 
 ## Stale or historical items
 
@@ -84,9 +97,10 @@ bash -n scripts/setup.sh .github/scripts/*.sh
 - The documented `releaseManifestUrl` defaults differ between debug and default builds in `app/build.gradle.kts`; later review axes should confirm any current behavior against the updater implementation and tests.
 - The repository still contains generated artifacts and environment files, so later axes should avoid treating them as source changes.
 - The setup-script change committed after the original reconciliation moved/bootstrap-adjusted external skill setup; the current `scripts/setup.sh` and its committed review results are the source of truth for that path.
+- The current branch includes post-review implementation commits, so older statements that describe the review tree before remediation must be read as historical-at-generation-time evidence.
 - Memory-based guidance about patch-file final newlines and bounded Gradle verification remains relevant if any future implementation edits occur, but this pass made no edits and therefore did not apply them.
 
 ## Conclusion
-Current project context is aligned with the current checkout after refreshing the historical HEAD and recording the committed setup-script change. The remaining stale items are illustrative release examples and environment/generated artifacts; the canonical docs, workflow names, stack, and verification gates are still current. The dispatcher can resume at the compile/diff/commit gate, then generate the deduplicated remediation plan.
+Current project context is aligned with the current checkout and the post-review implementation history. The canonical docs, workflow names, stack, and verification gates are current. Review planning is complete; remediation is partial, with batches 1 and 2 implemented and batch 3 only partially implemented. Future work must use the implementation ledger and git history rather than treating `status: done` as an implementation claim.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-full-code-review-axes-00-context-reconciliation.md

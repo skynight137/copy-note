@@ -3,6 +3,7 @@ id: 2026-08-16-full-code-review-axes-12-remediation-plan
 name: full-code-review-axes — Produce the ordered remediation plan
 kind: plan
 status: done
+implementation_status: partial
 ---
 
 # Ordered remediation plan
@@ -18,7 +19,24 @@ The plan deduplicates findings, keeps Critical/Required ahead of Optional/Nit/FY
 - Context reconciliation confirmed the current branch, docs, workflow names, bootstrap env, and verification commands are current.
 - The axis reports covered correctness, performance, scalability, infrastructure, dependency hygiene, security, data integrity/concurrency, observability, maintainability, and readability.
 - The compile/diff/commit gate passed `source .bin/env.sh`, `./gradlew :app:assembleDebug --no-daemon`, and `./gradlew check --no-daemon`, so the tree is currently buildable and testable.
-- No release was published, no secrets were accessed, and no implementation files were edited for this plan.
+- No release was published and no secrets were accessed while preparing this plan. Implementation files were edited only in later remediation commits listed in the post-plan reconciliation below.
+
+## Post-plan implementation reconciliation
+
+This artifact's `status: done` means the remediation plan was produced and verified. It does not mean that every remediation item below is complete.
+
+| Batch | Planned change | Current implementation state | Evidence |
+|---|---|---|---|
+| 1 | Centralize release manifest origin | Implemented | `b49bb55` — `fix(update): centralize release manifest origin` |
+| 2 | Fail fast on missing release signing secrets | Implemented | `3e6540f` — `fix(release): fail fast on missing signing secrets` |
+| 3 | Preserve validated import results and remove duplicate buffering | Partially implemented | `0e5a733` removes duplicate ViewModel materialization; codec/repository streaming and error-contract work remains |
+| 4 | Keep pagination prefetch collecting continuously | Planned | `EntryListScreen.kt` still contains `.take(1)` |
+| 5 | Reconcile optimistic mutations on failure | Planned | No rollback/reload implementation commit is present |
+| 6 | Add explicit migration ownership | Planned | No migration-lock/ownership implementation commit is present |
+| 7 | Unify import contract and narrow the legacy shim | Planned | No contract/legacy-shim implementation commit is present |
+| 8 | Add Compose UI test coverage and resolve version ownership | Planned | No Compose UI harness/version-ownership implementation commit is present |
+
+Implementation status is derived from the current source tree and git history, not from the plan artifact's `status` field.
 
 ## Deduplicated findings
 
@@ -349,7 +367,7 @@ Commit shape:
 - The current compatibility layer is still the largest source of duplicate logic; if it remains open-ended, future drift will continue.
 - Backup/import scalability still depends on text-buffered codecs unless the import contract is changed.
 - Update safety is strong after origin alignment, but operator mistakes in release secrets or branch topology can still break publishing.
-- This plan intentionally does not claim any implementation fix has been made; it only orders the safe remediation work.
+- At plan-generation time, this plan did not claim any implementation fix had been made; it only ordered the safe remediation work. The post-plan reconciliation above records the implementation commits that followed.
 
 ## Final note
 

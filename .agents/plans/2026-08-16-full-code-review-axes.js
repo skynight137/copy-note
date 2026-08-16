@@ -37,8 +37,9 @@ const DONE_IDS = [
   "09-maintainability",
   "10-readability",
   "11-compile-diff-commit-gate",
+  "12-remediation-plan",
 ];
-const FINAL_DONE = false;
+const FINAL_DONE = true;
 
 const PROJECT_CONTEXT = `
 ## Project context
@@ -66,7 +67,10 @@ Review-only scope: do not modify application source, build configuration,
 release metadata, documentation, memory, or tests during review. Each worker
 must write its result directly to its assigned .agents/plans/*.md file.
 The coordinator will later decide which findings to implement. Do not publish a
-release, access secrets, or push to a remote.
+release, access secrets, or push to a remote. In this dispatcher, status: done
+means only that the assigned review artifact was written and verified. It must
+not be interpreted as implementation completion; remediation progress must be
+reconciled against the current source tree and git history separately.
 `;
 
 const TASKS = [
@@ -334,9 +338,11 @@ status: done
 ---
 
 Record scope, evidence, conclusions, verification, and remaining risks. Mark
-status: done only after the assigned analysis is complete and verified. If safe
-completion is blocked, use status: blocked, explain the blocker, omit the
-completion marker, and do not claim completion.
+status: done only after the assigned analysis or plan artifact is complete and
+verified. This status closes the artifact task only; it does not close any
+implementation work proposed by the artifact. If safe completion is blocked,
+use status: blocked, explain the blocker, omit the completion marker, and do
+not claim completion.
 
 Include this exact completion line as the final non-empty line in the file:
 FILE_WRITTEN: ${task.output}
@@ -424,7 +430,10 @@ the context reconciliation, highest-priority findings, controls already present,
 ordered remediation batches starting with the easiest safe change, exact evidence
 paths/lines, acceptance tests, compile/diff/commit gates, semantic-release-style
 commit boundaries, explicit blockers, and limitations. Do not modify application
-source or release metadata. Use valid plan frontmatter with status: done.
+source or release metadata. Use valid plan frontmatter with status: done and
+state explicitly that this closes the plan artifact, not the remediation
+implementation. Any later implementation must be reconciled from git history
+and the current source tree.
 
 The final non-empty line in the file must be:
 FILE_WRITTEN: ${finalOutput}

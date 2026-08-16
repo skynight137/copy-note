@@ -3,6 +3,7 @@ id: 2026-08-16-full-code-review-axes-FINAL
 name: full-code-review-axes — Deduplicated final remediation plan
 kind: plan
 status: done
+implementation_status: partial
 ---
 
 # Deduplicated final remediation plan
@@ -29,10 +30,21 @@ The plan keeps the ten-axis verdict visible, preserves the context reconciliatio
 
 ## Context reconciliation
 
-- Current checkout and branch context are aligned with the review driver; the repository is on `dev`, and the canonical docs and workflows still describe the current single-module CopyNote app and its release flow.
+- Current checkout and branch context are aligned with the review driver; the repository is on `feature/full-code-review-remediation`, and the canonical docs and workflows still describe the current single-module CopyNote app and its release flow. The branch has no local `origin/dev` ref for a direct comparison.
 - The current review scope is the live tree: `replit.md`, `README.md`, `docs/README.md`, `docs/releasing.md`, `CONTRIBUTING.md`, `.replit`, `.bin/env.sh`, `settings.gradle.kts`, `app/build.gradle.kts`, `gradle/libs.versions.toml`, `package.json`, `.github/workflows/*`, `.github/scripts/*`, `app/src/main/**`, and `app/src/test/**`.
 - The earlier plan correctly treated illustrative release examples and generated artifacts as historical or environmental rather than source-of-truth content.
-- The compile/diff/commit gate already passed under the repository-managed environment, so this final plan is ordered for remediation rather than unblock work.
+- The compile/diff/commit gate already passed under the repository-managed environment, so this final plan is ordered for remediation rather than unblock work. Later implementation commits are tracked separately below.
+
+## Post-plan implementation status
+
+The final plan's `status: done` records completion of the plan artifact, not completion of its implementation batches. The current implementation ledger is:
+
+- **Implemented:** batch 1, `b49bb55`, release manifest origin centralization.
+- **Implemented:** batch 2, `3e6540f`, early release signing-secret validation.
+- **Partially implemented:** batch 3, `0e5a733`, duplicate ViewModel import materialization removal; codec/repository streaming and error-contract work remains.
+- **Planned:** batches 4-8, covering continuous pagination prefetch, mutation failure reconciliation, migration ownership, import-contract/legacy-shim consolidation, and Compose/dependency hygiene.
+
+The current source tree and git log are authoritative. Do not infer implementation completion from `status: done`.
 
 ## Highest-priority findings
 
@@ -327,7 +339,7 @@ Semantic-release-style commit boundary:
 ## Explicit blockers
 
 - No blocker prevented producing this final plan.
-- The main blocker for implementation remains sequencing: the repository still has several coupled structural debts, so fixes should be committed in batches rather than all at once.
+- The main blocker for remaining implementation is sequencing: the repository still has several coupled structural debts, so fixes should be committed in batches rather than all at once.
 - Online dependency advisory validation was not performed, so library-hygiene conclusions remain local-evidence only.
 
 ## Limitations
