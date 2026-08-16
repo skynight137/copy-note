@@ -58,7 +58,7 @@ internal fun shouldPrefetchNextPage(
         )
 ```
 
-- [ ] **Step 1: Add failing policy tests for the exact boundary**
+- [x] **Step 1: Add failing policy tests for the exact boundary**
 
 Extend `EntryListPerformancePolicyTest` with cases covering:
 
@@ -79,7 +79,7 @@ fun `prefetch boundary rejects empty and negative positions`() {
 
 Retain the existing tests for `hasNext` and `isLoading`.
 
-- [ ] **Step 2: Run the focused test and confirm it fails**
+- [x] **Step 2: Run the focused test and confirm it fails**
 
 ```bash
 source .bin/env.sh
@@ -88,15 +88,15 @@ source .bin/env.sh
 
 Expected: compilation fails because `isWithinPrefetchBoundary` does not yet exist.
 
-- [ ] **Step 3: Implement the pure boundary helper**
+- [x] **Step 3: Implement the pure boundary helper**
 
 Extract the threshold expression from `shouldPrefetchNextPage` into `isWithinPrefetchBoundary`. Do not change the threshold value, public visibility, or existing `shouldPrefetchNextPage` behavior.
 
-- [ ] **Step 4: Run the focused test and confirm it passes**
+- [x] **Step 4: Run the focused test and confirm it passes**
 
 Run the same focused Gradle command. Expected: all boundary, loading, final-page, and copy-label tests pass.
 
-- [ ] **Step 5: Commit the policy slice**
+- [x] **Step 5: Commit the policy slice**
 
 ```bash
 source .bin/env.sh && ./gradlew :app:spotlessKotlinCheck :app:testDebugUnitTest --tests com.copynote.app.ui.EntryListPerformancePolicyTest
@@ -134,11 +134,11 @@ LaunchedEffect(listState, visible.size, page.hasNext, page.isLoading) {
 }
 ```
 
-- [ ] **Step 1: Update the screen effect to emit only the boundary state**
+- [x] **Step 1: Update the screen effect to emit only the boundary state**
 
 Replace the raw-index flow and downstream `.map { shouldPrefetchNextPage(...) }` with the Boolean flow above. The effect keys remain unchanged so a new page or loading transition can establish a fresh one-shot prefetch observer.
 
-- [ ] **Step 2: Inspect the resulting diff for behavior preservation**
+- [x] **Step 2: Inspect the resulting diff for behavior preservation**
 
 Confirm:
 
@@ -147,7 +147,7 @@ Confirm:
 - `viewModel.loadNextPage()` remains the only side effect;
 - no `LazyColumn`, item key, or row rendering code changes.
 
-- [ ] **Step 3: Run focused and related ViewModel tests**
+- [x] **Step 3: Run focused and related ViewModel tests**
 
 ```bash
 source .bin/env.sh
@@ -158,7 +158,7 @@ source .bin/env.sh
 
 Expected: both test classes pass. The policy tests prove exact threshold behavior; ViewModel tests prove the existing paging and generation behavior remains intact.
 
-- [ ] **Step 4: Run the full verification gate**
+- [x] **Step 4: Run the full verification gate**
 
 ```bash
 source .bin/env.sh && ./gradlew check :app:assembleDebug
@@ -168,7 +168,7 @@ node -e "for (const f of ['app-release.json','.releaserc']) { JSON.parse(require
 
 Expected: Gradle reports `BUILD SUCCESSFUL`; diff check and JSON parsing exit successfully.
 
-- [ ] **Step 5: Commit the Compose prefetch change**
+- [x] **Step 5: Commit the Compose prefetch change**
 
 ```bash
 git add app/src/main/java/com/copynote/app/ui/EntryListScreen.kt
@@ -177,9 +177,18 @@ git commit -m "perf(ui): throttle list page prefetch evaluation"
 
 ### Self-review checklist
 
-- [ ] Repeated indices within the same prefetch state do not invoke the downstream filter/collector path repeatedly.
-- [ ] Crossing from below the threshold to the threshold still loads exactly one next page per effect instance.
-- [ ] Loading and `hasNext` guards remain active.
-- [ ] Empty and negative indices do not trigger prefetch.
-- [ ] The existing `LazyColumn` and bounded paging design remain unchanged.
-- [ ] No new dependency or UI behavior change was introduced.
+- [x] Repeated indices within the same prefetch state do not invoke the downstream filter/collector path repeatedly.
+- [x] Crossing from below the threshold to the threshold still loads exactly one next page per effect instance.
+- [x] Loading and `hasNext` guards remain active.
+- [x] Empty and negative indices do not trigger prefetch.
+- [x] The existing `LazyColumn` and bounded paging design remain unchanged.
+- [x] No new dependency or UI behavior change was introduced.
+
+## Reconciliation record
+
+- Reconciled against the current Compose list implementation and the saved
+  account-list performance memory before editing.
+- Completed policy tests/helper in commit `c9912e6`.
+- Completed Boolean boundary snapshot flow in commit `fc28aca`.
+- Verification passed with `.bin/env.sh`, `./gradlew check :app:assembleDebug`,
+  focused policy/ViewModel tests, `git diff --check`, and release JSON parsing.
