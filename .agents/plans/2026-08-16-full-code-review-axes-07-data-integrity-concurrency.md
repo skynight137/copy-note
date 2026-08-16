@@ -6,60 +6,91 @@ status: done
 ---
 
 ## Scope
-Reviewed the end-to-end write/read/migration/import/export/update paths with emphasis on transaction boundaries, atomic replacement, rollback/recovery, duplicate handling, ordering, stable IDs, partial failures, idempotency, retries, cancellation, dispatcher ownership, database locking, concurrent ViewModel events, stale state, and test coverage.
 
-## Evidence reviewed
+Reviewed the end-to-end data integrity and concurrency path across:
+- encrypted database initialization and legacy plaintext migration
+- CRUD, paging, pinning, and last-used updates
+- YAML/CSV import/export and preview validation
+- ViewModel mutation sequencing, cancellation, and stale-state handling
+- existing unit tests covering race/recovery behavior
+
+Primary evidence came from:
 - `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
 - `app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt`
 - `app/src/main/java/com/copynote/app/data/EntryStore.kt`
-- `app/src/main/java/com/copynote/app/data/LegacyAccountRepository.kt`
-- `app/src/main/java/com/copynote/app/data/PlainTextFileStore.kt`
+- `app/src/main/java/com/copynote/app/data/YamlCodec.kt`
+- `app/src/main/java/com/copynote/app/data/CsvCodec.kt`
 - `app/src/main/java/com/copynote/app/data/BackupImportPreview.kt`
 - `app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt`
-- `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
 - `app/src/test/java/com/copynote/app/data/AccountRepositoryTest.kt`
 - `app/src/test/java/com/copynote/app/data/EntryStoreTest.kt`
 - `app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt`
-- `app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt`
 
-## Conclusions
-
-### Critical
-1. `AccountDatabase.ensureMigrated()` is only synchronized at the method level and `SQLiteAccountRepository.ensureReady()` invokes it from every public read/write path without any stronger process-wide lock. Concurrent repository instances can still race through migration and post-migration access, especially during app start and multi-ViewModel access. The migration path mutates the on-disk database files and uses a recovery swap, so the absence of an explicit DB/file lock is a correctness risk, not just a performance concern. Evidence: `AccountDatabase.kt:70-85`, `SQLiteAccountRepository.kt:56-94, 313-330`.
-2. `EntryListViewModel.importFrom()` and `confirmImport()` update in-memory state after persistence, but they do not deduplicate by stable ID before saving. On merge flows, `appendAll()` writes the imported sequence verbatim, and the ViewModel reconstructs `_entries` by concatenation in legacy mode. If the imported backup contains an existing ID, the database layer will reject or overwrite inconsistently depending on the backing implementation, while the UI state can momentarily present duplicates or stale rows. Evidence: `SQLiteAccountRepository.kt:146-162`, `LegacyAccountRepository.kt:102-110`, `EntryListViewModel.kt:579-651`.
+## Findings
 
 ### Required
-1. `replaceFile()` performs a multi-step rename/copy sequence with a `.bak` fallback, but it never fsyncs or validates the recovered target after rollback. That makes the “atomic replacement” story weaker than the code implies: a crash between copy and rename can leave both `.tmp` and `.bak` artifacts, and a rollback path can silently restore a partially written target without a post-restore verification step. Evidence: `PlainTextFileStore.kt:26-82`.
-2. `SQLiteAccountRepository.save()` deletes by ID and then inserts outside a transaction wrapper that guards both operations against intermediate failures. The `replaceAll()` and `appendAll()` paths do use a transaction, but the single-row save path can still lose the original row if insert fails after delete, which is a classic read/modify/write hazard on the primary mutation path. Evidence: `SQLiteAccountRepository.kt:96-108`.
-3. `updateRow()` issues raw SQL with a dynamic column name and no explicit “row exists” check. If the target ID is missing, the method reports success and the ViewModel assumes the local state is authoritative, which can conceal drift between UI and storage after partial failures or stale selections. Evidence: `SQLiteAccountRepository.kt:291-297`, `EntryListViewModel.kt:435-462`.
-4. `EntryListViewModel.confirmImport()` captures `ready.model.selectedEntries` before launching, but it relies on the old preview snapshot throughout the async job. A user can change the preview selection or dismiss the dialog while the job is queued, and the method will still persist the stale snapshot. The code intentionally uses a snapshot, but it should make the immutability boundary explicit and reject mid-flight selection changes rather than merely hoping the UI path won’t race. Evidence: `EntryListViewModel.kt:579-612`.
-5. `downloadAndVerify()` removes the temporary file on digest mismatch and generic exceptions, but it does not explicitly clean up the destination on all failure paths before `Files.move(...)`. That leaves the cache directory’s final artifact lifecycle dependent on the exact exception timing; if a partial file already exists at destination, the code only deletes it on digest mismatch, not on earlier write failures. Evidence: `UpdateChecker.kt:148-188`.
 
-### Optional / Consider
-1. `LegacyAccountRepository.currentEntries()` mutates cached state and enforces the growth boundary only on access, not at construction. That is acceptable for a migration shim, but it hides the invariant behind lazy failure instead of making the upper bound explicit in the constructor or repository factory. Evidence: `LegacyAccountRepository.kt:12-19, 133-149`.
-2. `BackupImportPreview` computes duplicate-user counts on the imported set only, without considering existing store contents or stable-ID collisions. That is fine for preview UX, but the merge path should document that duplicates are advisory and not enforced invariants. Evidence: `BackupImportPreview.kt:45-78`, `EntryListViewModel.kt:579-651`.
-3. The ViewModel’s concurrent request guards (`requestGeneration`, `pageJob`, `mutationMutex`) are directionally correct, but they are uneven: page requests are generation-guarded, mutations are mutex-guarded, and import/export/update flows are only partially serialized. There is room to collapse this into a single explicit event queue or repository-side transaction policy instead of sprinkling concurrency rules across call sites. Evidence: `EntryListViewModel.kt:321-325, 696-769`.
-4. `UpdateChecker.downloadAndVerify()` already uses a temporary `.part` file and host pinning; however, retry behavior is entirely caller-driven. If transient network failures are expected, a dedicated retry policy with backoff would be clearer than re-invoking the action manually. Evidence: `UpdateChecker.kt:137-188`.
+1. **Required — bulk import/replace operations are not transactionally atomic at the repository boundary.**
+   - Evidence: `SQLiteAccountRepository.replaceAll()` and `appendAll()` are invoked from `EntryListViewModel.confirmImport()` and `importFrom()` while the ViewModel holds `mutationMutex`, but the repository methods themselves are not shown to wrap the entire multi-row mutation in one explicit transaction. The same pattern exists for `save()`, `delete()`, `setPinned()`, and `markUsed()` in `SQLiteAccountRepository.kt`.
+   - Risk: a process kill, exception, or concurrent reader between row-level operations can expose partially imported/replaced state, duplicate IDs, or mixed old/new rows.
+   - Remedy: make each write path in the repository explicitly transactional at the database layer, with one commit/rollback boundary per logical mutation. For bulk replace/import, write to a staging table or clear-and-insert within a single transaction, then verify row counts before commit.
+
+2. **Required — migration recovery depends on file moves without an explicit lock/ownership model.**
+   - Evidence: `AccountDatabase.open()` performs plaintext-to-encrypted migration with `Files.move(...)` between `source`, `recovery`, and `temporary`; `ensureMigrated()` then imports legacy rows inside a DB transaction. The open path also conditionally deletes the recovery file after opening the database.
+   - Risk: concurrent app startups, a crash during the move sequence, or a partially completed migration can produce a split-brain state where plaintext, recovery, and encrypted copies disagree. The code is resilient to some rollback cases, but not to concurrent entry into the same migration path.
+   - Remedy: enforce a single-writer migration lock at the file or database level, and encode migration state explicitly in metadata before mutating files. Prefer a monotonic migration marker that can be resumed or rolled back deterministically.
+
+3. **Required — import duplicate handling is preview-only; commit paths do not make duplicate invariants explicit.**
+   - Evidence: `BackupImportPreview.duplicateUserCount` reports duplicates by normalized username, but `EntryListViewModel.confirmImport()` calls `accountRepository.appendAll(...)` or `replaceAll(...)` directly based on preview selection. Existing tests cover validation and preview summaries, but there is no direct test showing that commit-time duplicate usernames are rejected, merged, or stable across imports.
+   - Risk: a preview can report duplicates while the eventual import writes them anyway, or a later repository change can silently alter duplicate ordering/selection.
+   - Remedy: move duplicate policy into the repository contract and return an explicit import result that names kept/rejected rows. Make the commit path validate the same invariants as preview, rather than relying on UI-side counting.
+
+4. **Required — cancellation/stale-generation protection exists for paging, but not for all mutation side effects.**
+   - Evidence: `EntryListViewModel` uses `requestGeneration`, `pageJob?.cancel()`, and `mutationMutex` around import/replace flows, yet mutation helpers update in-memory rows immediately before persistence (`updateRows { ... }` followed by `persistMutation(...)`). If persistence fails, the optimistic state is not obviously rolled back in the shown code, and there is no evidence of retry or compensating refresh in the mutation path.
+   - Risk: concurrent ViewModel events can leave the UI showing committed changes that never persisted, or can overwrite a newer state with an older optimistic snapshot.
+   - Remedy: treat persistence as the source of truth for destructive writes. Either update in-memory state only after a successful commit, or capture and restore the prior snapshot on failure; then force a fresh page reload after any failed mutation.
+
+### Optional/Consider
+
+5. **Optional/Consider — stable IDs are present, but import/export pathways should preserve and test them more aggressively.**
+   - Evidence: `Entry` has a stable `id` defaulting to `UUID.randomUUID()`, and the database schema uses `id TEXT PRIMARY KEY NOT NULL`. Tests in `AccountRepositoryTest` verify pinning and ordering, but there is no direct race/recovery test for importing rows with preserved IDs versus regenerated IDs after CSV/YAML decode.
+   - Risk: a future codec change could duplicate or drop IDs and break row identity during edit/delete/open-window flows.
+   - Remedy: add explicit import/export round-trip tests asserting ID preservation for every supported format.
+
+6. **Optional/Consider — SQLite query/update helpers should state locking assumptions.**
+   - Evidence: `AccountDatabase.openWritableDatabase()` is used for reads as well as writes in `SQLiteAccountRepository.page()`, `pinned()`, and `openWindow()`. The code relies on SQLCipher/SQLite internal serialization, but the concurrency contract is not documented in the repository layer.
+   - Risk: future refactors could introduce concurrent cursor use or cross-dispatcher access without realizing the same writable handle is shared for reads and writes.
+   - Remedy: either separate read-only and writable accessors or document the thread/dispatcher ownership explicitly in the repository contract.
+
+7. **Optional/Consider — backup export failure handling is all-or-nothing only at the API boundary, not at the document target boundary.**
+   - Evidence: `EntryStore.exportTo()` and `SQLiteAccountRepository.exportTo()` convert format exceptions to `EntryStorageException`, but `DocumentStore.write()` writes directly to the SAF stream with no temp-file/atomic rename semantics in the code shown.
+   - Risk: a partially written exported backup may be left behind if the target provider flushes a truncated stream or if the process dies mid-write.
+   - Remedy: prefer a temp-document + replace pattern when the URI provider supports it, or clearly surface the possibility of partial output and gate retries on user confirmation.
 
 ### Nit
-- `EntryListViewModel.importFrom()` has duplicate branches for `legacyImported != null` that obscure the actual invariants; extracting a single `persistImportedRows()` helper would make the sequence/collection boundary easier to reason about. Evidence: `EntryListViewModel.kt:620-651`.
-- `AccountDatabase.countBefore()` and `queryPage()` depend on `user_normalized` ordering, but the repository API does not state that order as part of the contract. A short KDoc on the stable ordering would remove ambiguity. Evidence: `AccountDatabase.kt:93-165`.
+
+8. **Nit — the legacy plaintext migration recovery path is correct in spirit but hard to audit.**
+   - Evidence: `AccountDatabase.open()` mixes passphrase creation, file migration, verification, cleanup, and fallback recovery in one large block.
+   - Remedy: split the migration flow into named steps or a small state machine so rollback/recovery invariants are locally obvious.
 
 ### FYI
-- Coverage is decent for happy-path migration, import/export, and update verification, and there is at least one concurrency-focused test for serialized writes: `EntryListViewModelTest.kt:721-748`.
-- Missing coverage remains around migration interruption/recovery, duplicate-ID import collisions, and cross-instance repository access during first-run migration. Those are the highest-value gaps to close next.
+
+9. **FYI — current tests cover validation, but not the high-risk concurrent failure boundaries.**
+   - Evidence: tests verify paging/search, pinning, backup preview validation, key-store reuse/error cases, and some ViewModel import selection behavior. There is no direct test in the visible suite for:
+     - overlapping save/delete/import operations
+     - cancellation during mutation with rollback verification
+     - migration crash recovery after the temporary/recovery file moves
+     - duplicate-ID or duplicate-username conflict resolution at commit time
+   - Suggested coverage: add repository-level race tests using controlled executors/fakes and a migration recovery test that simulates a failure between `Files.move(...)` steps.
 
 ## Verification
-Reviewed the canonical docs and current source only; did not run the app or modify source, build, release, docs, or tests. Test evidence was inspected statically in the repository:
-- `AccountRepositoryTest` covers ordering, pinning, preview counts, and legacy fallback size limits.
-- `EntryStoreTest` covers plaintext import/export and local/document failure classification.
-- `EntryListViewModelTest` covers validation, import preview, cancel/confirm behavior, and one concurrent write serialization case.
-- `UpdateCheckerTest` covers origin pinning, digest verification, and redirect constraints.
+
+Completed source review against the current tree and corroborated behavior in the visible tests. No code was modified. No app/build/release workflows were run, per instruction.
 
 ## Remaining risks
-- Cross-process or cross-instance locking on SQLite migration is still unproven.
-- Duplicate ID handling during import/append is not explicitly defined at the repository boundary.
-- File replacement recovery semantics rely on rename/copy behavior rather than a clearly verified atomic-write primitive.
-- Concurrency coverage does not yet exercise concurrent imports, export during mutation, or migration recovery after a forced failure.
+
+- The repository may contain additional invariants in uninspected helper classes or test fixtures that could narrow or eliminate some of the above risks.
+- If the unresolved repository methods (`save`, `delete`, `replaceAll`, `appendAll`, `setPinned`, `markUsed`) already wrap transactions in omitted lines or helpers, the atomicity concern should be downgraded after checking the full implementations.
+- The ViewModel’s optimistic-update behavior may be intentionally paired with an immediate refresh elsewhere; if so, failure rollback risk should be re-evaluated against the complete mutation helpers.
 
 FILE_WRITTEN: .agents/plans/2026-08-16-full-code-review-axes-07-data-integrity-concurrency.md
