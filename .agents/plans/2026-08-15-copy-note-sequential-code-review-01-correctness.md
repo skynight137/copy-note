@@ -1,19 +1,19 @@
 ---
 id: 2026-08-15-copy-note-sequential-code-review-01-correctness
-name: copy-note-sequential-code-review — Correctness findings
+name: 2026-08-15-copy-note-sequential-code-review — Correctness findings
 kind: plan
 category: review
 status: done
 reusable: false
 description: Findings from the Correctness review.
-tags: [code-review, correctness]
+tags: [code-review, 01-correctness]
 ---
 
-**Scope:** Reviewed the repository areas requested for correctness, including `replit.md`, `README.md`, `CONTRIBUTING.md`, `docs/releasing.md`, `.releaserc`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `.bin/env.sh`, `SECURITY.md`, `app-release.json`, `package.json`, `package-lock.json`, `app/src/main/java/com/copynote/app/**`, `app/src/main/res/**`, `app/src/test/java/com/copynote/app/**`, and `app/src/androidTest/java/com/copynote/app/**`.
+**Scope:** Reviewed `replit.md`, `README.md`, `CONTRIBUTING.md`, `docs/releasing.md`, `.releaserc`, `gradle/libs.versions.toml`, `app/build.gradle.kts`, `.bin/env.sh`, `app-release.json`, `SECURITY.md`, `.agents/memory/MEMORY.md`, the relevant implementation plans under `.agents/plans/`, and the complete current source/test tree under `app/src/main/java/com/copynote/app/**`, `app/src/main/res/**`, `app/src/test/java/com/copynote/app/**`, and `app/src/androidTest/java/com/copynote/app/**`.
 
 **Axis:** Correctness
 
-**Verification:** Performed repository inspection with `find`, `rg`, and `sed` over the scoped files. Did not rerun Gradle verification in this review-only pass; prior context indicated `./gradlew check :app:assembleDebug` still failed at `:app:spotlessKotlinCheck` because `UpdateChecker.kt` and `UpdateCheckerTest.kt` had formatting violations. `git diff --check` and release JSON/config parsing were already reported as passing in the provided baseline.
+**Verification:** Ran `git rev-parse --short HEAD`, `git branch --show-current`, `git status --short`, `git diff --stat`, `git diff --check`, `find`, and `sed`/file reads for the requested docs, config, memory, plans, and complete app source/tests. Also inspected `app-release.json` and `.releaserc` contents for correctness. I did not run `source .bin/env.sh && ./gradlew check :app:assembleDebug` in this review-only pass, so the documented build/test verification remains unavailable here.
 
 | ID | Severity | Location | Impact | Recommended fix | Evidence | Status |
 |---|---|---|---|---|---|---|

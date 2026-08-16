@@ -12,7 +12,15 @@ const PLAN_DIR = `${WORKSPACE}/${PLAN_ROOT}`;
 const DATE = "2026-08-15";
 const SLUG = "copy-note-sequential-code-review";
 const MODE = "sequential";
-const DONE_IDS = ["02-performance", "06-security", "07-data-concurrency"];
+const DONE_IDS = [
+  "01-correctness",
+  "02-performance",
+  "03-scalability",
+  "04-infra-fit",
+  "05-library-hygiene",
+  "06-security",
+  "07-data-concurrency",
+];
 const FINAL_DONE = false;
 
 const PROJECT_CONTEXT = `
