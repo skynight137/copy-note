@@ -111,6 +111,77 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `failed add keeps visible rows unchanged`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(existing), store)
+
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals(listOf(existing), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed update keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.updateEntry("selected", "updated@example.test", "updated secret")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed delete keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.deleteEntry("selected")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed toggle pin keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val other = Entry(id = "other", user = "other@example.test", pass = "secret", pinned = true)
+        val store = FailingEntryPersistence()
+        val viewModel = viewModel(listOf(selected, other), store)
+
+        viewModel.togglePin("selected")
+
+        assertEquals(listOf(selected, other), viewModel.entries.value)
+        assertEquals(listOf(other), viewModel.pinnedEntries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+    }
+
+    @Test
+    fun `failed copy marks used keeps visible rows unchanged`() {
+        val selected = Entry(id = "selected", user = "selected@example.test", pass = "secret")
+        val store = FailingEntryPersistence()
+        val clipboard = FakeClipboard()
+        val viewModel = viewModel(listOf(selected), store, clipboard)
+
+        viewModel.copyPass("selected", application)
+
+        assertEquals(listOf(selected), viewModel.entries.value)
+        assertTrue(store.savedEntries.isEmpty())
+        assertEquals("Unable to access local storage", viewModel.message.value)
+        assertTrue(clipboard.wasUsed)
+    }
+
+    @Test
     fun `deleting an unknown id is a no-op`() {
         val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
         val store = FakeEntryPersistence()
