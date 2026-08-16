@@ -24,7 +24,7 @@ const DONE_IDS = [
   "09-maintainability",
   "10-readability",
 ];
-const FINAL_DONE = false;
+const FINAL_DONE = true;
 
 const PROJECT_CONTEXT = `
 ## Project context
