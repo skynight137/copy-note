@@ -21,8 +21,7 @@ internal class LegacyAccountRepository(
         return AccountOrdering.page(currentEntries(), query, offset, limit)
     }
 
-    override fun pinned(limit: Int): List<Entry> =
-        AccountOrdering.pinned(currentEntries(), limit)
+    override fun pinned(limit: Int): List<Entry> = AccountOrdering.pinned(currentEntries(), limit)
 
     override fun openWindow(id: String, radius: Int): AccountWindow {
         require(radius >= 0) { "radius must be non-negative" }

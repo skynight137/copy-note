@@ -1,7 +1,6 @@
 package com.copynote.app.data
 
 import java.io.File
-import java.nio.file.Files
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -26,23 +25,21 @@ class MigrationLockTest {
         val executor = Executors.newFixedThreadPool(2)
 
         try {
-            val first =
-                executor.submit {
-                    MigrationLock(lockFile).withLock {
-                        order += "first"
-                        firstEntered.countDown()
-                        releaseFirst.await(2, TimeUnit.SECONDS)
-                    }
+            val first = executor.submit {
+                MigrationLock(lockFile).withLock {
+                    order += "first"
+                    firstEntered.countDown()
+                    releaseFirst.await(2, TimeUnit.SECONDS)
                 }
+            }
             assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
 
-            val second =
-                executor.submit {
-                    MigrationLock(lockFile).withLock {
-                        order += "second"
-                        secondEntered.countDown()
-                    }
+            val second = executor.submit {
+                MigrationLock(lockFile).withLock {
+                    order += "second"
+                    secondEntered.countDown()
                 }
+            }
 
             assertFalse(secondEntered.await(200, TimeUnit.MILLISECONDS))
             releaseFirst.countDown()

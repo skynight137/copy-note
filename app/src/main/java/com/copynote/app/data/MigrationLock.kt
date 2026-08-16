@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 internal class MigrationLock(private val lockFile: File) {
     fun <T> withLock(block: () -> T): T {
-        val monitor = processMonitors.computeIfAbsent(lockFile.absoluteFile.normalize().path) { Any() }
+        val monitor =
+            processMonitors.computeIfAbsent(lockFile.absoluteFile.normalize().path) { Any() }
         return synchronized(monitor) {
             lockFile.parentFile?.mkdirs()
             FileChannel.open(
