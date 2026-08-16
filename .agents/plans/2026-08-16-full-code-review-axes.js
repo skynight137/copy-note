@@ -356,6 +356,7 @@ await validateDoneIds();
 
 const doneSet = new Set(DONE_IDS);
 const unresolved = [];
+const attempted = new Set();
 let pending = TASKS.filter((task) => !doneSet.has(task.id));
 
 console.log(`Plan: ${DATE}-${SLUG}`);
@@ -363,18 +364,25 @@ console.log(`Mode: ${MODE}`);
 console.log(`Already confirmed: ${doneSet.size}/${TASKS.length}`);
 
 while (pending.length) {
-  const task = pending.find((candidate) => dependenciesConfirmed(candidate, doneSet));
+  const task = pending.find(
+    (candidate) =>
+      !attempted.has(candidate.id) && dependenciesConfirmed(candidate, doneSet),
+  );
   if (!task) {
     for (const blocked of pending) {
+      const missingDependencies = blocked.dependsOn.filter((id) => !doneSet.has(id));
       unresolved.push({
         id: blocked.id,
-        reason: `dependencies unresolved: ${blocked.dependsOn.filter((id) => !doneSet.has(id)).join(", ") || "no runnable task"}`,
+        reason: missingDependencies.length
+          ? `dependencies unresolved: ${missingDependencies.join(", ")}`
+          : `no runnable task remains; already attempted: ${[...attempted].join(", ") || "none"}`,
       });
     }
     break;
   }
 
   console.log(`Dispatching ${task.id} sequentially...`);
+  attempted.add(task.id);
   try {
     const outcome = await report(task, await subagent({
       name: `${SLUG}-${task.id}`,
