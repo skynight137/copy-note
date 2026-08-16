@@ -31,6 +31,8 @@ private constructor(
         null,
         false,
     ) {
+    private val migrationLock =
+        MigrationLock(File(context.getDatabasePath(databaseName).path + MIGRATION_LOCK_SUFFIX))
 
     override fun onCreate(database: SQLiteDatabase) {
         database.execSQL(
@@ -69,18 +71,20 @@ private constructor(
 
     @Synchronized
     fun ensureMigrated(readLegacy: () -> Sequence<Entry>) {
-        val database = openWritableDatabase()
-        if (isMigrationComplete(database)) return
+        migrationLock.withLock {
+            val database = openWritableDatabase()
+            if (isMigrationComplete(database)) return@withLock
 
-        database.beginTransaction()
-        try {
-            if (count(database) == 0 && legacyFile.exists()) {
-                readLegacy().forEach { insert(database, it) }
+            database.beginTransaction()
+            try {
+                if (count(database) == 0 && legacyFile.exists()) {
+                    readLegacy().forEach { insert(database, it) }
+                }
+                setMigrationComplete(database)
+                database.setTransactionSuccessful()
+            } finally {
+                database.endTransaction()
             }
-            setMigrationComplete(database)
-            database.setTransactionSuccessful()
-        } finally {
-            database.endTransaction()
         }
     }
 
@@ -309,6 +313,7 @@ private constructor(
         private const val MIGRATION_KEY = "legacy_yaml_migrated"
         private const val RECOVERY_SUFFIX = ".plaintext-recovery"
         private const val TEMP_SUFFIX = ".encrypted.tmp"
+        private const val MIGRATION_LOCK_SUFFIX = ".migration.lock"
         private const val ORDER_BY = "user_normalized ASC, id ASC"
         private val ENTRY_COLUMNS =
             arrayOf("id", "user", "user_normalized", "pass", "pinned", "last_used_at")
@@ -320,40 +325,44 @@ private constructor(
         ): AccountDatabase {
             val databaseFile = context.getDatabasePath(DATABASE_NAME)
             val recoveryFile = File(databaseFile.path + RECOVERY_SUFFIX)
-            if (!databaseFile.exists() && recoveryFile.exists()) {
-                move(recoveryFile, databaseFile)
-            }
-
-            val passphrase =
-                if (!databaseFile.exists()) {
-                    keyStore.getOrCreateDatabasePassphrase()
-                } else if (keyStore.hasStoredDatabasePassphrase()) {
-                    keyStore.getOrCreateDatabasePassphrase()
-                } else {
-                    if (!isPlaintextDatabase(databaseFile)) {
-                        throw DatabaseKeyException("Encrypted account database key is unavailable.")
-                    }
-                    val generated = keyStore.createDatabasePassphrase()
-                    try {
-                        migratePlaintextDatabase(context, databaseFile, legacyFile, generated)
-                        keyStore.storeDatabasePassphrase(generated)
-                        recoveryFile.delete()
-                    } catch (error: Exception) {
-                        if (databaseFile.exists() && recoveryFile.exists()) {
-                            databaseFile.delete()
-                            move(recoveryFile, databaseFile)
-                        }
-                        throw error
-                    } finally {
-                        generated.fill(0)
-                    }
-                    keyStore.getOrCreateDatabasePassphrase()
+            return MigrationLock(File(databaseFile.path + MIGRATION_LOCK_SUFFIX)).withLock {
+                if (!databaseFile.exists() && recoveryFile.exists()) {
+                    move(recoveryFile, databaseFile)
                 }
 
-            return AccountDatabase(context, legacyFile, passphrase, DATABASE_NAME).also {
-                if (recoveryFile.exists()) {
-                    it.openWritableDatabase().close()
-                    recoveryFile.delete()
+                val passphrase =
+                    if (!databaseFile.exists()) {
+                        keyStore.getOrCreateDatabasePassphrase()
+                    } else if (keyStore.hasStoredDatabasePassphrase()) {
+                        keyStore.getOrCreateDatabasePassphrase()
+                    } else {
+                        if (!isPlaintextDatabase(databaseFile)) {
+                            throw DatabaseKeyException(
+                                "Encrypted account database key is unavailable."
+                            )
+                        }
+                        val generated = keyStore.createDatabasePassphrase()
+                        try {
+                            migratePlaintextDatabase(context, databaseFile, legacyFile, generated)
+                            keyStore.storeDatabasePassphrase(generated)
+                            recoveryFile.delete()
+                        } catch (error: Exception) {
+                            if (databaseFile.exists() && recoveryFile.exists()) {
+                                databaseFile.delete()
+                                move(recoveryFile, databaseFile)
+                            }
+                            throw error
+                        } finally {
+                            generated.fill(0)
+                        }
+                        keyStore.getOrCreateDatabasePassphrase()
+                    }
+
+                AccountDatabase(context, legacyFile, passphrase, DATABASE_NAME).also {
+                    if (recoveryFile.exists()) {
+                        it.openWritableDatabase().close()
+                        recoveryFile.delete()
+                    }
                 }
             }
         }
