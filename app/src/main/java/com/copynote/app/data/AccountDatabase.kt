@@ -515,8 +515,7 @@ private constructor(
             source: File,
             sourceCount: Int,
         ) {
-            val verification =
-                AccountDatabase(context, legacyFile, passphrase, source.name)
+            val verification = AccountDatabase(context, legacyFile, passphrase, source.name)
             try {
                 require(verification.count(verification.openWritableDatabase()) == sourceCount) {
                     "database migration reopen verification failed"

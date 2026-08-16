@@ -27,13 +27,16 @@ generated skill contents are intentionally excluded by [[.gitignore]].
 - **Language:** Kotlin; Gradle Kotlin DSL
 - **UI:** Jetpack Compose with Material 3
 - **State:** AndroidX Lifecycle `ViewModel` with Kotlin `StateFlow`
-- **Persistence:** app-private indexed storage through the account repository;
-  legacy YAML is migrated once and YAML/CSV remain explicit backup formats.
+- **Persistence:** app-private encrypted indexed storage through the account
+  repository; legacy plaintext database/YAML data is migrated once and YAML/CSV
+  remain explicit backup formats.
 - **Import/export:** YAML and CSV codecs using Kotlin serialization where
   applicable; codec implementations live in
   [[app/src/main/java/com/copynote/app/data]]
 - **System integration:** Android Storage Access Framework for user-selected
   backup files and an Android clipboard gateway
+- **Updates:** HTTPS release metadata, same-origin APK transport, and
+  SHA-256-verified cached updates
 - **Testing:** JVM unit tests under
   [[app/src/test/java/com/copynote/app]]
 - **Dependency and plugin source of truth:** [[gradle/libs.versions.toml]]
@@ -54,7 +57,8 @@ CopyNote/
 │   │   │   ├── MainActivity.kt
 │   │   │   ├── model/
 │   │   │   ├── data/
-│   │   │   └── ui/
+│   │   │   ├── ui/
+│   │   │   └── update/
 │   │   └── res/values/strings.xml
 │   ├── src/test/java/
 │   ├── build.gradle.kts
@@ -72,8 +76,10 @@ CopyNote/
 ### Where changes belong
 
 - **Domain model:** [[app/src/main/java/com/copynote/app/model/Entry.kt]]
-- **Local storage and document I/O:** [[app/src/main/java/com/copynote/app/data/EntryStore.kt]]
-  and the other files in [[app/src/main/java/com/copynote/app/data]]
+- **Local storage and document I/O:** [[app/src/main/java/com/copynote/app/data/AccountRepository.kt]],
+  [[app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt]],
+  [[app/src/main/java/com/copynote/app/data/AccountDatabase.kt]], and the other
+  files in [[app/src/main/java/com/copynote/app/data]]
 - **Serialization formats:** [[app/src/main/java/com/copynote/app/data/YamlCodec.kt]]
   and [[app/src/main/java/com/copynote/app/data/CsvCodec.kt]]
 - **Screen state, validation, persistence coordination, and clipboard actions:**
@@ -81,6 +87,7 @@ CopyNote/
 - **Compose rendering and user interaction:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
   and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
 - **Application composition root:** [[app/src/main/java/com/copynote/app/MainActivity.kt]]
+- **Update checks and verified downloads:** [[app/src/main/java/com/copynote/app/update/UpdateChecker.kt]]
 - **Tests:** mirror the production package under
   [[app/src/test/java/com/copynote/app]]
 
@@ -88,11 +95,12 @@ CopyNote/
 
 ### 1. Local-first, offline storage
 
-Entries are owned by the device and persisted through an app-private SQLite
-account index. Existing `entries.yml` data is migrated once and retained as a
-recovery source. There is intentionally no server, cloud account, or sync
-layer. YAML/CSV backup access happens only after an explicit user file picker
-action.
+Entries are owned by the device and persisted through an app-private encrypted
+SQLite account index. Existing plaintext database data is migrated through a
+temporary encrypted database, and legacy `entries.yml` data is migrated once
+and retained as a recovery source. There is intentionally no server, cloud
+account, or sync layer. YAML/CSV backup access happens only after an explicit
+user file picker action.
 
 **Why:** privacy and reliable offline access are core product constraints.
 The user-facing security and recovery implications belong in
@@ -101,10 +109,11 @@ The user-facing security and recovery implications belong in
 
 ### 2. Keep format codecs separate from storage orchestration
 
-`EntryStore` coordinates local files and user-selected documents. `YamlCodec`
-and `CsvCodec` encode/decode entry lists independently of Android UI state.
-Adding a format should follow the existing `FileFormat` plus codec pattern and
-include round-trip tests.
+`AccountRepository` and `AccountDatabase` coordinate indexed local storage,
+while `EntryStore` and the user-selected document boundary handle backup I/O.
+`YamlCodec` and `CsvCodec` encode/decode entry lists independently of Android
+UI state. Adding a format should follow the existing `FileFormat` plus codec
+pattern and include round-trip tests.
 
 **Why:** format parsing stays deterministic and testable, while Android
 `Context`, `Uri`, and file-provider concerns remain in the data boundary.

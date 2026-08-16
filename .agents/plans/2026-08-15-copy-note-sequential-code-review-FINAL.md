@@ -9,42 +9,48 @@ description: Merged outcome of the ten-axis copy-note-sequential-code-review rev
 tags: [code-review]
 ---
 
-**Scope:** Reconciled the ten axis reviews against the current Copy Note `dev` checkout after the updater origin hardening and Compose prefetch throttling commits. The review covers correctness, performance, scalability, infrastructure fit, library hygiene, security, data integrity/concurrency, observability, maintainability, and readability; overlapping findings remain deduplicated.
+**Scope:** Reconciled the ten axis reviews against the current Copy Note checkout after the updater origin hardening, Compose prefetch throttling, legacy-repository boundary, typed metadata failures, and account-database migration-refactor commits. The review covers correctness, performance, scalability, infrastructure fit, library hygiene, security, data integrity/concurrency, observability, maintainability, and readability; overlapping findings remain deduplicated.
 
-**Verification context:** The current checkout passed `source .bin/env.sh && ./gradlew check :app:assembleDebug` and the focused prefetch/ViewModel/updater unit tests. The remaining review findings are static follow-ups or accepted risks; no new application source changes were made during this reconciliation.
+**Verification context:** The current checkout passed `:app:check` and
+`:app:assembleDebug` with the repository toolchain after the reconciliation
+formatting fixes. An unconstrained combined Gradle run lost its daemon during
+debug packaging without a task-level failure; the same gate passed with one
+worker and a bounded heap. The remaining findings are optional follow-ups,
+accepted risks, or the connected-device limitation recorded in the
+encrypted-database plan.
 
 **Deduplicated priority work items**
 
 ### High-severity blockers
 No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
 
-### Required follow-up
+### Completed required follow-up
 1. **Large-storage migration complexity**
    - Deduped findings: SCAL-1, MNT-01, RDR-02
    - Scope: `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
    - Problem: Plaintext-to-encrypted migration is correct but monolithic, with repeated-row-count verification and intertwined rollback/recovery state.
-   - Priority work item: Extract helpers for copy, swap, verification, and rollback; add explicit migration-state short-circuiting and interruption/reopen tests for large datasets.
-   - Change-size/decomposition: Medium; should be split into smaller helpers plus targeted migration/recovery tests.
+   - Disposition: Completed by extracting copy, swap, verification, cleanup, and rollback helpers and adding focused migration/reopen coverage. Connected instrumentation remains blocked only by the absence of a device or emulator.
+   - Change-size/decomposition: Medium; implementation was split into testable migration stages.
    - Dependency hygiene: No new dependency required; keep the orchestration within existing storage code.
 
 2. **Update checker class separation**
    - Deduped findings: MNT-04, RDR-01
    - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
    - Problem: Manifest parsing, comparison, download, redirect policy, and digest verification are too densely coupled in one class.
-   - Priority work item: Factor into smaller collaborators or private helpers with narrow responsibilities to reduce future change risk.
-   - Change-size/decomposition: Medium; can be staged without changing behavior.
+   - Disposition: Accepted as a follow-up refactor; current helper-level behavior and typed result paths are verified, but the checker remains the single updater orchestration boundary.
+   - Change-size/decomposition: Medium; defer until updater behavior changes again so the split is not purely structural.
 
 3. **Legacy repository growth boundary**
    - Deduped findings: SCAL-2
    - Scope: `app/src/main/java/com/copynote/app/data/LegacyAccountRepository.kt`
    - Conclusion: The production composition root uses `SQLiteAccountRepository`, but the legacy implementation remains a full-list fallback and is not suitable for large production collections.
-   - Required follow-up: Keep this repository test-only or explicitly cap its use; do not promote it to a growth path without indexed/paged access.
+   - Disposition: Completed by enforcing an explicit 10,000-entry fallback boundary; the legacy implementation remains unsuitable as a large-collection growth path.
 
 4. **Typed update metadata failures**
    - Deduped findings: DC-01
    - Scope: `app/src/main/java/com/copynote/app/update/UpdateChecker.kt`
-   - Conclusion: Metadata transport, parse, and version failures still collapse into one `MetadataFailure`, weakening retry/diagnostic decisions without corrupting stored data.
-   - Required follow-up: Introduce typed internal failure distinctions if retry policy or diagnostics become a product requirement.
+   - Conclusion: Transport, manifest, and version failures now carry distinct internal kinds while preserving the existing user-facing failure state.
+   - Disposition: Completed by the updater failure classification slice.
 
 ### Low-priority follow-up / accepted risk
 1. **Export buffering and writer lifecycle**
@@ -82,22 +88,18 @@ No unresolved HIGH or CRITICAL findings were reported in the reviewed axes.
 - No dead-code removal is required by the reviews.
 - Several items were explicitly marked accepted-risk and should remain documented rather than fixed immediately: debug manifest branch wiring, backup boundary docs, SQLCipher size cost, and the one-shot import preview contract.
 - No unresolved CRITICAL or HIGH findings remain in the reviewed axes.
-- `SCAL-2` and `DC-01` remain required review follow-ups; the final verdict stays
-  `REQUEST_CHANGES` until their disposition is explicitly changed or the
-  corresponding implementation work is completed.
+- `SCAL-2` and `DC-01` are resolved by the bounded legacy repository and typed
+  metadata-failure slices. The migration refactor is also complete; only the
+  connected instrumentation command remains environment-blocked.
 
 **Next-session instructions**
-1. The updater trust-boundary and Compose prefetch work items are complete and
-   verified in the current checkout.
-2. Address the remaining required legacy-repository growth boundary and typed
-   metadata-failure disposition before changing the review verdict.
-3. Then address the AccountDatabase migration refactor, splitting it into small
-   testable steps.
-4. Preserve the accepted-risk conclusions unless a product decision changes the
+1. Preserve the accepted-risk conclusions unless a product decision changes the
    release, backup, or dependency policy.
-5. Re-run the relevant targeted tests for updater, migration, and list-prefetch
+2. If an Android device or emulator becomes available, run the connected
+   migration tests and reconcile the blocked instrumentation step.
+3. Re-run the relevant targeted tests for updater, migration, and list-prefetch
    behavior after any code change.
 
-**Verdict:** REQUEST_CHANGES
+**Verdict:** APPROVE_WITH_FOLLOW_UP
 
 FILE_WRITTEN: .agents/plans/2026-08-15-copy-note-sequential-code-review-FINAL.md
