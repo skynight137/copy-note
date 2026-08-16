@@ -218,8 +218,8 @@ The app update metadata is stored in `/app-release.json`:
 {
   "created_at": "2026-08-12T00:00:00Z",
   "description": "Release notes in Markdown.",
-  "download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.3/CopyNote-1.0.3.apk",
-  "signature_download_url": "https://github.com/skynight137/copy-note/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk",
+  "signature_download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "size_bytes": 1351621,
   "version": "1.0.3"
@@ -235,6 +235,12 @@ Stable builds read the manifest from the `main` branch. Debug builds read the
 `dev` branch manifest so local testing follows prereleases and does not depend
 on the stable release metadata being available yet. A custom manifest endpoint
 can be supplied with the Gradle property `releaseManifestUrl`.
+
+The canonical GitHub repository for the default manifest URLs is
+`release.repository` in the root `gradle.properties` file. Release preparation
+fails before building if that setting does not match the repository selected by
+`GITHUB_REPOSITORY` or `origin`, preventing a renamed or forked checkout from
+publishing metadata to an unintended origin.
 
 For update safety, the manifest URL and its `download_url` must use the same
 normalized HTTPS origin, including the effective port. The updater also rejects

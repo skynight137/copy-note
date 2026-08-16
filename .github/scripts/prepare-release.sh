@@ -19,6 +19,18 @@ RELEASE_DIR="app/build/outputs/apk/release"
 APK_DESTINATION="${RELEASE_DIR}/${APK_NAME}"
 REMOTE_URL="$(git config --get remote.origin.url 2>/dev/null || true)"
 REPOSITORY="$(github_repository_for_release "${GITHUB_REPOSITORY:-}" "${REMOTE_URL}")"
+CONFIGURED_REPOSITORY="$(github_repository_from_gradle_properties 2>/dev/null || true)"
+
+if [[ -z "${CONFIGURED_REPOSITORY}" ]]; then
+  echo "ERROR: gradle.properties must define a valid release.repository (OWNER/REPOSITORY)" >&2
+  exit 1
+fi
+
+if [[ "${REPOSITORY}" != "${CONFIGURED_REPOSITORY}" ]]; then
+  echo "ERROR: release.repository (${CONFIGURED_REPOSITORY}) does not match the release repository (${REPOSITORY})" >&2
+  echo "Update the canonical release.repository setting before preparing a release." >&2
+  exit 1
+fi
 
 echo "Preparing ${APK_NAME}..."
 
