@@ -3,7 +3,7 @@ id: 2026-08-15-encrypted-account-database
 name: Encrypted account database implementation plan
 kind: plan
 category: implementation
-status: pending
+status: blocked
 description: Replace plaintext account-database storage with SQLCipher and a Keystore-protected database key while preserving reversible password access and backup recovery.
 ---
 
@@ -197,5 +197,8 @@ git commit -m "security: disable backup of encrypted app state"
 - Backup is disabled and encrypted database/key preferences are excluded from
   both legacy and modern Android backup rules.
 - Unit tests, lint, debug packaging, and instrumentation APK compilation pass.
-  Connected instrumentation remains pending because this environment has no
-  Android device or emulator.
+- Connected instrumentation was attempted with
+  `source .bin/env.sh && ./gradlew :app:connectedDebugAndroidTest` and reached
+  the device runner, but failed with `DeviceException: No connected devices!`.
+  The implementation is therefore blocked on an Android device or emulator,
+  not on a compile or test failure.
