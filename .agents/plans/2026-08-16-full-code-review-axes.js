@@ -16,7 +16,9 @@
  * result; rerun this file after updating DONE_IDS with only validated results.
  */
 
-const WORKSPACE = process.env.REPLIT_WORKSPACE || process.cwd();
+// Code Execution evaluates this file as an AsyncFunction without Node's
+// process global; all file callbacks use workspace-relative paths.
+const WORKSPACE = "";
 const PLAN_ROOT = ".agents/plans";
 const PLAN_DIR = `${WORKSPACE}/${PLAN_ROOT}`;
 const DATE = "2026-08-16";
