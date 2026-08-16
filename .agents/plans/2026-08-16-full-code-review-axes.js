@@ -24,7 +24,11 @@ const PLAN_DIR = PLAN_ROOT;
 const DATE = "2026-08-16";
 const SLUG = "full-code-review-axes";
 const MODE = "sequential";
-const DONE_IDS = ["00-context-reconciliation"];
+const DONE_IDS = [
+  "00-context-reconciliation",
+  "01-correctness",
+  "02-performance",
+];
 const FINAL_DONE = false;
 
 const PROJECT_CONTEXT = `
