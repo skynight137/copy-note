@@ -15,7 +15,7 @@ internal class LegacyAccountRepository(
         if (entries == null) {
             entries = store.load().toMutableList()
         }
-        return entries!!
+        return entries!!.also(::ensureWithinGrowthBoundary)
     }
 
     override fun page(query: String, offset: Int, limit: Int): AccountPage {
@@ -59,7 +59,12 @@ internal class LegacyAccountRepository(
     override fun save(entry: Entry) {
         val current = currentEntries()
         val index = current.indexOfFirst { it.id == entry.id }
-        if (index >= 0) current[index] = entry else current += entry
+        if (index >= 0) {
+            current[index] = entry
+        } else {
+            ensureCanGrow(current.size, 1)
+            current += entry
+        }
         store.save(current)
     }
 
@@ -88,6 +93,7 @@ internal class LegacyAccountRepository(
 
     override fun replaceAll(entries: Sequence<Entry>): Int {
         val replacement = entries.toList()
+        ensureWithinGrowthBoundary(replacement)
         this.entries = replacement.toMutableList()
         store.save(replacement)
         return replacement.size
@@ -96,8 +102,10 @@ internal class LegacyAccountRepository(
     override fun appendAll(entries: Sequence<Entry>): Int {
         val imported = entries.toList()
         if (imported.isEmpty()) return 0
-        currentEntries().addAll(imported)
-        store.save(currentEntries())
+        val current = currentEntries()
+        ensureCanGrow(current.size, imported.size)
+        current.addAll(imported)
+        store.save(current)
         return imported.size
     }
 
@@ -120,5 +128,27 @@ internal class LegacyAccountRepository(
 
     override fun exportDebugLog(uri: Uri, log: String) {
         store.exportDebugLog(uri, log)
+    }
+
+    private fun ensureCanGrow(currentSize: Int, additionalSize: Int) {
+        if (additionalSize > LEGACY_REPOSITORY_MAX_ENTRIES - currentSize) {
+            throw legacyGrowthBoundaryFailure()
+        }
+    }
+
+    private fun ensureWithinGrowthBoundary(values: List<Entry>) {
+        if (values.size > LEGACY_REPOSITORY_MAX_ENTRIES) {
+            throw legacyGrowthBoundaryFailure()
+        }
+    }
+
+    private fun legacyGrowthBoundaryFailure(): EntryStorageException =
+        EntryStorageException(
+            operation = StorageOperation.LOAD,
+            reason = StorageFailureReason.LOCAL_READ_FAILED,
+        )
+
+    private companion object {
+        const val LEGACY_REPOSITORY_MAX_ENTRIES = 10_000
     }
 }

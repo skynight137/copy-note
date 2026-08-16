@@ -13,6 +13,7 @@ import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
 import com.copynote.app.model.Entry
+import com.copynote.app.update.MetadataFailureKind
 import com.copynote.app.update.ReleaseManifest
 import com.copynote.app.update.UpdateGateway
 import com.copynote.app.update.UpdateResult
@@ -515,6 +516,26 @@ class EntryListViewModelTest {
         viewModel.downloadUpdate()
 
         assertTrue(viewModel.updateState.value is UpdateUiState.Failure)
+    }
+
+    @Test
+    fun `metadata failure kind is retained in update ui state`() {
+        val viewModel =
+            viewModel(
+                updateGateway =
+                    FakeUpdateGateway(
+                        checkResult =
+                            UpdateResult.MetadataFailure(
+                                message = "Release metadata is invalid.",
+                                kind = MetadataFailureKind.MANIFEST,
+                            )
+                    )
+            )
+
+        viewModel.checkForUpdates()
+
+        val failure = viewModel.updateState.value as UpdateUiState.Failure
+        assertEquals(MetadataFailureKind.MANIFEST, failure.metadataFailureKind)
     }
 
     @Test

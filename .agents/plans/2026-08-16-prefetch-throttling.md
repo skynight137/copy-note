@@ -1,3 +1,12 @@
+---
+id: 2026-08-16-prefetch-throttling
+name: Prefetch throttling implementation plan
+kind: plan
+category: performance
+status: complete
+description: Emit a stable near-end boundary state so fast scrolling does not repeatedly evaluate page-prefetch work.
+---
+
 # Keep Fast Scrolling from Triggering Duplicate Page Prefetch Work Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -8,7 +17,7 @@
 
 **Tech Stack:** Kotlin 2.4.10, Jetpack Compose, AndroidX `LazyListState`, Kotlin Coroutines `snapshotFlow`, JVM unit tests with JUnit 4, Gradle/Spotless verification.
 
-**Spec:** `.agents/plans/2026-08-15-copy-note-sequential-code-review-FINAL.md`, especially the Compose prefetch throttling work item and finding PERF-1.
+**Source context:** The completed sequential code-review record that motivated this plan was removed during plan cleanup. This plan retains the Compose prefetch requirements and verification record.
 
 ## Global Constraints
 

@@ -54,13 +54,23 @@ sealed interface UpdateResult {
 
     data class UpdateAvailable(val manifest: ReleaseManifest) : UpdateResult
 
-    data class MetadataFailure(val message: String) : UpdateResult
+    data class MetadataFailure(
+        val message: String,
+        val kind: MetadataFailureKind = MetadataFailureKind.UNKNOWN,
+    ) : UpdateResult
 
     data class DownloadFailure(val message: String) : UpdateResult
 
     data class DigestMismatch(val expected: String, val actual: String) : UpdateResult
 
     data class VerifiedUpdate(val manifest: ReleaseManifest, val apk: File) : UpdateResult
+}
+
+enum class MetadataFailureKind {
+    TRANSPORT,
+    MANIFEST,
+    VERSION,
+    UNKNOWN,
 }
 
 class UpdateChecker
@@ -79,20 +89,48 @@ internal constructor(
             return UpdateResult.MetadataFailure("Release metadata must use HTTPS.")
         }
 
-        return try {
-            val manifest =
+        val manifestText =
+            try {
                 transport.open(manifestUrl, origin).use { input ->
-                    ReleaseManifest.parse(readBoundedText(input, MAX_MANIFEST_BYTES))
+                    readBoundedText(input, MAX_MANIFEST_BYTES)
                 }
-            val installed = SemanticVersion.parse(installedVersion)
-            val available = SemanticVersion.parse(manifest.version)
-            if (available > installed) {
-                UpdateResult.UpdateAvailable(manifest)
-            } else {
-                UpdateResult.NoUpdate(installedVersion)
+            } catch (_: Exception) {
+                return UpdateResult.MetadataFailure(
+                    message = "Release metadata could not be reached.",
+                    kind = MetadataFailureKind.TRANSPORT,
+                )
             }
-        } catch (_: Exception) {
-            UpdateResult.MetadataFailure("Release metadata could not be read.")
+        val manifest =
+            try {
+                ReleaseManifest.parse(manifestText)
+            } catch (_: Exception) {
+                return UpdateResult.MetadataFailure(
+                    message = "Release metadata is invalid.",
+                    kind = MetadataFailureKind.MANIFEST,
+                )
+            }
+        val installed =
+            try {
+                SemanticVersion.parse(installedVersion)
+            } catch (_: Exception) {
+                return UpdateResult.MetadataFailure(
+                    message = "The installed app version is invalid.",
+                    kind = MetadataFailureKind.VERSION,
+                )
+            }
+        val available =
+            try {
+                SemanticVersion.parse(manifest.version)
+            } catch (_: Exception) {
+                return UpdateResult.MetadataFailure(
+                    message = "The release version metadata is invalid.",
+                    kind = MetadataFailureKind.VERSION,
+                )
+            }
+        return if (available > installed) {
+            UpdateResult.UpdateAvailable(manifest)
+        } else {
+            UpdateResult.NoUpdate(installedVersion)
         }
     }
 

@@ -79,6 +79,42 @@ class AccountRepositoryTest {
     }
 
     @Test
+    fun `legacy repository rejects data beyond its fallback growth boundary`() {
+        val repository =
+            LegacyAccountRepository(
+                store =
+                    object : EntryPersistence {
+                        override fun load(): List<Entry> = emptyList()
+
+                        override fun save(entries: List<Entry>) = Unit
+
+                        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
+                            emptyList()
+
+                        override fun exportTo(
+                            uri: Uri,
+                            format: FileFormat,
+                            entries: List<Entry>,
+                        ) = Unit
+
+                        override fun exportDebugLog(uri: Uri, log: String) = Unit
+                    },
+                initialEntries =
+                    List(10_001) { index ->
+                        Entry(id = "entry-$index", user = "user-$index", pass = "secret")
+                    },
+            )
+
+        val error = runCatching { repository.page("", 0, 50) }.exceptionOrNull()
+
+        assertTrue(error is EntryStorageException)
+        assertEquals(
+            StorageFailureReason.LOCAL_READ_FAILED,
+            (error as EntryStorageException).reason,
+        )
+    }
+
+    @Test
     fun `import preview validates once and reports current and merged counts`() {
         val imported =
             listOf(

@@ -146,6 +146,29 @@ class AccountDatabaseTest {
     }
 
     @Test
+    fun migratedDatabaseReopensWithoutTheLegacySource() {
+        val entry =
+            Entry(
+                id = "legacy-account",
+                user = "5010",
+                pass = "secret",
+                pinned = true,
+                lastUsedAt = 99,
+            )
+        createPlaintextDatabase(entry)
+
+        SQLiteAccountRepository(context).page("", 0, 50)
+        legacyFile.delete()
+
+        val reopened = SQLiteAccountRepository(context).page("", 0, 50).entries.single()
+
+        assertEquals(entry, reopened)
+        assertFalse(
+            File(context.getDatabasePath(databaseName).path + ".plaintext-recovery").exists()
+        )
+    }
+
+    @Test
     fun rowMutationsSurviveReopeningTheDatabase() {
         val repository = SQLiteAccountRepository(context)
         val entry = Entry(id = "account", user = "5010", pass = "secret")

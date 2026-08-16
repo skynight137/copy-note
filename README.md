@@ -111,6 +111,7 @@ The test suite covers:
 - App-private local storage persistence.
 - Entry ordering, search, copy state, import, and persistence transitions.
 - Add, edit, delete, and Android ViewModel construction behavior.
+- Encrypted account-database migration and verified update transport behavior.
 
 ## Releases
 

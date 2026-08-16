@@ -397,6 +397,45 @@ private constructor(
                     null,
                     PlainSQLiteDatabase.OPEN_READONLY,
                 )
+            try {
+                val sourceCount =
+                    copyPlaintextDatabase(
+                        context = context,
+                        legacyFile = legacyFile,
+                        passphrase = passphrase,
+                        temporary = temporary,
+                        plain = plain,
+                    )
+                plain.close()
+
+                move(source, recovery)
+                try {
+                    move(temporary, source)
+                    verifyMigratedDatabase(
+                        context = context,
+                        legacyFile = legacyFile,
+                        passphrase = passphrase,
+                        source = source,
+                        sourceCount = sourceCount,
+                    )
+                } catch (error: Exception) {
+                    rollbackMigration(source, recovery)
+                    throw error
+                }
+            } catch (error: Exception) {
+                cleanupTemporaryMigrationFile(temporary)
+                plain.close()
+                throw error
+            }
+        }
+
+        private fun copyPlaintextDatabase(
+            context: Context,
+            legacyFile: File,
+            passphrase: ByteArray,
+            temporary: File,
+            plain: PlainSQLiteDatabase,
+        ): Int {
             val encrypted =
                 AccountDatabase(
                     context,
@@ -404,77 +443,95 @@ private constructor(
                     passphrase,
                     temporary.name,
                 )
-            try {
+            return try {
                 val encryptedDatabase = encrypted.openWritableDatabase()
-                var sourceCount = 0
                 encryptedDatabase.beginTransaction()
                 try {
-                    plain.query("entries", ENTRY_COLUMNS, null, null, null, null, null).use { cursor
-                        ->
-                        while (cursor.moveToNext()) {
-                            encryptedDatabase.insertOrThrow(
-                                "entries",
-                                null,
-                                cursor.toContentValues(),
-                            )
-                        }
-                    }
-                    if (hasTable(plain, "metadata")) {
-                        plain
-                            .query(
-                                "metadata",
-                                arrayOf("key", "value"),
-                                null,
-                                null,
-                                null,
-                                null,
-                                null,
-                            )
-                            .use { cursor ->
-                                while (cursor.moveToNext()) {
-                                    encryptedDatabase.insertOrThrow(
-                                        "metadata",
-                                        null,
-                                        ContentValues().apply {
-                                            put("key", cursor.getString(0))
-                                            put("value", cursor.getString(1))
-                                        },
-                                    )
-                                }
-                            }
-                    }
-                    sourceCount = countRows(plain, "entries")
-                    val encryptedCount = countRows(encryptedDatabase, "entries")
-                    require(sourceCount == encryptedCount) {
-                        "database migration row count verification failed"
-                    }
+                    copyEntries(plain, encryptedDatabase)
+                    copyMetadata(plain, encryptedDatabase)
+                    val sourceCount = countRows(plain, "entries")
+                    verifyRowCounts(sourceCount, encryptedDatabase)
                     encryptedDatabase.setTransactionSuccessful()
+                    sourceCount
                 } finally {
                     encryptedDatabase.endTransaction()
-                    encrypted.close()
                 }
-                plain.close()
-
-                move(source, recovery)
-                try {
-                    move(temporary, source)
-                    val verification = AccountDatabase(context, legacyFile, passphrase, source.name)
-                    require(
-                        verification.count(verification.openWritableDatabase()) == sourceCount
-                    ) {
-                        "database migration reopen verification failed"
-                    }
-                    verification.close()
-                } catch (error: Exception) {
-                    source.delete()
-                    if (recovery.exists()) move(recovery, source)
-                    throw error
-                }
-            } catch (error: Exception) {
-                temporary.delete()
-                plain.close()
-                throw error
+            } finally {
+                encrypted.close()
             }
+        }
+
+        private fun copyEntries(
+            plain: PlainSQLiteDatabase,
+            encrypted: SQLiteDatabase,
+        ) {
+            plain.query("entries", ENTRY_COLUMNS, null, null, null, null, null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    encrypted.insertOrThrow("entries", null, cursor.toContentValues())
+                }
+            }
+        }
+
+        private fun copyMetadata(
+            plain: PlainSQLiteDatabase,
+            encrypted: SQLiteDatabase,
+        ) {
+            if (!hasTable(plain, "metadata")) return
+            plain
+                .query(
+                    "metadata",
+                    arrayOf("key", "value"),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                )
+                .use { cursor ->
+                    while (cursor.moveToNext()) {
+                        encrypted.insertOrThrow(
+                            "metadata",
+                            null,
+                            ContentValues().apply {
+                                put("key", cursor.getString(0))
+                                put("value", cursor.getString(1))
+                            },
+                        )
+                    }
+                }
+        }
+
+        private fun verifyRowCounts(sourceCount: Int, encrypted: SQLiteDatabase) {
+            val encryptedCount = countRows(encrypted, "entries")
+            require(sourceCount == encryptedCount) {
+                "database migration row count verification failed"
+            }
+        }
+
+        private fun verifyMigratedDatabase(
+            context: Context,
+            legacyFile: File,
+            passphrase: ByteArray,
+            source: File,
+            sourceCount: Int,
+        ) {
+            val verification = AccountDatabase(context, legacyFile, passphrase, source.name)
+            try {
+                require(verification.count(verification.openWritableDatabase()) == sourceCount) {
+                    "database migration reopen verification failed"
+                }
+            } finally {
+                verification.close()
+            }
+        }
+
+        private fun rollbackMigration(source: File, recovery: File) {
+            source.delete()
+            if (recovery.exists()) move(recovery, source)
+        }
+
+        private fun cleanupTemporaryMigrationFile(temporary: File) {
+            temporary.delete()
         }
 
         private fun hasTable(database: PlainSQLiteDatabase, table: String): Boolean =

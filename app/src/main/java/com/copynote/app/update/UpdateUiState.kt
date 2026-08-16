@@ -13,5 +13,8 @@ sealed interface UpdateUiState {
 
     data class Ready(val manifest: ReleaseManifest, val apk: File) : UpdateUiState
 
-    data class Failure(val message: String) : UpdateUiState
+    data class Failure(
+        val message: String,
+        val metadataFailureKind: MetadataFailureKind? = null,
+    ) : UpdateUiState
 }
