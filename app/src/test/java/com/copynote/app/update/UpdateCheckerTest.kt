@@ -180,7 +180,57 @@ class UpdateCheckerTest {
                 responses = mapOf(MANIFEST_URL to """{"version":"1.1.0"}""".toByteArray()),
             )
 
-        assertTrue(checker.check() is UpdateResult.MetadataFailure)
+        val result = checker.check()
+
+        assertTrue(result is UpdateResult.MetadataFailure)
+        assertEquals(
+            MetadataFailureKind.MANIFEST,
+            (result as UpdateResult.MetadataFailure).kind,
+        )
+    }
+
+    @Test
+    fun `metadata transport failures are typed for retry decisions`() {
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = emptyMap(),
+            )
+
+        val result = checker.check()
+
+        assertTrue(result is UpdateResult.MetadataFailure)
+        assertEquals(
+            MetadataFailureKind.TRANSPORT,
+            (result as UpdateResult.MetadataFailure).kind,
+        )
+    }
+
+    @Test
+    fun `installed version failures are typed separately from manifest failures`() {
+        val checker =
+            checker(
+                installedVersion = "not-a-version",
+                responses =
+                    mapOf(
+                        MANIFEST_URL to
+                            manifestJson(
+                                    version = "1.1.0",
+                                    description = "Update",
+                                    downloadUrl = "https://example.test/update.apk",
+                                    payload = "apk",
+                                )
+                                .toByteArray()
+                    ),
+            )
+
+        val result = checker.check()
+
+        assertTrue(result is UpdateResult.MetadataFailure)
+        assertEquals(
+            MetadataFailureKind.VERSION,
+            (result as UpdateResult.MetadataFailure).kind,
+        )
     }
 
     @Test
