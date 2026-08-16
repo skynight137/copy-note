@@ -28,6 +28,8 @@ const DONE_IDS = [
   "00-context-reconciliation",
   "01-correctness",
   "02-performance",
+  "03-scalability",
+  "04-infrastructure",
 ];
 const FINAL_DONE = false;
 
