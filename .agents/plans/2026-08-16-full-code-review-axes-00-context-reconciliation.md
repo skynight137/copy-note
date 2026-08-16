@@ -10,7 +10,7 @@ Read-only context reconciliation only. No application source, build configuratio
 
 ## Evidence and current state
 
-- Git state: `git status --short` returned clean; `git rev-parse --short HEAD` is `ab4318c`.
+- Git state: `git status --short` returned clean; `git rev-parse --short HEAD` is `06dd790` on `dev`, matching `origin/dev`. Since the original reconciliation pass, the review dispatcher and its first two result files were committed as review-plan artifacts; no application source changed.
 - Repository map: top-level tree still contains the expected Android app, Gradle, docs, scripts, workflows, tests, plans, and memory files. Current review-plan artifacts exist under `.agents/plans/` including `2026-08-16-full-code-review-axes.js`, the release-review axis files, setup relocation review files, and prior analysis plans.
 - Canonical docs are aligned on the current product story:
   - `replit.md:7-47` still points to README, docs, release, CONTRIBUTING, and `.replit`; the stack and architectural split match the current app, encrypted indexed storage, backup codecs, clipboard gateway, and same-origin updater.
