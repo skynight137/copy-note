@@ -18,7 +18,7 @@ SETUP_MAX_PARALLEL="${SETUP_MAX_PARALLEL:-4}"
 SKILL_ROOT="$WORKSPACE/.agents/skills"
 REPLIT_SKILL_SOURCE="$WORKSPACE/.local/skills"
 REPLIT_SECONDARY_SKILL_SOURCE="$WORKSPACE/.local/secondary_skills"
-SKILL_REPOS( 
+SKILL_REPOS=(
   "blader/humanizer"
   "JuliusBrussee/caveman"
   "forrestchang/andrej-karpathy-skills"
