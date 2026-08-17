@@ -614,27 +614,13 @@ class EntryListViewModel(
 
     fun confirmImport() {
         val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
-        val imported = ready.model.selectedEntries
-        if (imported.isEmpty() || (!ready.model.merge && !ready.model.replaceConfirmed)) return
-        val merge = ready.model.merge
+        val model = ready.model
+        if (model.selectedEntries.isEmpty() || (!model.merge && !model.replaceConfirmed)) return
         val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
         _importPreview.value = ImportPreviewState.Applying(ready.summary)
         viewModelScope.launch(dispatcher) {
             try {
-                val count = mutationMutex.withLock {
-                    if (merge) {
-                        accountRepository.appendAll(imported.asSequence())
-                    } else {
-                        accountRepository.replaceAll(imported.asSequence())
-                    }
-                }
-                requestGeneration.incrementAndGet()
-                _query.value = ""
-                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-                applyPage(refreshed)
-                if (legacyBeforeImport != null) {
-                    _entries.value = if (merge) legacyBeforeImport + imported else imported
-                }
+                val count = commitImport(model, legacyBeforeImport)
                 _importPreview.value = null
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
@@ -659,23 +645,14 @@ class EntryListViewModel(
         recordDebug("import requested: format=$format merge=$merge")
         viewModelScope.launch(dispatcher) {
             try {
-                val imported = accountRepository.importFrom(uri, format).toList()
+                val preview = accountRepository.previewImport(uri, format)
+                val model =
+                    ImportPreviewModel.from(preview, format, merge)
+                        .withReplaceConfirmation(confirmed = !merge)
+                val imported = model.selectedEntries
+                if (imported.isEmpty()) return@launch
                 val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
-                val count =
-                    if (merge) {
-                        accountRepository.appendAll(imported.asSequence())
-                    } else {
-                        accountRepository.replaceAll(imported.asSequence())
-                    }
-                requestGeneration.incrementAndGet()
-                _query.value = ""
-                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-                applyPage(refreshed)
-                if (merge && legacyBeforeImport != null) {
-                    _entries.value = legacyBeforeImport + imported
-                } else if (!merge && legacyBeforeImport != null) {
-                    _entries.value = imported
-                }
+                val count = commitImport(model, legacyBeforeImport)
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
             } catch (error: CancellationException) {
@@ -684,6 +661,29 @@ class EntryListViewModel(
                 handleStorageFailure("import failed", error)
             }
         }
+    }
+
+    private suspend fun commitImport(
+        model: ImportPreviewModel,
+        legacyBeforeImport: List<Entry>?,
+    ): Int {
+        val imported = model.selectedEntries.toList()
+        val count =
+            mutationMutex.withLock {
+                if (model.merge) {
+                    accountRepository.appendAll(imported.asSequence())
+                } else {
+                    accountRepository.replaceAll(imported.asSequence())
+                }
+            }
+        requestGeneration.incrementAndGet()
+        _query.value = ""
+        val refreshed = accountRepository.page("", 0, PAGE_SIZE)
+        applyPage(refreshed)
+        if (legacyBeforeImport != null) {
+            _entries.value = if (model.merge) legacyBeforeImport + imported else imported
+        }
+        return count
     }
 
     fun exportTo(uri: Uri, format: FileFormat) {

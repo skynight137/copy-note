@@ -20,6 +20,8 @@ import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentVerifierBuilderProv
 import org.bouncycastle.openpgp.PGPUtil
 import com.copynote.app.BuildConfig
 
+private const val BUFFER_SIZE = 16 * 1024
+
 internal data class UpdateOrigin(
     val host: String,
     val port: Int,
@@ -310,7 +312,6 @@ internal constructor(
     }
 
     companion object {
-        private const val BUFFER_SIZE = 16 * 1024
         private const val MAX_APK_BYTES = 100L * 1024 * 1024
         private const val MAX_MANIFEST_BYTES = 64L * 1024
         private const val MAX_SIGNATURE_BYTES = 1024L * 1024

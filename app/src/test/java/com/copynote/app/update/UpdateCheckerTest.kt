@@ -248,7 +248,12 @@ class UpdateCheckerTest {
         val checker =
             checker(
                 installedVersion = "1.0.0",
-                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+                responses =
+                    mapOf(
+                        "https://example.test/update.apk" to payload.toByteArray(),
+                        SIGNATURE_URL to "valid signature".toByteArray(),
+                    ),
+                signatureVerifier = DetachedSignatureVerifier { _, _, _ -> true },
             )
 
         val result = checker.downloadAndVerify(manifest)
@@ -488,16 +493,28 @@ class UpdateCheckerTest {
     private fun checker(
         installedVersion: String,
         responses: Map<String, ByteArray>,
+        signatureVerifier: DetachedSignatureVerifier? = null,
     ): TestableUpdateChecker {
         val transport = RecordingTransport(responses)
-        return TestableUpdateChecker(
-            checker =
+        val updateChecker =
+            if (signatureVerifier == null) {
                 UpdateChecker(
                     manifestUrl = MANIFEST_URL,
                     installedVersion = installedVersion,
                     cacheDirectory = temporaryFolder.root,
                     transport = transport,
-                ),
+                )
+            } else {
+                UpdateChecker(
+                    manifestUrl = MANIFEST_URL,
+                    installedVersion = installedVersion,
+                    cacheDirectory = temporaryFolder.root,
+                    transport = transport,
+                    signatureVerifier = signatureVerifier,
+                )
+            }
+        return TestableUpdateChecker(
+            checker = updateChecker,
             transport = transport,
         )
     }
@@ -513,7 +530,9 @@ class UpdateCheckerTest {
           "version": "$version",
           "description": "$description",
           "download_url": "$downloadUrl",
-          "sha256": "${sha256(payload.toByteArray())}"
+          "sha256": "${sha256(payload.toByteArray())}",
+          "signature_download_url": "$SIGNATURE_URL",
+          "signature_key_fingerprint": "$TEST_FINGERPRINT"
         }
         """
             .trimIndent()
@@ -576,6 +595,6 @@ class UpdateCheckerTest {
     companion object {
         private const val MANIFEST_URL = "https://example.test/app-release.json"
         private const val SIGNATURE_URL = "https://example.test/update.apk.asc"
-        private const val TEST_FINGERPRINT = "A".repeat(40)
+        private const val TEST_FINGERPRINT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }
 }

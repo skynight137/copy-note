@@ -362,6 +362,30 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `deprecated direct import commits the validated preview snapshot`() {
+        val imported =
+            listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
+        val store =
+            FakeEntryPersistence(
+                importedEntries = imported,
+                rejectDirectImport = true,
+            )
+        val viewModel =
+            viewModel(
+                initialEntries =
+                    listOf(Entry(id = "old", user = "old@example.test", pass = "pass")),
+                store = store,
+            )
+
+        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
+
+        assertEquals(imported, viewModel.entries.value)
+        assertEquals(imported, store.savedEntries.last())
+        assertEquals(1, store.previewImportCalls)
+        assertEquals(0, store.directImportCalls)
+    }
+
+    @Test
     fun `prepare import exposes counts without mutating visible entries`() {
         val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
         val imported =
@@ -894,9 +918,14 @@ class EntryListViewModelTest {
     private class FakeEntryPersistence(
         private val importedEntries: List<Entry> = emptyList(),
         private val importPreview: BackupImportPreview? = null,
+        private val rejectDirectImport: Boolean = false,
     ) : EntryPersistence {
         val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
+        var directImportCalls = 0
+            private set
+        var previewImportCalls = 0
+            private set
 
         override fun load(): List<Entry> = emptyList()
 
@@ -905,9 +934,15 @@ class EntryListViewModelTest {
         }
 
         override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
+            .also {
+                directImportCalls += 1
+                if (rejectDirectImport) error("direct import must not be used")
+            }
 
-        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
-            importPreview ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+            previewImportCalls += 1
+            return importPreview ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
+        }
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
