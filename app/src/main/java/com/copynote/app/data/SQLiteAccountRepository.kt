@@ -315,9 +315,9 @@ private constructor(
         database.ensureMigrated {
             try {
                 if (!legacyFile.exists()) {
-                    emptySequence()
+                    emptyList()
                 } else {
-                    YamlCodec.decode(legacyFile.bufferedReader(StandardCharsets.UTF_8))
+                    YamlCodec.decodeValidated(legacyFile.bufferedReader(StandardCharsets.UTF_8))
                 }
             } catch (error: EntryStorageException) {
                 throw error

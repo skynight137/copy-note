@@ -197,6 +197,83 @@ class AccountDatabaseTest {
     }
 
     @Test
+    fun malformedLegacyYamlCanBeRepairedAndMigratedOnRetry() {
+        val entry = Entry(id = "legacy-account", user = "5010", pass = "secret")
+        legacyFile.writeText(
+            """
+            - user: "5010"
+              pass: "unterminated
+            """
+                .trimIndent(),
+            StandardCharsets.UTF_8,
+        )
+
+        val firstFailure =
+            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+
+        assertTrue(firstFailure is EntryStorageException)
+        legacyFile.writeText(YamlCodec.encode(listOf(entry)), StandardCharsets.UTF_8)
+
+        assertEquals(
+            listOf(entry),
+            SQLiteAccountRepository(context).page("", 0, 50).entries,
+        )
+    }
+
+    @Test
+    fun legacyYamlMissingRequiredFieldCanBeRepairedAndMigratedOnRetry() {
+        legacyFile.writeText(
+            """
+            - user: "5010"
+            """
+                .trimIndent(),
+            StandardCharsets.UTF_8,
+        )
+
+        val firstFailure =
+            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+
+        assertTrue(firstFailure is EntryStorageException)
+        legacyFile.writeText(
+            YamlCodec.encode(listOf(Entry(id = "legacy-account", user = "5010", pass = "secret"))),
+            StandardCharsets.UTF_8,
+        )
+
+        assertEquals(1, SQLiteAccountRepository(context).page("", 0, 50).entries.size)
+    }
+
+    @Test
+    fun failedDatabaseCopyKeepsPlaintextSourceAvailableForRetry() {
+        val entry = Entry(id = "legacy-account", user = "5010", pass = "secret")
+        createPlaintextDatabaseWithIncompleteMetadata(entry)
+
+        val firstFailure =
+            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+
+        assertTrue(firstFailure is EntryStorageException)
+        assertTrue(context.getDatabasePath(databaseName).readHeader().isPlaintextSqlite())
+        assertTrue(
+            File(context.getDatabasePath(databaseName).path + ".encrypted.tmp").exists().not()
+        )
+
+        SQLiteDatabase.openDatabase(
+                context.getDatabasePath(databaseName).path,
+                null,
+                SQLiteDatabase.OPEN_READWRITE,
+            )
+            .use { database ->
+                database.execSQL(
+                    "ALTER TABLE metadata ADD COLUMN value TEXT NOT NULL DEFAULT 'true'"
+                )
+            }
+
+        assertEquals(
+            listOf(entry),
+            SQLiteAccountRepository(context).page("", 0, 50).entries,
+        )
+    }
+
+    @Test
     fun existingEncryptedDatabaseRefusesToOpenWithoutItsWrappedKey() {
         SQLiteAccountRepository(context).save(Entry(id = "account", user = "5010", pass = "secret"))
         context
@@ -270,6 +347,44 @@ class AccountDatabaseTest {
                     put("key", "legacy_yaml_migrated")
                     put("value", "true")
                 },
+            )
+        }
+    }
+
+    private fun createPlaintextDatabaseWithIncompleteMetadata(entry: Entry) {
+        val databaseFile = context.getDatabasePath(databaseName)
+        databaseFile.parentFile?.mkdirs()
+        SQLiteDatabase.openOrCreateDatabase(databaseFile, null).use { database ->
+            database.execSQL(
+                """
+                CREATE TABLE entries (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    user TEXT NOT NULL,
+                    user_normalized TEXT NOT NULL,
+                    pass TEXT NOT NULL,
+                    pinned INTEGER NOT NULL DEFAULT 0,
+                    last_used_at INTEGER NULL
+                )
+                """
+                    .trimIndent()
+            )
+            database.execSQL("CREATE TABLE metadata (key TEXT PRIMARY KEY NOT NULL)")
+            database.insertOrThrow(
+                "entries",
+                null,
+                ContentValues().apply {
+                    put("id", entry.id)
+                    put("user", entry.user)
+                    put("user_normalized", entry.user.lowercase(Locale.ROOT))
+                    put("pass", entry.pass)
+                    put("pinned", if (entry.pinned) 1 else 0)
+                    put("last_used_at", entry.lastUsedAt)
+                },
+            )
+            database.insertOrThrow(
+                "metadata",
+                null,
+                ContentValues().apply { put("key", "legacy_yaml_migrated") },
             )
         }
     }

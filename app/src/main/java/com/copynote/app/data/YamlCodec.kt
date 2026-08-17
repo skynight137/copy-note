@@ -140,10 +140,11 @@ object YamlCodec {
         return BackupImportPreview.fromRows(rows, currentCount = 0)
     }
 
-    fun decode(reader: Reader): Sequence<Entry> = sequence {
-        val entries = decodeValidated(BackupImportLimits.readText(reader))
-        yieldAll(entries)
+    fun decodeValidated(reader: Reader): List<Entry> = reader.use {
+        decodeValidated(BackupImportLimits.readText(it))
     }
+
+    fun decode(reader: Reader): Sequence<Entry> = decodeValidated(reader).asSequence()
 
     private fun quote(value: String): String {
         val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")

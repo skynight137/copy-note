@@ -38,8 +38,13 @@ the preview/commit contract:
   the 10 MiB document and 100,000-row ceilings, validates required fields and
   headers, and uses `Locale.ROOT` for CSV header matching. Focused codec tests
   cover the rejection and compatibility cases.
-- **Task 2 — not started:** legacy migration still needs strict retryable
-  orchestration and post-verification recovery handling.
+- **Task 2 — implemented, runtime verification blocked:** legacy migration now
+  consumes an eager strict YAML result, closes the source reader before rows
+  enter the transaction, and keeps the existing marker/lock/recovery ordering.
+  Regression coverage is under
+  `app/src/androidTest/java/com/copynote/app/data/AccountDatabaseTest.kt`;
+  this environment has no connected Android device, so the instrumentation
+  cases have compiled but have not executed here.
 - **Task 3 — partial:** interactive confirmation uses the retained validated
   preview selection, but the deprecated direct-import path and legacy
   compatibility shim still reparse or adapt independently.
@@ -78,16 +83,16 @@ git commit -m "fix(backup): reject malformed and oversized imports"
 **Files:**
 - Modify: `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
 - Modify: `app/src/main/java/com/copynote/app/data/YamlCodec.kt`
-- Test: `app/src/test/java/com/copynote/app/data/AccountDatabaseTest.kt`
+- Test: `app/src/androidTest/java/com/copynote/app/data/AccountDatabaseTest.kt`
 
 **Interfaces:**
 - Consumes the strict parse result from Task 1.
 - Produces a migration path that writes the completion marker only after all rows and post-write verification succeed.
 
-- [ ] **Step 1: Write failing migration tests** for malformed/truncated YAML, missing required fields, a failed write followed by retry, and successful migration retaining the recovery source until verification.
-- [ ] **Step 2: Run the focused migration tests** and confirm the current code marks bad input migrated or cannot retry.
-- [ ] **Step 3: Change migration orchestration** to reject invalid input before the marker is committed, preserve the source/recovery copy through verification, and retain the existing migration lock.
-- [ ] **Step 4: Run migration and codec tests** together to prove strict parsing does not break valid legacy data.
+- [x] **Step 1: Write migration regression tests** for malformed/truncated YAML, missing required fields, a failed write followed by retry, and successful migration retaining the recovery source until verification.
+- [ ] **Step 2: Run the focused migration tests**; blocked because no Android device or emulator is connected. The test APK compiles successfully.
+- [x] **Step 3: Change migration orchestration** to reject invalid input before the marker is committed, preserve the source/recovery copy through verification, and retain the existing migration lock.
+- [ ] **Step 4: Run migration and codec tests** together; JVM codec/repository tests, Android test compilation, lint, and debug assembly pass, while runtime migration execution remains blocked by the missing device.
 - [ ] **Step 5: Commit**:
 
 ```bash
