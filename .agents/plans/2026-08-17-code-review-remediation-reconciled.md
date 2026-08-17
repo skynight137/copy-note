@@ -44,8 +44,10 @@ implementation_status: partial
   import path still reparses instead of consuming one validated snapshot.
 - The updater/release batch is **partial**: detached signature verification,
   exact artifact selection, atomic metadata publication, safe release JSON
-  parsing, and early signing-input validation are implemented. Immutable
-  action/setup-artifact pinning and pinned remote skill sources remain open.
+  parsing, and early signing-input validation are implemented. The former
+  focused release hardening plan has been reconciled into this roadmap.
+  Immutable action/setup-artifact pinning and pinned remote skill sources
+  remain open here.
 - The UI/state-boundary batch is **partial**: request-generation guards and a
   mutation mutex are implemented, while deterministic race coverage, update
   request deduplication, bounded page continuation, and UI decomposition remain
@@ -57,8 +59,7 @@ implementation_status: partial
 ## Execution order and dependencies
 
 1. `2026-08-17-backup-integrity-and-bounds.md` - execute first because it defines the import/error contract used by the ViewModel.
-2. `2026-08-17-update-release-supply-chain-hardening.md` - independent of backup work; may execute in parallel in a separate worktree.
-3. `2026-08-17-state-boundaries-and-ui-decomposition.md` - execute after the backup contract is stable; update-request deduplication and UI extraction can proceed independently within that plan.
+2. `2026-08-17-state-boundaries-and-ui-decomposition.md` - execute after the backup contract is stable; update-request deduplication and UI extraction can proceed independently within that plan.
 
 ## Review verdict
 
