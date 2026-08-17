@@ -249,6 +249,92 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `page started during save cannot replace the saved visible row`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val saved = Entry(id = "saved", user = "saved@example.test", pass = "new secret")
+        val repository = PageDuringSaveRepository(existing)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = listOf(existing),
+            )
+
+        try {
+            viewModel.addEntry(saved.user, saved.pass)
+            assertTrue(repository.saveStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.setQuery("")
+            assertTrue(repository.pageStartedDuringSave.await(2, TimeUnit.SECONDS))
+
+            repository.releaseSave.countDown()
+            assertTrue(repository.saveFinished.await(2, TimeUnit.SECONDS))
+            repository.releasePage.countDown()
+            assertTrue(repository.refreshPageStarted.await(2, TimeUnit.SECONDS))
+
+            assertTrue(
+                "visible=${viewModel.visibleEntries.map { it.id }} calls=${repository.pageCallCount}",
+                eventually(2_000) {
+                    viewModel.visibleEntries.map { it.user } == listOf(existing.user, saved.user)
+                },
+            )
+        } finally {
+            repository.releaseSave.countDown()
+            repository.releasePage.countDown()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun `page started during import cannot replace the imported visible rows`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val imported = Entry(id = "imported", user = "imported@example.test", pass = "new secret")
+        val repository = PageDuringReplaceRepository(existing, imported)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = listOf(existing),
+            )
+
+        try {
+            viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.importPreview.value is ImportPreviewState.Ready
+                }
+            )
+            viewModel.setReplaceConfirmed(true)
+            viewModel.confirmImport()
+            assertTrue(repository.replaceStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.setQuery("")
+            assertTrue(repository.pageStartedDuringImport.await(2, TimeUnit.SECONDS))
+
+            repository.releaseReplace.countDown()
+            assertTrue(repository.replaceFinished.await(2, TimeUnit.SECONDS))
+            repository.releasePage.countDown()
+            assertTrue(repository.refreshPageStarted.await(2, TimeUnit.SECONDS))
+
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.map { it.user } == listOf(imported.user)
+                }
+            )
+        } finally {
+            repository.releaseReplace.countDown()
+            repository.releasePage.countDown()
+            dispatcher.close()
+        }
+    }
+
+    @Test
     fun `deleting an unknown id is a no-op`() {
         val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
         val store = FakeEntryPersistence()
@@ -1193,6 +1279,137 @@ class EntryListViewModelTest {
 
         override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult =
             error("download should not be called")
+    }
+
+    private class PageDuringSaveRepository(
+        private val initialEntry: Entry,
+    ) : AccountRepository {
+        private var entries = listOf(initialEntry)
+        private val pageCalls = AtomicInteger()
+        val saveStarted = CountDownLatch(1)
+        val releaseSave = CountDownLatch(1)
+        val saveFinished = CountDownLatch(1)
+        val pageStartedDuringSave = CountDownLatch(1)
+        val releasePage = CountDownLatch(1)
+        val refreshPageStarted = CountDownLatch(1)
+        val pageCallCount: Int
+            get() = pageCalls.get()
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage {
+            val call = pageCalls.getAndIncrement()
+            if (call == 0) return AccountPage(listOf(initialEntry), 1, offset, hasNext = false)
+
+            val snapshot = synchronized(this) { entries.toList() }
+            if (call == 1) {
+                pageStartedDuringSave.countDown()
+                releasePage.await(2, TimeUnit.SECONDS)
+            } else {
+                refreshPageStarted.countDown()
+            }
+            return AccountPage(snapshot, snapshot.size, offset, hasNext = false)
+        }
+
+        override fun pinned(limit: Int): List<Entry> = emptyList()
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) {
+            saveStarted.countDown()
+            releaseSave.await(2, TimeUnit.SECONDS)
+            synchronized(this) {
+                entries = listOf(initialEntry, entry)
+            }
+            saveFinished.countDown()
+        }
+
+        override fun delete(id: String) = Unit
+
+        override fun setPinned(id: String, pinned: Boolean) = Unit
+
+        override fun markUsed(id: String, timestamp: Long) = Unit
+
+        override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
+
+        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
+
+        @Deprecated("Use previewImport followed by replaceAll or appendAll")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(emptyList(), currentCount = 0)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private class PageDuringReplaceRepository(
+        private val initialEntry: Entry,
+        private val importedEntry: Entry,
+    ) : AccountRepository {
+        private var entries = listOf(initialEntry)
+        private val pageCalls = AtomicInteger()
+        val replaceStarted = CountDownLatch(1)
+        val releaseReplace = CountDownLatch(1)
+        val replaceFinished = CountDownLatch(1)
+        val pageStartedDuringImport = CountDownLatch(1)
+        val releasePage = CountDownLatch(1)
+        val refreshPageStarted = CountDownLatch(1)
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage {
+            val call = pageCalls.getAndIncrement()
+            if (call == 0) return AccountPage(listOf(initialEntry), 1, offset, hasNext = false)
+
+            val snapshot = synchronized(this) { entries.toList() }
+            if (call == 1) {
+                pageStartedDuringImport.countDown()
+                releasePage.await(2, TimeUnit.SECONDS)
+            } else {
+                refreshPageStarted.countDown()
+            }
+            return AccountPage(snapshot, snapshot.size, offset, hasNext = false)
+        }
+
+        override fun pinned(limit: Int): List<Entry> = emptyList()
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) = Unit
+
+        override fun delete(id: String) = Unit
+
+        override fun setPinned(id: String, pinned: Boolean) = Unit
+
+        override fun markUsed(id: String, timestamp: Long) = Unit
+
+        override fun replaceAll(entries: Sequence<Entry>): Int {
+            val replacement = entries.toList()
+            replaceStarted.countDown()
+            releaseReplace.await(2, TimeUnit.SECONDS)
+            synchronized(this) {
+                this.entries = replacement
+            }
+            replaceFinished.countDown()
+            return replacement.size
+        }
+
+        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
+
+        @Deprecated("Use previewImport followed by replaceAll or appendAll")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(listOf(importedEntry), currentCount = 1)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 
     private class DeferredPageRepository(private val initialEntry: Entry) : AccountRepository {

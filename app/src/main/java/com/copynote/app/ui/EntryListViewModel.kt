@@ -329,6 +329,7 @@ class EntryListViewModel(
 
     private val requestGeneration = AtomicLong()
     private val importGeneration = AtomicLong()
+    private val mutationSequence = AtomicLong()
     private val mutationMutex = Mutex()
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
@@ -669,25 +670,37 @@ class EntryListViewModel(
         legacyBeforeImport: List<Entry>?,
     ): Int {
         val imported = model.selectedEntries.toList()
-        val generation = invalidatePageRequests()
-        val count = mutationMutex.withLock {
-            if (model.merge) {
-                accountRepository.appendAll(imported.asSequence())
-            } else {
-                accountRepository.replaceAll(imported.asSequence())
+        val mutationId = mutationSequence.incrementAndGet()
+        invalidatePageRequests()
+        try {
+            val count = mutationMutex.withLock {
+                if (model.merge) {
+                    accountRepository.appendAll(imported.asSequence())
+                } else {
+                    accountRepository.replaceAll(imported.asSequence())
+                }
             }
-        }
-        if (generation == requestGeneration.get()) {
-            _query.value = ""
-            val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-            if (generation == requestGeneration.get()) {
-                applyPage(refreshed)
+            if (mutationId == mutationSequence.get()) {
+                val refreshGeneration = invalidatePageRequests()
+                _query.value = ""
+                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
+                if (refreshGeneration == requestGeneration.get()) {
+                    applyPage(refreshed)
+                }
             }
+            if (legacyBeforeImport != null && mutationId == mutationSequence.get()) {
+                _entries.value = if (model.merge) legacyBeforeImport + imported else imported
+            }
+            return count
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (mutationId == mutationSequence.get()) {
+                val recoveryGeneration = invalidatePageRequests()
+                runCatching { reloadAfterMutation(recoveryGeneration) }
+            }
+            throw error
         }
-        if (legacyBeforeImport != null) {
-            _entries.value = if (model.merge) legacyBeforeImport + imported else imported
-        }
-        return count
     }
 
     fun exportTo(uri: Uri, format: FileFormat) {
@@ -812,16 +825,18 @@ class EntryListViewModel(
         onSuccess: () -> Unit = {},
     ) {
         recordDebug("$operation requested")
-        val generation = invalidatePageRequests()
+        val mutationId = mutationSequence.incrementAndGet()
+        invalidatePageRequests()
         viewModelScope.launch(dispatcher) {
             try {
                 mutationMutex.withLock {
                     recordDebug("$operation started")
                     action()
-                    if (generation == requestGeneration.get()) {
-                        reloadAfterMutation(generation)
+                    if (mutationId == mutationSequence.get()) {
+                        val refreshGeneration = invalidatePageRequests()
+                        reloadAfterMutation(refreshGeneration)
                     }
-                    if (generation == requestGeneration.get()) {
+                    if (mutationId == mutationSequence.get()) {
                         onSuccess()
                     }
                     recordDebug("$operation succeeded")
@@ -829,9 +844,10 @@ class EntryListViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                if (generation == requestGeneration.get()) {
+                if (mutationId == mutationSequence.get()) {
+                    val recoveryGeneration = invalidatePageRequests()
                     if (!preserveLegacyEntriesSnapshot) {
-                        runCatching { reloadAfterMutation(generation) }
+                        runCatching { reloadAfterMutation(recoveryGeneration) }
                     }
                     handleStorageFailure("$operation failed", error)
                 }
