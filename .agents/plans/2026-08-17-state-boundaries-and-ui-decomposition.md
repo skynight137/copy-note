@@ -3,7 +3,7 @@ id: 2026-08-17-state-boundaries-and-ui-decomposition
 name: Race-safe state boundaries and UI decomposition
 kind: plan
 status: planned
-implementation_status: planned
+implementation_status: partial
 ---
 
 # Race-Safe State Boundaries and UI Decomposition Implementation Plan
@@ -25,6 +25,28 @@ implementation_status: planned
 - Do not move domain/storage policy into composables.
 - Sensitive password reveal state must clear on lifecycle/background or timeout.
 - A failed mutation must not leave visible state ahead of persisted state.
+
+---
+
+## Current reconciliation
+
+- **Task 1 — partial:** existing ViewModel tests cover failed writes, bounded
+  prefetch behavior, and update result handling, but the deterministic
+  page-vs-mutation, search-vs-prefetch, cancellation, and duplicate-update
+  cases described below are not yet covered.
+- **Task 2 — partial:** the ViewModel now uses request-generation checks to
+  discard stale page/open results and a mutation mutex for repository writes,
+  imports, and debug-log ordering. Update checks still create a new job for
+  every request, so duplicate-request coalescing remains open.
+- **Task 3 — planned:** the SQLite repository still performs an exact match
+  count for each page and has not moved to bounded lookahead or an explicit
+  cached-count policy.
+- **Task 4 — planned:** the large screen and ViewModel remain mostly
+  responsibility-heavy files; compatibility adaptation and password reveal
+  lifecycle policy remain open.
+
+Implementation status is based on the current source tree, git history, and
+fresh verification, not on the plan artifact's `status` field.
 
 ---
 

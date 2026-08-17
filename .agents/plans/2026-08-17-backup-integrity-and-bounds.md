@@ -93,7 +93,7 @@ git commit -m "fix(backup): reject malformed and oversized imports"
 - [ ] **Step 2: Run the focused migration tests**; blocked because no Android device or emulator is connected. The test APK compiles successfully.
 - [x] **Step 3: Change migration orchestration** to reject invalid input before the marker is committed, preserve the source/recovery copy through verification, and retain the existing migration lock.
 - [ ] **Step 4: Run migration and codec tests** together; JVM codec/repository tests, Android test compilation, lint, and debug assembly pass, while runtime migration execution remains blocked by the missing device.
-- [ ] **Step 5: Commit**:
+- [x] **Step 5: Commit**:
 
 ```bash
 git add app/src/main/java/com/copynote/app/data/AccountDatabase.kt app/src/main/java/com/copynote/app/data/YamlCodec.kt app/src/test/java/com/copynote/app/data/AccountDatabaseTest.kt

@@ -1,5 +1,6 @@
 package com.copynote.app.update
 
+import com.copynote.app.BuildConfig
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -12,13 +13,12 @@ import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Base64
 import org.bouncycastle.openpgp.PGPObjectFactory
+import org.bouncycastle.openpgp.PGPPublicKeyRingCollection
 import org.bouncycastle.openpgp.PGPSignature
 import org.bouncycastle.openpgp.PGPSignatureList
-import org.bouncycastle.openpgp.PGPPublicKeyRingCollection
+import org.bouncycastle.openpgp.PGPUtil
 import org.bouncycastle.openpgp.operator.jcajce.JcaKeyFingerprintCalculator
 import org.bouncycastle.openpgp.operator.jcajce.JcaPGPContentVerifierBuilderProvider
-import org.bouncycastle.openpgp.PGPUtil
-import com.copynote.app.BuildConfig
 
 private const val BUFFER_SIZE = 16 * 1024
 
@@ -328,8 +328,7 @@ private class OpenPgpDetachedSignatureVerifier(
         if (!expectedFingerprint.equals(pinnedFingerprint, ignoreCase = true)) return false
 
         val publicKeyBytes =
-            runCatching { Base64.getDecoder().decode(publicKeyBase64) }.getOrNull()
-                ?: return false
+            runCatching { Base64.getDecoder().decode(publicKeyBase64) }.getOrNull() ?: return false
         val keyRings =
             runCatching {
                     PGPPublicKeyRingCollection(
@@ -337,8 +336,7 @@ private class OpenPgpDetachedSignatureVerifier(
                         JcaKeyFingerprintCalculator(),
                     )
                 }
-                .getOrNull()
-                ?: return false
+                .getOrNull() ?: return false
         val signatureObject =
             runCatching {
                     PGPObjectFactory(

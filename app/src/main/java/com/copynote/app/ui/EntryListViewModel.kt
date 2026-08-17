@@ -668,14 +668,13 @@ class EntryListViewModel(
         legacyBeforeImport: List<Entry>?,
     ): Int {
         val imported = model.selectedEntries.toList()
-        val count =
-            mutationMutex.withLock {
-                if (model.merge) {
-                    accountRepository.appendAll(imported.asSequence())
-                } else {
-                    accountRepository.replaceAll(imported.asSequence())
-                }
+        val count = mutationMutex.withLock {
+            if (model.merge) {
+                accountRepository.appendAll(imported.asSequence())
+            } else {
+                accountRepository.replaceAll(imported.asSequence())
             }
+        }
         requestGeneration.incrementAndGet()
         _query.value = ""
         val refreshed = accountRepository.page("", 0, PAGE_SIZE)

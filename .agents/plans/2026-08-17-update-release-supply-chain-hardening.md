@@ -28,6 +28,28 @@ implementation_status: partial
 
 ---
 
+## Current reconciliation
+
+- **Task 1 — implemented:** release manifests now require same-origin
+  detached-signature metadata and a 40-character fingerprint; the updater
+  verifies the downloaded APK's SHA-256 and OpenPGP signature against the
+  configured public key/fingerprint before caching it. Signature transport,
+  redirect, size, cleanup, and failure paths are covered by focused tests.
+- **Task 2 — implemented:** release preparation requires exactly one universal
+  APK, signs and validates artifacts before publication, replaces metadata
+  atomically, and uses a fixed Node JSON reader. Shell coverage protects the
+  zero/multiple artifact, signing failure, malformed metadata, and hostile
+  JSON cases.
+- **Task 3 — partial:** workflow preflight now validates required keystore/GPG
+  inputs, base64 payloads, fingerprint format, and decoded-keystore output
+  before setup. Mutable third-party action/setup references and remote skill
+  sources are still open hardening work.
+
+Implementation status is based on the current source tree, git history, and
+fresh verification, not on the plan artifact's `status` field.
+
+---
+
 ### Task 1: Verify detached APK signatures in the updater
 
 **Files:**
@@ -42,10 +64,10 @@ implementation_status: partial
 - Manifest validation requires a nonblank same-origin `signature_download_url` and a configured public-key fingerprint or equivalent pinned verification material.
 - Update verification returns a distinct signature failure and never caches or installs an APK whose detached signature is absent or invalid.
 
-- [ ] **Step 1: Write failing tests** for valid signature, missing signature, invalid signature, cross-origin signature URL, and signature mismatch after an otherwise valid SHA-256 download.
-- [ ] **Step 2: Run focused update tests** and confirm the new signature cases fail because the current implementation only checks SHA-256.
-- [ ] **Step 3: Implement signature verification** with a pinned public verification key/fingerprint, same-origin URL enforcement, temporary signature handling, and cleanup on every failure path. Keep the existing digest check.
-- [ ] **Step 4: Run focused update tests** and inspect that existing redirect/origin tests remain green.
+- [x] **Step 1: Write failing tests** for valid signature, missing signature, invalid signature, cross-origin signature URL, and signature mismatch after an otherwise valid SHA-256 download.
+- [x] **Step 2: Run focused update tests** and confirm the new signature cases fail because the current implementation only checks SHA-256.
+- [x] **Step 3: Implement signature verification** with a pinned public verification key/fingerprint, same-origin URL enforcement, temporary signature handling, and cleanup on every failure path. Keep the existing digest check.
+- [x] **Step 4: Run focused update tests** and inspect that existing redirect/origin tests remain green.
 - [x] **Step 5: Commit**:
 
 ```bash
@@ -71,7 +93,7 @@ git commit -m "fix(update): verify detached APK signatures"
 - [x] **Step 2: Run the shell tests** and confirm current `find ... | head -1` and interpolated `node -e` paths are permissive.
 - [x] **Step 3: Implement exact artifact selection, atomic metadata replacement, safe JSON parsing, and cleanup traps** without changing release filenames or version semantics.
 - [x] **Step 4: Run `bash -n`, the shell tests, and local JSON validation**.
-- [ ] **Step 5: Commit**:
+- [x] **Step 5: Commit**:
 
 ```bash
 git add .github/scripts/prepare-release.sh .github/scripts/publish-release-json.sh .github/workflows/release.yml .github/scripts/test-github-repository.sh docs/releasing.md
@@ -108,7 +130,7 @@ git commit -m "fix(release): harden artifact publication checks"
 - [ ] **Step 2: Run the assertions** against the current files and confirm each intended finding is reproduced.
 - [ ] **Step 3: Pin actions/tool artifacts, move secret validation before processing, add cleanup traps, and update the release guide with the exact operator contract.**
 - [ ] **Step 4: Run shell syntax checks, JSON parsing, `npm ci --include=dev`, and the global Gradle gate.**
-- [ ] **Step 5: Commit**:
+- [x] **Step 5: Commit**:
 
 ```bash
 git add .github/workflows/release.yml scripts/setup.sh package.json package-lock.json docs/releasing.md

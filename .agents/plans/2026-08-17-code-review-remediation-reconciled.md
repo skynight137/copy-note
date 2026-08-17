@@ -3,7 +3,7 @@ id: 2026-08-17-code-review-remediation-reconciled
 name: Reconciled code-review remediation roadmap
 kind: plan
 status: planned
-implementation_status: planned
+implementation_status: partial
 ---
 
 # Reconciled Code-Review Remediation Roadmap Implementation Plan
@@ -32,16 +32,24 @@ implementation_status: planned
 
 ## Current reconciliation
 
-- The current checkout is the shared `dev` branch and includes the eight
-  previously reconciled remediation batches plus the latest backup codec and
-  preview-hardening batch.
+- The current checkout is the shared `dev` branch and includes the previously
+  reconciled remediation batches plus strict backup parsing/migration,
+  detached updater signature verification, deterministic release artifact
+  publication, release-input preflight validation, and initial state
+  generation/mutation coordination.
 - The backup batch is **partial**: strict YAML/CSV validation, typed preview
-  issues, document/row ceilings, locale-independent headers, and retained
-  interactive preview rows are implemented; legacy migration retryability and
-  the deprecated direct-import path remain open.
-- The updater/release supply-chain and UI/state-boundary focused plans remain
-  planned work unless their source, git history, and fresh verification show
-  otherwise.
+  issues, document/row ceilings, locale-independent headers, and retryable
+  legacy migration are implemented. Runtime Android migration tests remain
+  blocked without a connected device or emulator, and the deprecated direct
+  import path still reparses instead of consuming one validated snapshot.
+- The updater/release batch is **partial**: detached signature verification,
+  exact artifact selection, atomic metadata publication, safe release JSON
+  parsing, and early signing-input validation are implemented. Immutable
+  action/setup-artifact pinning and pinned remote skill sources remain open.
+- The UI/state-boundary batch is **partial**: request-generation guards and a
+  mutation mutex are implemented, while deterministic race coverage, update
+  request deduplication, bounded page continuation, and UI decomposition remain
+  open.
 - The setup bootstrap reference set remains `scripts/setup.sh`; its skill
   repository list must remain a valid Bash array so the configured `Setup
   Project` workflow can execute.
@@ -54,8 +62,15 @@ implementation_status: planned
 
 ## Review verdict
 
-- **Required before merge of future changes:** strict legacy migration, bounded backup input, locale-independent and schema-strict CSV parsing, race-safe read/write state application, and release updater signature verification.
-- **Required before production release hardening:** pin mutable GitHub Actions and setup artifacts, validate keystore inputs early, make release APK selection deterministic, and safely parse release JSON.
+- **Implemented review requirements:** strict legacy migration, bounded backup
+  input, locale-independent and schema-strict CSV parsing, initial race-safe
+  read/write state application, and release updater signature verification.
+- **Required before production release hardening:** pin mutable GitHub Actions
+  and setup artifacts, pin remote skill sources, complete deterministic race
+  coverage, and finish the remaining backup direct-import contract.
+- **Implemented release safeguards:** early keystore/GPG input validation,
+  deterministic release APK selection, atomic metadata replacement, and safe
+  release JSON parsing.
 - **Follow-on maintainability work:** split the 921-line ViewModel and 976-line Compose screen, remove dual compatibility state, avoid exact count queries for every page, and deduplicate update requests.
 
 ## Global verification gate

@@ -27,10 +27,7 @@ data class ReleaseManifest(
             val signatureDownloadUrl =
                 objectJson.optString("signature_download_url", "").trim().ifEmpty { null }
             val signatureKeyFingerprint =
-                objectJson
-                    .optString("signature_key_fingerprint", "")
-                    .trim()
-                    .ifEmpty { null }
+                objectJson.optString("signature_key_fingerprint", "").trim().ifEmpty { null }
 
             require(SEMANTIC_VERSION.matches(version)) { "invalid release version" }
             require(downloadUrl.isHttpsUrl()) { "release download must use HTTPS" }

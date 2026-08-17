@@ -363,8 +363,7 @@ class EntryListViewModelTest {
 
     @Test
     fun `deprecated direct import commits the validated preview snapshot`() {
-        val imported =
-            listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
+        val imported = listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
         val store =
             FakeEntryPersistence(
                 importedEntries = imported,
@@ -924,6 +923,7 @@ class EntryListViewModelTest {
         var exportedDebugLog: String? = null
         var directImportCalls = 0
             private set
+
         var previewImportCalls = 0
             private set
 
@@ -933,15 +933,15 @@ class EntryListViewModelTest {
             savedEntries += entries
         }
 
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries
-            .also {
-                directImportCalls += 1
-                if (rejectDirectImport) error("direct import must not be used")
-            }
+        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries.also {
+            directImportCalls += 1
+            if (rejectDirectImport) error("direct import must not be used")
+        }
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
             previewImportCalls += 1
-            return importPreview ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
+            return importPreview
+                ?: BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
         }
 
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit

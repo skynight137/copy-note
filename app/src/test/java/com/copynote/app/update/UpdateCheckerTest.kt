@@ -263,7 +263,7 @@ class UpdateCheckerTest {
     }
 
     @Test
-    fun `matching digest returns a verified cached artifact`() {
+    fun `matching digest and signature return a verified cached artifact`() {
         val payload = "verified apk"
         val digest = sha256(payload.toByteArray())
         val manifest =
@@ -278,7 +278,12 @@ class UpdateCheckerTest {
         val checker =
             checker(
                 installedVersion = "1.0.0",
-                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+                responses =
+                    mapOf(
+                        "https://example.test/update.apk" to payload.toByteArray(),
+                        SIGNATURE_URL to "valid signature".toByteArray(),
+                    ),
+                signatureVerifier = DetachedSignatureVerifier { _, _, _ -> true },
             )
 
         val result = checker.downloadAndVerify(manifest)
@@ -317,8 +322,7 @@ class UpdateCheckerTest {
     @Test
     fun `invalid detached signature is rejected after a matching digest`() {
         val payload = "verified apk"
-        val manifest =
-            signedManifest(payload)
+        val manifest = signedManifest(payload)
         val checker =
             checker(
                 installedVersion = "1.0.0",
