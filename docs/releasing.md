@@ -209,6 +209,13 @@ Semantic-release:
 5. Creates the matching Git tag and GitHub release.
 6. Publishes `app-release.json` with the release URLs.
 
+Release preparation fails closed unless the build output contains exactly one
+universal `CopyNote-release.apk`. The APK, detached signature, and release
+manifest are staged in temporary files; the final paths are replaced only after
+the digest, size, signature, and metadata checks succeed. A failed preparation
+restores the previous `app/gradle.properties` version and leaves the previous
+manifest untouched.
+
 Do not hand-edit the release version, push a `v*` tag manually, or rerun an
 old tag to validate a workflow change. A tag checks out the exact commit that
 created it.
@@ -263,6 +270,7 @@ node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); con
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
 bash -n scripts/setup.sh .github/scripts/*.sh
+bash .github/scripts/test-release-artifacts.sh
 ```
 
 To validate release planning without publishing or changing the repository:

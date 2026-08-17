@@ -3,7 +3,7 @@ id: 2026-08-17-update-release-supply-chain-hardening
 name: Updater and release supply-chain hardening
 kind: plan
 status: planned
-implementation_status: planned
+implementation_status: partial
 ---
 
 # Updater and Release Supply-Chain Hardening Implementation Plan
@@ -46,7 +46,7 @@ implementation_status: planned
 - [ ] **Step 2: Run focused update tests** and confirm the new signature cases fail because the current implementation only checks SHA-256.
 - [ ] **Step 3: Implement signature verification** with a pinned public verification key/fingerprint, same-origin URL enforcement, temporary signature handling, and cleanup on every failure path. Keep the existing digest check.
 - [ ] **Step 4: Run focused update tests** and inspect that existing redirect/origin tests remain green.
-- [ ] **Step 5: Commit**:
+- [x] **Step 5: Commit**:
 
 ```bash
 git add app/src/main/java/com/copynote/app/update/ReleaseManifest.kt app/src/main/java/com/copynote/app/update/UpdateChecker.kt app/src/main/java/com/copynote/app/update/UpdateResult.kt app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt app/src/test/java/com/copynote/app/update/ReleaseManifestTest.kt docs/releasing.md
@@ -67,10 +67,10 @@ git commit -m "fix(update): verify detached APK signatures"
 - Manifest/version/artifact metadata is written to temporary files and replaced only after signing and digest/size validation succeed.
 - JSON parsing uses a fixed Node program with safely passed arguments, not interpolated executable source.
 
-- [ ] **Step 1: Write failing shell tests** for zero/multiple APK candidates, prepare failure before metadata replacement, malformed metadata values, and hostile JSON field content.
-- [ ] **Step 2: Run the shell tests** and confirm current `find ... | head -1` and interpolated `node -e` paths are permissive.
-- [ ] **Step 3: Implement exact artifact selection, atomic metadata replacement, safe JSON parsing, and cleanup traps** without changing release filenames or version semantics.
-- [ ] **Step 4: Run `bash -n`, the shell tests, and local JSON validation**.
+- [x] **Step 1: Write failing shell tests** for zero/multiple APK candidates, prepare failure before metadata replacement, malformed metadata values, and hostile JSON field content.
+- [x] **Step 2: Run the shell tests** and confirm current `find ... | head -1` and interpolated `node -e` paths are permissive.
+- [x] **Step 3: Implement exact artifact selection, atomic metadata replacement, safe JSON parsing, and cleanup traps** without changing release filenames or version semantics.
+- [x] **Step 4: Run `bash -n`, the shell tests, and local JSON validation**.
 - [ ] **Step 5: Commit**:
 
 ```bash
