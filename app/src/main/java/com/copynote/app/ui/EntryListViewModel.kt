@@ -506,7 +506,8 @@ class EntryListViewModel(
                         is UpdateResult.UpdateAvailable -> {
                             _updateState.value = UpdateUiState.Available(result.manifest)
                         }
-                        is UpdateResult.MetadataFailure -> setUpdateFailure(result.message, result.kind)
+                        is UpdateResult.MetadataFailure ->
+                            setUpdateFailure(result.message, result.kind)
                         else -> setUpdateFailure("The update could not be checked.")
                     }
                 } catch (error: CancellationException) {

@@ -61,8 +61,7 @@ private constructor(
         return withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
             val database = database.openWritableDatabase()
             database.ensureReady()
-            val entriesWithLookahead =
-                this.database.queryPage(database, query, offset, limit + 1)
+            val entriesWithLookahead = this.database.queryPage(database, query, offset, limit + 1)
             val entries = entriesWithLookahead.take(limit)
             val total = cachedMatchCount(database, query)
             AccountPage(
