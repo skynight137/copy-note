@@ -2,7 +2,27 @@
 
 ## What & Why
 
-Keep the visible account list consistent with persisted storage when users edit, import, search, prefetch, or request updates quickly. The repository already has generation guards and mutation serialization, but the remaining race cases and duplicate update work are not yet covered or complete.
+Keep the visible account list consistent with persisted storage when users edit, import, search, prefetch, or request updates quickly. The current ViewModel now guards the save/import races and coalesces duplicate update checks; the remaining work is tracked below.
+
+## Current reconciliation (2026-08-18)
+
+- Completed in the current source and tests:
+  - A page started during save cannot overwrite the refreshed saved state.
+  - A page started during import cannot overwrite the refreshed imported state.
+  - Mutation sequencing prevents an older queued mutation from refreshing over a newer mutation.
+  - Failed current mutations attempt a reload before surfacing the safe storage notice.
+  - Duplicate update checks share one active gateway request.
+  - Existing stale-next-page/search and cancelled-import-preview regressions remain covered.
+- Still open:
+  - Add an explicit failed-older-mutation/newer-successful-mutation regression.
+  - Replace exact-count-on-every-page behavior with bounded continuation or a documented cached-count policy.
+  - Complete the remaining Compose/state responsibility split and compatibility-adapter work.
+- The 2026-08-18 focused verification passed:
+  `:app:testDebugUnitTest --tests 'com.copynote.app.ui.EntryListViewModelTest'`.
+- The 2026-08-18 full gate also passed with bounded Gradle resources:
+  `check`, `:app:assembleDebug`, and
+  `:app:compileDebugAndroidTestKotlin`, together with Spotless, shell syntax,
+  JSON, and `git diff --check` validation.
 
 ## Done looks like
 
@@ -23,9 +43,9 @@ Keep the visible account list consistent with persisted storage when users edit,
 
 ## Steps
 
-1. Add deterministic tests for page-vs-mutation, search-vs-prefetch, cancellation, failed writes, and duplicate update requests using controlled dispatchers and deferred repository results.
-2. Complete the ViewModel state-transition policy so every applied read is generation-checked and every write refreshes or restores state after failure.
-3. Coalesce duplicate update requests into one active job and preserve sanitized failure reporting.
+1. Add deterministic tests for page-vs-mutation, search-vs-prefetch, cancellation, failed writes, and duplicate update requests using controlled dispatchers and deferred repository results. Page-vs-save, page-vs-import, stale-next-page/search, cancelled-preview, and duplicate-update cases are covered; the failed-older/newer-success case remains.
+2. Complete the ViewModel state-transition policy so every applied read is generation-checked and every write refreshes or restores state after failure. Save/import sequencing and current-mutation recovery are implemented; the remaining edge-case regression is listed above.
+3. Coalesce duplicate update requests into one active job and preserve sanitized failure reporting. **Complete.**
 4. Replace exact-count-on-every-page behavior with bounded lookahead or an explicit cached-count policy, preserving the existing page result contract and ordering.
 5. Extend Compose smoke coverage for list rendering, pinned actions, import preview, update errors, password reveal clearing, and accessibility labels.
 6. Extract focused screen components and move compatibility adaptation behind a single data adapter without changing public ViewModel intents.

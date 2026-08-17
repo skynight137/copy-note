@@ -28,16 +28,19 @@ implementation_status: partial
 
 ---
 
-## Current reconciliation
+## Current reconciliation (updated 2026-08-18)
 
-- **Task 1 — partial:** existing ViewModel tests cover failed writes, bounded
-  prefetch behavior, and update result handling, but the deterministic
-  page-vs-mutation, search-vs-prefetch, cancellation, and duplicate-update
-  cases described below are not yet covered.
-- **Task 2 — partial:** the ViewModel now uses request-generation checks to
-  discard stale page/open results and a mutation mutex for repository writes,
-  imports, and debug-log ordering. Update checks still create a new job for
-  every request, so duplicate-request coalescing remains open.
+- **Task 1 — partial:** the ViewModel tests now cover deterministic page-vs-save
+  and page-vs-import races, stale next-page versus newer search, cancelled import
+  previews, failed preview confirmation, and duplicate update requests using
+  controlled repository/gateway fixtures. An explicit failed-older-mutation
+  followed by newer-successful-mutation regression remains open.
+- **Task 2 — mostly complete:** the ViewModel uses request-generation checks to
+  discard stale page/open/import-preview results, a mutation mutex for repository
+  writes and debug-log ordering, and a mutation sequence that invalidates reads,
+  refreshes after current successful writes, and reloads after current failures.
+  Duplicate update checks now share one active job. The remaining test gap is
+  the failed-older/newer-success ordering case.
 - **Task 3 — planned:** the SQLite repository still performs an exact match
   count for each page and has not moved to bounded lookahead or an explicit
   cached-count policy.
@@ -48,14 +51,14 @@ implementation_status: partial
 Implementation status is based on the current source tree, git history, and
 fresh verification, not on the plan artifact's `status` field.
 
-Fresh verification on 2026-08-17 passed with the repository's bounded fallback:
-`:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, `check`,
-`:app:assembleDebug`, shell syntax checks, JSON validation, and
-`git diff --check`. The first unbounded combined Gradle invocation timed out
-during initial SDK/build provisioning without reporting a task failure; the
-one-worker, bounded-heap retry completed successfully. This does not close the
-unimplemented update deduplication, bounded page continuation, deterministic
-race coverage, or UI decomposition items.
+Fresh verification on 2026-08-18 passed with the repository's bounded fallback:
+`:app:testDebugUnitTest --tests 'com.copynote.app.ui.EntryListViewModelTest'`,
+`check`, `:app:assembleDebug`, and
+`:app:compileDebugAndroidTestKotlin`, plus Spotless, shell syntax, JSON, and
+`git diff --check` validation. The Android test assertion was adjusted to the
+Compose test API available in the project before the final gate passed. This
+does not close bounded page continuation or UI decomposition, and leaves the
+explicit failed-older/newer-success regression as a test follow-on.
 
 ---
 
@@ -69,9 +72,9 @@ race coverage, or UI decomposition items.
 **Interfaces:**
 - Tests expose the required behavior: a page result from before a mutation cannot overwrite post-mutation state, and failed writes reload or restore the previous snapshot.
 
-- [ ] **Step 1: Write failing tests** for page-vs-save, page-vs-import, search-vs-prefetch, cancellation during mutation, and update-check duplicate requests.
-- [ ] **Step 2: Run the focused tests** and confirm current independent read jobs or update jobs can produce stale state/races.
-- [ ] **Step 3: Keep the tests deterministic** using controlled dispatchers and deferred repository results rather than sleeps.
+- [ ] **Step 1: Write failing tests** for page-vs-save, page-vs-import, search-vs-prefetch, cancellation during mutation, and update-check duplicate requests. The current suite covers the implemented race cases; add the failed-older/newer-success case before closing this task.
+- [x] **Step 2: Run the focused tests** and confirm current independent read jobs or update jobs can produce stale state/races.
+- [x] **Step 3: Keep the tests deterministic** using controlled dispatchers and deferred repository results rather than sleeps.
 
 ### Task 2: Serialize and generation-guard state transitions
 
@@ -85,11 +88,11 @@ race coverage, or UI decomposition items.
 - All writes, including direct imports and last-used updates, pass through one mutation coordinator.
 - Update actions retain one active job and reject or coalesce duplicate requests.
 
-- [ ] **Step 1: Implement the smallest generation/coordinator seam** while preserving current paging limits and repository calls.
-- [ ] **Step 2: Move refresh/page application inside the same state-transition policy** and restore/reload after failed writes.
-- [ ] **Step 3: Add update-job cancellation/deduplication and record sanitized failure context without exposing credentials.
-- [ ] **Step 4: Run the focused ViewModel/performance tests** and confirm all race cases pass.
-- [ ] **Step 5: Commit**:
+- [x] **Step 1: Implement the smallest generation/coordinator seam** while preserving current paging limits and repository calls.
+- [x] **Step 2: Move refresh/page application inside the same state-transition policy** and restore/reload after failed writes.
+- [x] **Step 3: Add update-job cancellation/deduplication and record sanitized failure context without exposing credentials.
+- [ ] **Step 4: Run the focused ViewModel/performance tests** and confirm all race cases pass. The implemented cases pass; the failed-older/newer-success ordering case remains.
+- [x] **Step 5: Commit**:
 
 ```bash
 git add app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/main/java/com/copynote/app/data/AccountRepository.kt app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt app/src/test/java/com/copynote/app/ui/EntryListPerformancePolicyTest.kt
