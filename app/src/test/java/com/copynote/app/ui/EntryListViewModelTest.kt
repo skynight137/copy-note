@@ -208,7 +208,7 @@ class EntryListViewModelTest {
             assertTrue(repository.saveFinished.await(2, TimeUnit.SECONDS))
             assertTrue(
                 eventually(2_000) {
-                    viewModel.visibleEntries.singleOrNull()?.user == saved.user
+                    viewModel.visibleEntries.map { it.id } == listOf(existing.id, saved.id)
                 }
             )
 
@@ -282,6 +282,21 @@ class EntryListViewModelTest {
 
         assertEquals(listOf("alpha"), viewModel.visibleEntries.map { it.id })
         assertEquals(entries, viewModel.entries.value)
+    }
+
+    @Test
+    fun `mutation reload does not add a non matching row to the active search`() {
+        val existing = Entry(id = "existing", user = "alice@example.test", pass = "secret")
+        val viewModel = viewModel(initialEntries = listOf(existing))
+
+        viewModel.setQuery("alice")
+        viewModel.addEntry("bob@example.test", "new secret")
+
+        assertEquals(listOf(existing), viewModel.visibleEntries)
+        assertEquals(
+            listOf("alice@example.test", "bob@example.test"),
+            viewModel.entries.value.map { it.user },
+        )
     }
 
     @Test
@@ -922,7 +937,11 @@ class EntryListViewModelTest {
 
             assertTrue(store.allWritesFinished.await(2, TimeUnit.SECONDS))
             assertEquals(1, store.maxActiveWrites)
-            assertEquals(viewModel.entries.value, store.savedEntries.last())
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.entries.value == store.savedEntries.last()
+                }
+            )
         } finally {
             dispatcher.close()
             executor.shutdownNow()

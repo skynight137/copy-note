@@ -418,7 +418,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "save",
             action = { accountRepository.save(entry) },
-            onSuccess = { updateRows { rows -> rows + entry } },
         )
         return ValidationResult.Success
     }
@@ -434,10 +433,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "save",
             action = { accountRepository.save(updated) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-            },
         )
         return ValidationResult.Success
     }
@@ -448,10 +443,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "delete",
             action = { accountRepository.delete(id) },
-            onSuccess = {
-                updateRows { rows -> rows.filterNot { it.id == id } }
-                removePinnedEntry(id)
-            },
         )
     }
 
@@ -463,10 +454,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "set pin",
             action = { accountRepository.setPinned(id, pinned) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-            },
         )
     }
 
@@ -487,11 +474,7 @@ class EntryListViewModel(
         persistMutation(
             operation = "mark used",
             action = { accountRepository.markUsed(id, now) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-                setNotice(StorageNotice("Copied"))
-            },
+            onSuccess = { setNotice(StorageNotice("Copied")) },
         )
     }
 
@@ -806,37 +789,14 @@ class EntryListViewModel(
         _pinnedEntries.value = accountRepository.pinned(PINNED_LIMIT)
     }
 
-    private fun updateRows(transform: (List<Entry>) -> List<Entry>) {
-        val previousRows = _page.value.rows
-        val rows = transform(previousRows)
-        _page.value = _page.value.copy(rows = rows, error = null)
-        _entries.value = rows
-        _pinnedEntries.value =
-            (_pinnedEntries.value.filterNot { entry ->
-                    (previousRows + rows).any { changed -> changed.id == entry.id }
-                } + rows.filter { it.pinned })
-                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
-    }
-
     private fun findEntry(id: String): Entry? =
         _page.value.rows.firstOrNull { it.id == id }
             ?: _pinnedEntries.value.firstOrNull { it.id == id }
 
-    private fun replacePinnedEntry(entry: Entry) {
-        _pinnedEntries.value =
-            (_pinnedEntries.value.filterNot { it.id == entry.id } +
-                    listOfNotNull(entry.takeIf { it.pinned }))
-                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
-    }
-
-    private fun removePinnedEntry(id: String) {
-        _pinnedEntries.value = _pinnedEntries.value.filterNot { it.id == id }
-    }
-
     private fun persistMutation(
         operation: String,
         action: () -> Unit,
-        onSuccess: () -> Unit,
+        onSuccess: () -> Unit = {},
     ) {
         recordDebug("$operation requested")
         val generation = invalidatePageRequests()
@@ -846,6 +806,9 @@ class EntryListViewModel(
                     recordDebug("$operation started")
                     action()
                     if (generation == requestGeneration.get()) {
+                        reloadAfterMutation(generation)
+                    }
+                    if (generation == requestGeneration.get()) {
                         onSuccess()
                     }
                     recordDebug("$operation succeeded")
@@ -854,9 +817,23 @@ class EntryListViewModel(
                 throw error
             } catch (error: Exception) {
                 if (generation == requestGeneration.get()) {
+                    if (!preserveLegacyEntriesSnapshot) {
+                        runCatching { reloadAfterMutation(generation) }
+                    }
                     handleStorageFailure("$operation failed", error)
                 }
             }
+        }
+    }
+
+    private fun reloadAfterMutation(generation: Long) {
+        if (generation != requestGeneration.get()) return
+        val refreshed = accountRepository.page(_page.value.query, 0, PAGE_SIZE)
+        if (generation != requestGeneration.get()) return
+        applyPage(refreshed, openedId = null, openedIndex = null)
+        if (preserveLegacyEntriesSnapshot) {
+            val compatibilityLimit = maxOf(PAGE_SIZE, _entries.value.size + 1)
+            _entries.value = accountRepository.page("", 0, compatibilityLimit).entries
         }
     }
 
