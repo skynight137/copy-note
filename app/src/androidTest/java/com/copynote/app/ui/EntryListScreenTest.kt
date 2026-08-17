@@ -4,10 +4,10 @@ import android.app.Application
 import android.net.Uri
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,14 +72,10 @@ class EntryListScreenTest {
             )
         )
 
-        composeTestRule
-            .onNodeWithContentDescription("Pin 5010 for quick access")
-            .performClick()
+        composeTestRule.onNodeWithContentDescription("Pin 5010 for quick access").performClick()
         composeTestRule.onNodeWithText("Quick access (1)").assertIsDisplayed()
 
-        composeTestRule
-            .onNodeWithContentDescription("Unpin 5010 from quick access")
-            .performClick()
+        composeTestRule.onNodeWithContentDescription("Unpin 5010 from quick access").performClick()
         composeTestRule.onNodeWithText("Quick access (0)").assertIsDisplayed()
     }
 
@@ -117,7 +113,7 @@ class EntryListScreenTest {
         composeTestRule.onNodeWithText("Update unavailable").assertIsDisplayed()
         composeTestRule.onNodeWithText("Release metadata is invalid.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Close").performClick()
-        composeTestRule.onNodeWithText("Update unavailable").assertDoesNotExist()
+        composeTestRule.onAllNodesWithText("Update unavailable").assertCountEquals(0)
     }
 
     @Test

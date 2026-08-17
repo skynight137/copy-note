@@ -1281,9 +1281,7 @@ class EntryListViewModelTest {
             error("download should not be called")
     }
 
-    private class PageDuringSaveRepository(
-        private val initialEntry: Entry,
-    ) : AccountRepository {
+    private class PageDuringSaveRepository(private val initialEntry: Entry) : AccountRepository {
         private var entries = listOf(initialEntry)
         private val pageCalls = AtomicInteger()
         val saveStarted = CountDownLatch(1)
