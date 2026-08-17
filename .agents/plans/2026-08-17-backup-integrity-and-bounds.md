@@ -45,9 +45,19 @@ the preview/commit contract:
   `app/src/androidTest/java/com/copynote/app/data/AccountDatabaseTest.kt`;
   this environment has no connected Android device, so the instrumentation
   cases have compiled but have not executed here.
-- **Task 3 — partial:** interactive confirmation uses the retained validated
-  preview selection, but the deprecated direct-import path and legacy
-  compatibility shim still reparse or adapt independently.
+- **Task 3 — implemented:** interactive confirmation retains one validated
+  `ImportPreviewModel`, and `confirmImport` commits that selected snapshot
+  without reparsing. The deprecated direct-import path also builds its model
+  from `previewImport` and routes the write through the same
+  `commitImport`/`mutationMutex` path. Focused tests cover the direct-import
+  snapshot, merge summary, selected-row behavior, and serialized writes.
+
+Fresh verification on 2026-08-17 passed with the repository's bounded fallback:
+`:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, `check`,
+`:app:assembleDebug`, shell syntax checks, JSON validation, and
+`git diff --check`. The first unbounded combined Gradle invocation timed out
+during initial SDK/build provisioning without reporting a task failure; the
+one-worker, bounded-heap retry completed successfully.
 
 Implementation status is based on the current source and fresh verification,
 not on this plan artifact's `status` field.
@@ -114,11 +124,11 @@ git commit -m "fix(storage): make legacy backup migration retryable"
 - Preview produces an immutable validated import snapshot with selected rows and explicit duplicate policy.
 - Confirm consumes that snapshot and returns an explicit append/replace result; it must not reparse into a second list or silently apply a different duplicate rule.
 
-- [ ] **Step 1: Write failing tests** for preview/confirm reuse, duplicate policy at commit time, preserved IDs, malformed-versus-empty error mapping, and direct import serialization with another mutation.
-- [ ] **Step 2: Run the focused repository/ViewModel tests** and confirm the current contract allows divergence or bypasses the mutation coordinator.
-- [ ] **Step 3: Implement the typed import contract** and route every repository write, including direct import, through the existing mutation coordinator.
-- [ ] **Step 4: Run focused tests, then the global verification gate** from the roadmap.
-- [ ] **Step 5: Commit**:
+- [x] **Step 1: Write failing tests** for preview/confirm reuse, duplicate policy at commit time, preserved IDs, malformed-versus-empty error mapping, and direct import serialization with another mutation.
+- [x] **Step 2: Run the focused repository/ViewModel tests** and confirm the current contract allows divergence or bypasses the mutation coordinator.
+- [x] **Step 3: Implement the typed import contract** and route every repository write, including direct import, through the existing mutation coordinator.
+- [x] **Step 4: Run focused tests, then the global verification gate** from the roadmap.
+- [x] **Step 5: Commit**:
 
 ```bash
 git add app/src/main/java/com/copynote/app/data/AccountRepository.kt app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt app/src/main/java/com/copynote/app/data/EntryStore.kt app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/test/java/com/copynote/app/data/AccountRepositoryTest.kt app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt

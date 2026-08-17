@@ -38,10 +38,10 @@ implementation_status: partial
   publication, release-input preflight validation, and initial state
   generation/mutation coordination.
 - The backup batch is **partial**: strict YAML/CSV validation, typed preview
-  issues, document/row ceilings, locale-independent headers, and retryable
-  legacy migration are implemented. Runtime Android migration tests remain
-  blocked without a connected device or emulator, and the deprecated direct
-  import path still reparses instead of consuming one validated snapshot.
+  issues, document/row ceilings, locale-independent headers, retryable legacy
+  migration, and the validated interactive/deprecated import snapshot
+  contract are implemented. Runtime Android migration tests remain blocked
+  without a connected device or emulator.
 - The updater/release batch is **partial**: detached signature verification,
   exact artifact selection, atomic metadata publication, safe release JSON
   parsing, and early signing-input validation are implemented. The former
@@ -67,12 +67,30 @@ implementation_status: partial
   input, locale-independent and schema-strict CSV parsing, initial race-safe
   read/write state application, and release updater signature verification.
 - **Required before production release hardening:** pin mutable GitHub Actions
-  and setup artifacts, pin remote skill sources, complete deterministic race
-  coverage, and finish the remaining backup direct-import contract.
+  and setup artifacts, pin remote skill sources, and complete deterministic
+  race coverage. The backup direct-import contract is reconciled in its
+  focused plan; Android migration runtime execution remains explicitly
+  blocked by the environment.
 - **Implemented release safeguards:** early keystore/GPG input validation,
   deterministic release APK selection, atomic metadata replacement, and safe
   release JSON parsing.
 - **Follow-on maintainability work:** split the 921-line ViewModel and 976-line Compose screen, remove dual compatibility state, avoid exact count queries for every page, and deduplicate update requests.
+
+## Reconciliation evidence
+
+The current source and tests show that import preview and confirmation retain
+one validated selection, while deprecated direct import uses the same validated
+preview and mutation-serialization path. The state-boundary items remain
+partial as recorded in the focused plan: generation guards and mutation
+serialization exist, but deterministic race coverage, update-request
+coalescing, bounded page continuation, and UI decomposition are still open.
+
+Fresh verification on 2026-08-17 passed with the repository's bounded fallback:
+`:app:testDebugUnitTest`, `:app:compileDebugAndroidTestKotlin`, `check`,
+`:app:assembleDebug`, shell syntax checks, JSON validation, and
+`git diff --check`. The first unbounded combined Gradle invocation timed out
+during initial SDK/build provisioning without reporting a task failure; the
+one-worker, bounded-heap retry completed successfully.
 
 ## Global verification gate
 
