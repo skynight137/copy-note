@@ -36,7 +36,7 @@ source tree and git history after the planned batches were executed.
 | 5 | Reconcile optimistic mutations on failure | Implemented | `6a9cbf7`; failed mutations restore/reload visible state |
 | 6 | Add explicit migration ownership | Implemented | `3c5bc08`; migration entry is guarded by `MigrationLock` |
 | 7 | Unify import contract and narrow the legacy shim | Implemented | `b02d143`; preview and commit use the retained import contract |
-| 8 | Add Compose UI test coverage and resolve version ownership | Partially implemented; Compose coverage and override rationale are present | `a665233`; the direct `org.json` test dependency remains outside the catalog |
+| 8 | Add Compose UI test coverage and resolve version ownership | Implemented; Compose coverage, override rationale, and the JVM-only `org.json` coordinate are now catalog-owned | `app/src/androidTest/java/com/copynote/app/ui/EntryListScreenTest.kt`, `gradle/libs.versions.toml`, and `app/build.gradle.kts` |
 
 Implementation status is derived from the current source tree and git history, not from the plan artifact's `status` field.
 
