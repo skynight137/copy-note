@@ -207,16 +207,15 @@ class EntryListViewModelTest {
 
             assertTrue(repository.saveFinished.await(2, TimeUnit.SECONDS))
             assertTrue(
+                "visible=${viewModel.visibleEntries.map { it.user }}",
                 eventually(2_000) {
-                    viewModel.visibleEntries.map { it.id } == listOf(existing.id, saved.id)
-                }
+                    viewModel.visibleEntries.map { it.user } == listOf(existing.user, saved.user)
+                },
             )
 
             repository.releaseFirstPage.countDown()
             assertTrue(repository.firstPageReturned.await(2, TimeUnit.SECONDS))
-            assertFalse(
-                eventually(2_000) { viewModel.visibleEntries == listOf(existing) }
-            )
+            assertFalse(eventually(2_000) { viewModel.visibleEntries == listOf(existing) })
         } finally {
             dispatcher.close()
         }
@@ -297,6 +296,130 @@ class EntryListViewModelTest {
             listOf("alice@example.test", "bob@example.test"),
             viewModel.entries.value.map { it.user },
         )
+    }
+
+    @Test
+    fun `stale next page cannot replace a newer search result`() {
+        val initial = Entry(id = "initial", user = "initial@example.test", pass = "secret")
+        val stale = Entry(id = "stale", user = "stale@example.test", pass = "secret")
+        val fresh = Entry(id = "fresh", user = "needle@example.test", pass = "secret")
+        val repository = DeferredContinuationRepository(initial, stale, fresh)
+        val executor = Executors.newFixedThreadPool(3)
+        val dispatcher = executor.asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = null,
+            )
+
+        try {
+            assertTrue(repository.initialPageFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(eventually(2_000) { viewModel.page.value.hasNext })
+
+            viewModel.loadNextPage()
+            assertTrue(repository.continuationStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.setQuery("needle")
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries == listOf(fresh)
+                }
+            )
+
+            repository.releaseContinuation.countDown()
+            assertTrue(repository.continuationFinished.await(2, TimeUnit.SECONDS))
+            assertEquals(listOf(fresh), viewModel.visibleEntries)
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `cancelled import preview cannot publish after cancellation`() {
+        val repository = DeferredImportRepository()
+        val executor = Executors.newFixedThreadPool(2)
+        val dispatcher = executor.asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = null,
+            )
+
+        try {
+            viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = true)
+            assertTrue(repository.firstPreviewStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.cancelImport()
+            repository.releaseFirstPreview.countDown()
+            assertTrue(repository.firstPreviewFinished.await(2, TimeUnit.SECONDS))
+            executor.shutdown()
+            assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS))
+
+            assertNull(viewModel.importPreview.value)
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `newer import preview wins over an older deferred preview`() {
+        val repository = DeferredImportRepository()
+        val executor = Executors.newFixedThreadPool(3)
+        val dispatcher = executor.asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = null,
+            )
+
+        try {
+            viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = true)
+            assertTrue(repository.firstPreviewStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = true)
+            assertTrue(repository.secondPreviewStarted.await(2, TimeUnit.SECONDS))
+
+            repository.releaseSecondPreview.countDown()
+            assertTrue(repository.secondPreviewFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    (viewModel.importPreview.value as? ImportPreviewState.Ready)
+                        ?.model
+                        ?.rows
+                        ?.singleOrNull()
+                        ?.entry
+                        ?.user == "second@example.test"
+                }
+            )
+
+            repository.releaseFirstPreview.countDown()
+            assertTrue(repository.firstPreviewFinished.await(2, TimeUnit.SECONDS))
+            executor.shutdown()
+            assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS))
+            assertEquals(
+                "second@example.test",
+                ((viewModel.importPreview.value as ImportPreviewState.Ready)
+                        .model
+                        .rows
+                        .single()
+                        .entry)
+                    ?.user,
+            )
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
     }
 
     @Test
@@ -1072,9 +1195,7 @@ class EntryListViewModelTest {
             error("download should not be called")
     }
 
-    private class DeferredPageRepository(
-        private val initialEntry: Entry,
-    ) : AccountRepository {
+    private class DeferredPageRepository(private val initialEntry: Entry) : AccountRepository {
         private var entries = listOf(initialEntry)
         private val pageCalls = AtomicInteger()
         val firstPageStarted = CountDownLatch(1)
@@ -1147,6 +1268,151 @@ class EntryListViewModelTest {
         override fun exportTo(uri: Uri, format: FileFormat) = Unit
 
         override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private class DeferredContinuationRepository(
+        private val initial: Entry,
+        private val stale: Entry,
+        private val fresh: Entry,
+    ) : AccountRepository {
+        val initialPageFinished = CountDownLatch(1)
+        val continuationStarted = CountDownLatch(1)
+        val releaseContinuation = CountDownLatch(1)
+        val continuationFinished = CountDownLatch(1)
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage =
+            when {
+                query.isEmpty() && offset == 0 -> {
+                    initialPageFinished.countDown()
+                    AccountPage(
+                        entries = listOf(initial),
+                        totalMatches = 2,
+                        offset = 0,
+                        hasNext = true,
+                    )
+                }
+                query.isEmpty() && offset == 1 -> {
+                    continuationStarted.countDown()
+                    releaseContinuation.await(2, TimeUnit.SECONDS)
+                    continuationFinished.countDown()
+                    AccountPage(
+                        entries = listOf(stale),
+                        totalMatches = 2,
+                        offset = 1,
+                        hasNext = false,
+                    )
+                }
+                query == "needle" ->
+                    AccountPage(
+                        entries = listOf(fresh),
+                        totalMatches = 1,
+                        offset = 0,
+                        hasNext = false,
+                    )
+                else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
+            }
+
+        override fun pinned(limit: Int): List<Entry> = emptyList()
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) = Unit
+
+        override fun delete(id: String) = Unit
+
+        override fun setPinned(id: String, pinned: Boolean) = Unit
+
+        override fun markUsed(id: String, timestamp: Long) = Unit
+
+        override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
+
+        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
+
+        @Suppress("DEPRECATION")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(emptyList(), 0)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private class DeferredImportRepository : AccountRepository {
+        val firstPreviewStarted = CountDownLatch(1)
+        val releaseFirstPreview = CountDownLatch(1)
+        val firstPreviewFinished = CountDownLatch(1)
+        val secondPreviewStarted = CountDownLatch(1)
+        val releaseSecondPreview = CountDownLatch(1)
+        val secondPreviewFinished = CountDownLatch(1)
+        private val previewCalls = AtomicInteger()
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage =
+            AccountPage(emptyList(), 0, offset, hasNext = false)
+
+        override fun pinned(limit: Int): List<Entry> = emptyList()
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) = Unit
+
+        override fun delete(id: String) = Unit
+
+        override fun setPinned(id: String, pinned: Boolean) = Unit
+
+        override fun markUsed(id: String, timestamp: Long) = Unit
+
+        override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
+
+        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
+
+        @Suppress("DEPRECATION")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
+            val call = previewCalls.incrementAndGet()
+            val (started, release, finished, user) =
+                if (call == 1) {
+                    Quadruple(
+                        firstPreviewStarted,
+                        releaseFirstPreview,
+                        firstPreviewFinished,
+                        "first@example.test",
+                    )
+                } else {
+                    Quadruple(
+                        secondPreviewStarted,
+                        releaseSecondPreview,
+                        secondPreviewFinished,
+                        "second@example.test",
+                    )
+                }
+            started.countDown()
+            release.await(2, TimeUnit.SECONDS)
+            finished.countDown()
+            return BackupImportPreview.fromEntries(
+                listOf(Entry(id = user, user = user, pass = "secret")),
+                currentCount = 0,
+            )
+        }
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+
+        private data class Quadruple(
+            val started: CountDownLatch,
+            val release: CountDownLatch,
+            val finished: CountDownLatch,
+            val user: String,
+        )
     }
 
     private fun eventually(timeoutMillis: Long, predicate: () -> Boolean): Boolean {

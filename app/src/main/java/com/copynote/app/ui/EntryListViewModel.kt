@@ -328,10 +328,12 @@ class EntryListViewModel(
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     private val requestGeneration = AtomicLong()
+    private val importGeneration = AtomicLong()
     private val mutationMutex = Mutex()
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
+    private var importPreviewJob: Job? = null
     private var updateCheckJob: Job? = null
 
     init {
@@ -553,22 +555,29 @@ class EntryListViewModel(
 
     fun prepareImport(uri: Uri, format: FileFormat, merge: Boolean) {
         recordDebug("import preview requested: format=$format merge=$merge")
+        val generation = importGeneration.incrementAndGet()
+        importPreviewJob?.cancel()
         _importPreview.value = ImportPreviewState.Loading
-        viewModelScope.launch(dispatcher) {
-            try {
-                val preview = accountRepository.previewImport(uri, format)
-                _importPreview.value =
-                    ImportPreviewState.Ready(ImportPreviewModel.from(preview, format, merge))
-                recordDebug("import preview ready")
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                val notice = storageNotice(error)
-                _importPreview.value = ImportPreviewState.Error(notice.text)
-                recordDebug("import preview failed", error)
-                setNotice(notice)
+        importPreviewJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    val preview = accountRepository.previewImport(uri, format)
+                    if (generation != importGeneration.get()) return@launch
+                    _importPreview.value =
+                        ImportPreviewState.Ready(ImportPreviewModel.from(preview, format, merge))
+                    recordDebug("import preview ready")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (generation != importGeneration.get()) return@launch
+                    val notice = storageNotice(error)
+                    _importPreview.value = ImportPreviewState.Error(notice.text)
+                    recordDebug("import preview failed", error)
+                    setNotice(notice)
+                } finally {
+                    if (generation == importGeneration.get()) importPreviewJob = null
+                }
             }
-        }
     }
 
     fun toggleImportRow(rowNumber: Int) {
@@ -623,6 +632,9 @@ class EntryListViewModel(
     }
 
     fun cancelImport() {
+        importGeneration.incrementAndGet()
+        importPreviewJob?.cancel()
+        importPreviewJob = null
         _importPreview.value = null
         recordDebug("import preview cancelled")
     }
