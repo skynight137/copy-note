@@ -80,6 +80,17 @@ git commit -m "fix(release): harden artifact publication checks"
 
 ### Task 3: Fail closed on mutable release infrastructure
 
+#### Progress: early secret validation slice
+
+- [x] Added a workflow preflight that checks every keystore and GPG input
+  before processing.
+- [x] Added non-printing base64 validation for keystore and GPG payloads,
+  fingerprint-format validation, and a non-empty decoded-keystore check.
+- [x] Added `.github/scripts/test-release-workflow.sh` to guard validation
+  ordering and coverage.
+- [ ] Pin third-party actions and setup artifacts, and pin remote skill
+  sources.
+
 **Files:**
 - Modify: `.github/workflows/release.yml`
 - Modify: `scripts/setup.sh`

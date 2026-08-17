@@ -35,6 +35,12 @@ Never commit credentials, signing keys, release tokens, or production-only
 URLs. Local release signing requires `app/keystore.jks`; debug builds do not
 require release credentials.
 
+The release workflow validates every keystore and GPG input before decoding or
+importing any secret-derived material. It checks both base64 payloads and the
+GPG fingerprint format without printing secret values, then verifies that the
+decoded keystore is non-empty. A missing or malformed release input fails the
+job before any release build or signing step begins.
+
 ## Configure release secrets
 
 Configure these values in the GitHub repository that owns the release
@@ -270,6 +276,7 @@ node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); con
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
 bash -n scripts/setup.sh .github/scripts/*.sh
+bash .github/scripts/test-release-workflow.sh
 bash .github/scripts/test-release-artifacts.sh
 ```
 
