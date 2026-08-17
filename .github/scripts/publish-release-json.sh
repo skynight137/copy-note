@@ -7,7 +7,15 @@ RELEASE_JSON="app-release.json"
 BRANCH="${GITHUB_REF_NAME:-$(git rev-parse --abbrev-ref HEAD)}"
 
 read_field() {
-  node -e "console.log(JSON.parse(require('fs').readFileSync('${RELEASE_JSON}', 'utf8'))['$1'] ?? '')"
+  node - "${RELEASE_JSON}" "$1" <<'NODE'
+const fs = require("fs");
+
+const [filePath, field] = process.argv.slice(2);
+const value = JSON.parse(fs.readFileSync(filePath, "utf8"))[field];
+if (value !== undefined && value !== null) {
+  process.stdout.write(`${value}\n`);
+}
+NODE
 }
 
 JSON_VERSION="$(read_field version)"

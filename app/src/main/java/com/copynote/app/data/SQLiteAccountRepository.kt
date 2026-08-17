@@ -7,6 +7,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import kotlin.text.Appendable
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 
@@ -22,6 +23,7 @@ private constructor(
     private val importReader: (Uri) -> java.io.Reader,
     private val exportWriter: (Uri) -> java.io.Writer,
 ) : AccountRepository {
+    private val matchCountCache = mutableMapOf<String, Int>()
 
     constructor(
         context: Context
@@ -59,13 +61,14 @@ private constructor(
         return withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
             val database = database.openWritableDatabase()
             database.ensureReady()
-            val total = this.database.countMatches(database, query)
-            val entries = this.database.queryPage(database, query, offset, limit)
+            val entriesWithLookahead = this.database.queryPage(database, query, offset, limit + 1)
+            val entries = entriesWithLookahead.take(limit)
+            val total = cachedMatchCount(database, query)
             AccountPage(
                 entries = entries,
                 totalMatches = total,
                 offset = offset,
-                hasNext = offset + entries.size < total,
+                hasNext = entriesWithLookahead.size > limit,
             )
         }
     }
@@ -105,6 +108,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
         }
     }
 
@@ -113,6 +117,7 @@ private constructor(
             val database = database.openWritableDatabase()
             database.ensureReady()
             database.delete("entries", "id = ?", arrayOf(id))
+            invalidateMatchCountCache()
         }
     }
 
@@ -140,6 +145,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
             count
         }
 
@@ -158,6 +164,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
             count
         }
 
@@ -176,7 +183,7 @@ private constructor(
                 )
             }
         return try {
-            val text = reader.use { it.readText() }
+            val text = reader.use { BackupImportLimits.readText(it) }
             when (format) {
                 FileFormat.YAML -> YamlCodec.decodeValidated(text).asSequence()
                 FileFormat.CSV -> CsvCodec.decodeValidated(text).asSequence()
@@ -196,7 +203,7 @@ private constructor(
         val preview =
             try {
                 val reader = importReader(uri)
-                val text = reader.use { it.readText() }
+                val text = reader.use { BackupImportLimits.readText(it) }
                 when (format) {
                     FileFormat.YAML -> YamlCodec.decodePreview(text)
                     FileFormat.CSV -> CsvCodec.decodePreview(text)
@@ -297,6 +304,17 @@ private constructor(
         }
     }
 
+    private fun cachedMatchCount(database: SQLiteDatabase, query: String): Int {
+        val key = query.trim().lowercase(Locale.ROOT)
+        return synchronized(matchCountCache) {
+            matchCountCache.getOrPut(key) { this.database.countMatches(database, query) }
+        }
+    }
+
+    private fun invalidateMatchCountCache() {
+        synchronized(matchCountCache) { matchCountCache.clear() }
+    }
+
     private fun <T> withStorage(
         operation: StorageOperation,
         reason: StorageFailureReason,
@@ -315,9 +333,9 @@ private constructor(
         database.ensureMigrated {
             try {
                 if (!legacyFile.exists()) {
-                    emptySequence()
+                    emptyList()
                 } else {
-                    YamlCodec.decode(legacyFile.bufferedReader(StandardCharsets.UTF_8))
+                    YamlCodec.decodeValidated(legacyFile.bufferedReader(StandardCharsets.UTF_8))
                 }
             } catch (error: EntryStorageException) {
                 throw error

@@ -97,9 +97,18 @@ internal fun backupImportNoticeText(error: BackupImportValidationException): Str
     return when (error.reason) {
         BackupImportValidationReason.EMPTY_BACKUP ->
             "The backup is empty. Choose a YAML or CSV backup containing accounts."
+        BackupImportValidationReason.DOCUMENT_TOO_LARGE ->
+            "The backup is too large. Choose a smaller backup file."
+        BackupImportValidationReason.TOO_MANY_ROWS ->
+            "The backup contains too many accounts. Split it into smaller backup files."
         BackupImportValidationReason.MISSING_REQUIRED_HEADER ->
             "The backup is missing required header$column. Expected CSV columns: " +
                 "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.BLANK_HEADER ->
+            "The backup contains a blank CSV header. Expected CSV columns: " +
+                "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.DUPLICATE_HEADER ->
+            "The backup contains duplicate CSV header$column. Each column may appear only once."
         BackupImportValidationReason.UNSUPPORTED_HEADER ->
             "The backup has unsupported header$column. Expected CSV columns: " +
                 "user, pass, pinned (optional), lastUsedAt (optional)."
@@ -319,10 +328,14 @@ class EntryListViewModel(
     val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
 
     private val requestGeneration = AtomicLong()
+    private val importGeneration = AtomicLong()
+    private val mutationSequence = AtomicLong()
     private val mutationMutex = Mutex()
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
+    private var importPreviewJob: Job? = null
+    private var updateCheckJob: Job? = null
 
     init {
         if (initialEntries != null) {
@@ -408,7 +421,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "save",
             action = { accountRepository.save(entry) },
-            onSuccess = { updateRows { rows -> rows + entry } },
         )
         return ValidationResult.Success
     }
@@ -424,10 +436,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "save",
             action = { accountRepository.save(updated) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-            },
         )
         return ValidationResult.Success
     }
@@ -438,10 +446,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "delete",
             action = { accountRepository.delete(id) },
-            onSuccess = {
-                updateRows { rows -> rows.filterNot { it.id == id } }
-                removePinnedEntry(id)
-            },
         )
     }
 
@@ -453,10 +457,6 @@ class EntryListViewModel(
         persistMutation(
             operation = "set pin",
             action = { accountRepository.setPinned(id, pinned) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-            },
         )
     }
 
@@ -477,11 +477,7 @@ class EntryListViewModel(
         persistMutation(
             operation = "mark used",
             action = { accountRepository.markUsed(id, now) },
-            onSuccess = {
-                updateRows { rows -> rows.map { if (it.id == id) updated else it } }
-                replacePinnedEntry(updated)
-                setNotice(StorageNotice("Copied"))
-            },
+            onSuccess = { setNotice(StorageNotice("Copied")) },
         )
     }
 
@@ -500,26 +496,31 @@ class EntryListViewModel(
             setUpdateFailure("Update checks are unavailable.")
             return
         }
+        if (updateCheckJob?.isActive == true) return
         _updateState.value = UpdateUiState.Checking
-        viewModelScope.launch(dispatcher) {
-            try {
-                when (val result = gateway.check()) {
-                    is UpdateResult.NoUpdate -> {
-                        _updateState.value = UpdateUiState.Idle
-                        setNotice(StorageNotice("You're up to date."))
+        updateCheckJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    when (val result = gateway.check()) {
+                        is UpdateResult.NoUpdate -> {
+                            _updateState.value = UpdateUiState.Idle
+                            setNotice(StorageNotice("You're up to date."))
+                        }
+                        is UpdateResult.UpdateAvailable -> {
+                            _updateState.value = UpdateUiState.Available(result.manifest)
+                        }
+                        is UpdateResult.MetadataFailure ->
+                            setUpdateFailure(result.message, result.kind)
+                        else -> setUpdateFailure("The update could not be checked.")
                     }
-                    is UpdateResult.UpdateAvailable -> {
-                        _updateState.value = UpdateUiState.Available(result.manifest)
-                    }
-                    is UpdateResult.MetadataFailure -> setUpdateFailure(result.message, result.kind)
-                    else -> setUpdateFailure("The update could not be checked.")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    setUpdateFailure("The update could not be checked.")
+                } finally {
+                    updateCheckJob = null
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                setUpdateFailure("The update could not be checked.")
             }
-        }
     }
 
     fun downloadUpdate() {
@@ -534,6 +535,9 @@ class EntryListViewModel(
                     }
                     is UpdateResult.DigestMismatch -> {
                         setUpdateFailure("The update failed its integrity check and was discarded.")
+                    }
+                    is UpdateResult.SignatureFailure -> {
+                        setUpdateFailure("The update signature could not be verified.")
                     }
                     is UpdateResult.DownloadFailure -> setUpdateFailure(result.message)
                     else -> setUpdateFailure("The update could not be downloaded.")
@@ -552,22 +556,29 @@ class EntryListViewModel(
 
     fun prepareImport(uri: Uri, format: FileFormat, merge: Boolean) {
         recordDebug("import preview requested: format=$format merge=$merge")
+        val generation = importGeneration.incrementAndGet()
+        importPreviewJob?.cancel()
         _importPreview.value = ImportPreviewState.Loading
-        viewModelScope.launch(dispatcher) {
-            try {
-                val preview = accountRepository.previewImport(uri, format)
-                _importPreview.value =
-                    ImportPreviewState.Ready(ImportPreviewModel.from(preview, format, merge))
-                recordDebug("import preview ready")
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                val notice = storageNotice(error)
-                _importPreview.value = ImportPreviewState.Error(notice.text)
-                recordDebug("import preview failed", error)
-                setNotice(notice)
+        importPreviewJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    val preview = accountRepository.previewImport(uri, format)
+                    if (generation != importGeneration.get()) return@launch
+                    _importPreview.value =
+                        ImportPreviewState.Ready(ImportPreviewModel.from(preview, format, merge))
+                    recordDebug("import preview ready")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (generation != importGeneration.get()) return@launch
+                    val notice = storageNotice(error)
+                    _importPreview.value = ImportPreviewState.Error(notice.text)
+                    recordDebug("import preview failed", error)
+                    setNotice(notice)
+                } finally {
+                    if (generation == importGeneration.get()) importPreviewJob = null
+                }
             }
-        }
     }
 
     fun toggleImportRow(rowNumber: Int) {
@@ -602,27 +613,13 @@ class EntryListViewModel(
 
     fun confirmImport() {
         val ready = _importPreview.value as? ImportPreviewState.Ready ?: return
-        val imported = ready.model.selectedEntries
-        if (imported.isEmpty() || (!ready.model.merge && !ready.model.replaceConfirmed)) return
-        val merge = ready.model.merge
+        val model = ready.model
+        if (model.selectedEntries.isEmpty() || (!model.merge && !model.replaceConfirmed)) return
         val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
         _importPreview.value = ImportPreviewState.Applying(ready.summary)
         viewModelScope.launch(dispatcher) {
             try {
-                val count = mutationMutex.withLock {
-                    if (merge) {
-                        accountRepository.appendAll(imported.asSequence())
-                    } else {
-                        accountRepository.replaceAll(imported.asSequence())
-                    }
-                }
-                requestGeneration.incrementAndGet()
-                _query.value = ""
-                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-                applyPage(refreshed)
-                if (legacyBeforeImport != null) {
-                    _entries.value = if (merge) legacyBeforeImport + imported else imported
-                }
+                val count = commitImport(model, legacyBeforeImport)
                 _importPreview.value = null
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
@@ -636,6 +633,9 @@ class EntryListViewModel(
     }
 
     fun cancelImport() {
+        importGeneration.incrementAndGet()
+        importPreviewJob?.cancel()
+        importPreviewJob = null
         _importPreview.value = null
         recordDebug("import preview cancelled")
     }
@@ -647,23 +647,14 @@ class EntryListViewModel(
         recordDebug("import requested: format=$format merge=$merge")
         viewModelScope.launch(dispatcher) {
             try {
-                val imported = accountRepository.importFrom(uri, format).toList()
+                val preview = accountRepository.previewImport(uri, format)
+                val model =
+                    ImportPreviewModel.from(preview, format, merge)
+                        .withReplaceConfirmation(confirmed = !merge)
+                val imported = model.selectedEntries
+                if (imported.isEmpty()) return@launch
                 val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
-                val count =
-                    if (merge) {
-                        accountRepository.appendAll(imported.asSequence())
-                    } else {
-                        accountRepository.replaceAll(imported.asSequence())
-                    }
-                requestGeneration.incrementAndGet()
-                _query.value = ""
-                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-                applyPage(refreshed)
-                if (merge && legacyBeforeImport != null) {
-                    _entries.value = legacyBeforeImport + imported
-                } else if (!merge && legacyBeforeImport != null) {
-                    _entries.value = imported
-                }
+                val count = commitImport(model, legacyBeforeImport)
                 recordDebug("import succeeded: $count entries")
                 setNotice(StorageNotice("Imported $count entries"))
             } catch (error: CancellationException) {
@@ -671,6 +662,44 @@ class EntryListViewModel(
             } catch (error: Exception) {
                 handleStorageFailure("import failed", error)
             }
+        }
+    }
+
+    private suspend fun commitImport(
+        model: ImportPreviewModel,
+        legacyBeforeImport: List<Entry>?,
+    ): Int {
+        val imported = model.selectedEntries.toList()
+        val mutationId = mutationSequence.incrementAndGet()
+        invalidatePageRequests()
+        try {
+            val count = mutationMutex.withLock {
+                if (model.merge) {
+                    accountRepository.appendAll(imported.asSequence())
+                } else {
+                    accountRepository.replaceAll(imported.asSequence())
+                }
+            }
+            if (mutationId == mutationSequence.get()) {
+                val refreshGeneration = invalidatePageRequests()
+                _query.value = ""
+                val refreshed = accountRepository.page("", 0, PAGE_SIZE)
+                if (refreshGeneration == requestGeneration.get()) {
+                    applyPage(refreshed)
+                }
+            }
+            if (legacyBeforeImport != null && mutationId == mutationSequence.get()) {
+                _entries.value = if (model.merge) legacyBeforeImport + imported else imported
+            }
+            return count
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (mutationId == mutationSequence.get()) {
+                val recoveryGeneration = invalidatePageRequests()
+                runCatching { reloadAfterMutation(recoveryGeneration) }
+            }
+            throw error
         }
     }
 
@@ -757,6 +786,12 @@ class EntryListViewModel(
 
     private fun preserveOpenedId(): String? = _page.value.openedId
 
+    private fun invalidatePageRequests(): Long {
+        val generation = requestGeneration.incrementAndGet()
+        pageJob?.cancel()
+        return generation
+    }
+
     private fun applyPage(
         result: AccountPage,
         openedId: String? = _page.value.openedId,
@@ -780,52 +815,54 @@ class EntryListViewModel(
         _pinnedEntries.value = accountRepository.pinned(PINNED_LIMIT)
     }
 
-    private fun updateRows(transform: (List<Entry>) -> List<Entry>) {
-        val previousRows = _page.value.rows
-        val rows = transform(previousRows)
-        _page.value = _page.value.copy(rows = rows, error = null)
-        _entries.value = rows
-        _pinnedEntries.value =
-            (_pinnedEntries.value.filterNot { entry ->
-                    (previousRows + rows).any { changed -> changed.id == entry.id }
-                } + rows.filter { it.pinned })
-                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
-    }
-
     private fun findEntry(id: String): Entry? =
         _page.value.rows.firstOrNull { it.id == id }
             ?: _pinnedEntries.value.firstOrNull { it.id == id }
 
-    private fun replacePinnedEntry(entry: Entry) {
-        _pinnedEntries.value =
-            (_pinnedEntries.value.filterNot { it.id == entry.id } +
-                    listOfNotNull(entry.takeIf { it.pinned }))
-                .sortedWith(compareBy<Entry> { it.user.lowercase() }.thenBy { it.id })
-    }
-
-    private fun removePinnedEntry(id: String) {
-        _pinnedEntries.value = _pinnedEntries.value.filterNot { it.id == id }
-    }
-
     private fun persistMutation(
         operation: String,
         action: () -> Unit,
-        onSuccess: () -> Unit,
+        onSuccess: () -> Unit = {},
     ) {
         recordDebug("$operation requested")
+        val mutationId = mutationSequence.incrementAndGet()
+        invalidatePageRequests()
         viewModelScope.launch(dispatcher) {
             try {
                 mutationMutex.withLock {
                     recordDebug("$operation started")
                     action()
-                    onSuccess()
+                    if (mutationId == mutationSequence.get()) {
+                        val refreshGeneration = invalidatePageRequests()
+                        reloadAfterMutation(refreshGeneration)
+                    }
+                    if (mutationId == mutationSequence.get()) {
+                        onSuccess()
+                    }
                     recordDebug("$operation succeeded")
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                handleStorageFailure("$operation failed", error)
+                if (mutationId == mutationSequence.get()) {
+                    val recoveryGeneration = invalidatePageRequests()
+                    if (!preserveLegacyEntriesSnapshot) {
+                        runCatching { reloadAfterMutation(recoveryGeneration) }
+                    }
+                    handleStorageFailure("$operation failed", error)
+                }
             }
+        }
+    }
+
+    private fun reloadAfterMutation(generation: Long) {
+        if (generation != requestGeneration.get()) return
+        val refreshed = accountRepository.page(_page.value.query, 0, PAGE_SIZE)
+        if (generation != requestGeneration.get()) return
+        applyPage(refreshed, openedId = null, openedIndex = null)
+        if (preserveLegacyEntriesSnapshot) {
+            val compatibilityLimit = maxOf(PAGE_SIZE, _entries.value.size + 1)
+            _entries.value = accountRepository.page("", 0, compatibilityLimit).entries
         }
     }
 

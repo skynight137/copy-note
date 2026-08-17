@@ -21,6 +21,43 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Validate release inputs
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEYSTORE_ENTRY_ALIAS: ${{ secrets.KEYSTORE_ENTRY_ALIAS }}
+          KEYSTORE_ENTRY_PASSWORD: ${{ secrets.KEYSTORE_ENTRY_PASSWORD }}
+          GPG_PRIVATE_KEY_B64: ${{ secrets.GPG_PRIVATE_KEY_B64 }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+          GPG_FINGERPRINT: ${{ secrets.GPG_FINGERPRINT }}
+        run: |
+          for name in \
+            KEYSTORE_B64 \
+            KEYSTORE_PASSWORD \
+            KEYSTORE_ENTRY_ALIAS \
+            KEYSTORE_ENTRY_PASSWORD \
+            GPG_PRIVATE_KEY_B64 \
+            GPG_PASSPHRASE \
+            GPG_FINGERPRINT; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::${name} is not configured"
+              exit 1
+            fi
+          done
+
+          if ! printf '%s' "${KEYSTORE_B64}" | base64 --decode >/dev/null; then
+            echo "::error::KEYSTORE_B64 is not valid base64"
+            exit 1
+          fi
+          if ! printf '%s' "${GPG_PRIVATE_KEY_B64}" | base64 --decode >/dev/null; then
+            echo "::error::GPG_PRIVATE_KEY_B64 is not valid base64"
+            exit 1
+          fi
+          if [[ ! "${GPG_FINGERPRINT}" =~ ^[A-Fa-f0-9]{40}$ ]]; then
+            echo "::error::GPG_FINGERPRINT must be a 40-character hexadecimal fingerprint"
+            exit 1
+          fi
+
       - name: Setup Java
         uses: actions/setup-java@v5
         with:
@@ -29,8 +66,14 @@ jobs:
           cache: gradle
 
       - name: Setup keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
-          echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/keystore.jks
+          printf '%s' "${KEYSTORE_B64}" | base64 --decode > app/keystore.jks
+          test -s app/keystore.jks || {
+            echo "::error::Decoded keystore is empty"
+            exit 1
+          }
 
       - name: Setup Node.js
         uses: actions/setup-node@v6
@@ -41,24 +84,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Validate release signing secrets
-        env:
-          GPG_PRIVATE_KEY_B64: ${{ secrets.GPG_PRIVATE_KEY_B64 }}
-          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-          GPG_FINGERPRINT: ${{ secrets.GPG_FINGERPRINT }}
+      - name: Verify release scripts
         run: |
-          test -n "${GPG_PRIVATE_KEY_B64}" || {
-            echo "::error::GPG_PRIVATE_KEY_B64 is not configured"
-            exit 1
-          }
-          test -n "${GPG_PASSPHRASE}" || {
-            echo "::error::GPG_PASSPHRASE is not configured"
-            exit 1
-          }
-          test -n "${GPG_FINGERPRINT}" || {
-            echo "::error::GPG_FINGERPRINT is not configured"
-            exit 1
-          }
+          bash -n .github/scripts/*.sh
+          bash .github/scripts/test-release-workflow.sh
+          bash .github/scripts/test-release-artifacts.sh
 
       - name: Import GPG key
         env:

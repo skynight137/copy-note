@@ -13,7 +13,7 @@ import java.util.Locale
 object CsvCodec {
 
     private val HEADER = listOf("user", "pass", "pinned", "lastUsedAt")
-    private val SUPPORTED_HEADERS = HEADER.map(String::lowercase).toSet()
+    private val SUPPORTED_HEADERS = HEADER.map { it.lowercase(Locale.ROOT) }.toSet()
 
     fun encode(entries: List<Entry>): String {
         return buildString { encode(entries.asSequence(), this) }
@@ -33,14 +33,17 @@ object CsvCodec {
         runCatching { decodePreview(text).entries }.getOrDefault(emptyList())
 
     fun decodeValidated(text: String): List<Entry> {
+        BackupImportLimits.validateDocument(text)
         val preview = decodePreview(text)
         preview.invalidRows.firstOrNull()?.let { row ->
-            throw BackupImportValidationException(row.issue!!.reason, row.issue)
+            val issue = row.issue ?: error("invalid CSV row is missing a validation issue")
+            throw BackupImportValidationException(issue.reason, issue)
         }
         return validateEntries(preview.entries)
     }
 
     fun decodePreview(text: String): BackupImportPreview {
+        BackupImportLimits.validateDocument(text)
         if (text.isBlank()) {
             throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
         }
@@ -58,6 +61,29 @@ object CsvCodec {
             )
         }
         val header = headerRow.fields.map { it.trim().lowercase(Locale.ROOT) }
+        val blankHeader = header.firstOrNull(String::isBlank)
+        if (blankHeader != null) {
+            throw BackupImportValidationException(
+                BackupImportValidationReason.BLANK_HEADER,
+                BackupImportIssue(
+                    rowNumber = headerRow.rowNumber,
+                    column = blankHeader,
+                    reason = BackupImportValidationReason.BLANK_HEADER,
+                ),
+            )
+        }
+        val duplicateHeader =
+            header.groupingBy { it }.eachCount().entries.firstOrNull { it.value > 1 }
+        if (duplicateHeader != null) {
+            throw BackupImportValidationException(
+                BackupImportValidationReason.DUPLICATE_HEADER,
+                BackupImportIssue(
+                    rowNumber = headerRow.rowNumber,
+                    column = duplicateHeader.key,
+                    reason = BackupImportValidationReason.DUPLICATE_HEADER,
+                ),
+            )
+        }
         if ("user" !in header || "pass" !in header) {
             val missingColumn = if ("user" !in header) "user" else "pass"
             throw BackupImportValidationException(
@@ -163,7 +189,8 @@ object CsvCodec {
         return BackupImportPreview.fromRows(rows, currentCount = 0)
     }
 
-    fun decode(reader: Reader): Sequence<Entry> = decode(reader.readText()).asSequence()
+    fun decode(reader: Reader): Sequence<Entry> =
+        decodeValidated(BackupImportLimits.readText(reader)).asSequence()
 
     /**
      * Minimal RFC 4180 state-machine parser: handles quoted fields with embedded commas/newlines
@@ -186,6 +213,20 @@ object CsvCodec {
         var rowNumber = 1
         val input = PushbackReader(reader.buffered(), 1)
         var value = input.read()
+
+        fun addRow(parsedRow: ParsedRow) {
+            if (rows.size >= BackupImportLimits.MAX_ROWS) {
+                throw BackupImportValidationException(
+                    BackupImportValidationReason.TOO_MANY_ROWS,
+                    BackupImportIssue(
+                        rowNumber = parsedRow.rowNumber,
+                        reason = BackupImportValidationReason.TOO_MANY_ROWS,
+                    ),
+                )
+            }
+            rows += parsedRow
+        }
+
         while (value >= 0) {
             val c = value.toChar()
             if (inQuotes) {
@@ -223,12 +264,13 @@ object CsvCodec {
                     '\n' -> {
                         row.add(field.toString())
                         field = StringBuilder()
-                        rows +=
+                        addRow(
                             ParsedRow(
                                 rowNumber = rowNumber,
                                 fields = row,
                                 malformed = malformed,
                             )
+                        )
                         row = mutableListOf()
                         lineNumber += 1
                         rowNumber = lineNumber
@@ -252,17 +294,18 @@ object CsvCodec {
         }
         if (inQuotes) {
             row.add(field.toString())
-            rows += ParsedRow(rowNumber = rowNumber, fields = row, malformed = true)
+            addRow(ParsedRow(rowNumber = rowNumber, fields = row, malformed = true))
             return rows
         }
         if (field.isNotEmpty() || row.isNotEmpty() || closedQuote) {
             row.add(field.toString())
-            rows +=
+            addRow(
                 ParsedRow(
                     rowNumber = rowNumber,
                     fields = row,
                     malformed = malformed,
                 )
+            )
         }
         return rows
     }

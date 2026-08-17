@@ -1,6 +1,7 @@
 package com.copynote.app.data
 
 import com.copynote.app.model.Entry
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -210,6 +211,96 @@ class CsvCodecTest {
 
         assertEquals(BackupImportValidationReason.MISSING_REQUIRED_HEADER, failure.reason)
         assertEquals("user", failure.issue?.column)
+    }
+
+    @Test
+    fun `rejects duplicate headers`() {
+        val failure =
+            runCatching {
+                    CsvCodec.decodeValidated(
+                        """
+                        user,pass,user
+                        alice@example.test,secret,alice@example.test
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.DUPLICATE_HEADER,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `rejects blank headers`() {
+        val failure =
+            runCatching {
+                    CsvCodec.decodeValidated(
+                        """
+                        user,,pass
+                        alice@example.test,ignored,secret
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.BLANK_HEADER,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `header matching is locale independent`() {
+        val previous = Locale.getDefault()
+        Locale.setDefault(Locale("tr", "TR"))
+        try {
+            val entries =
+                CsvCodec.decodeValidated(
+                    """
+                    USER,PASS
+                    alice@example.test,secret
+                    """
+                        .trimIndent()
+                )
+
+            assertEquals(listOf("alice@example.test"), entries.map { it.user })
+        } finally {
+            Locale.setDefault(previous)
+        }
+    }
+
+    @Test
+    fun `preview rejects a document over the byte ceiling`() {
+        val oversized =
+            "user,pass\nalice@example.test,${"a".repeat(BackupImportLimits.MAX_DOCUMENT_BYTES)}"
+
+        val failure = runCatching { CsvCodec.decodePreview(oversized) }.exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.DOCUMENT_TOO_LARGE,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `preview rejects a document over the row ceiling`() {
+        val oversized = buildString {
+            append("user,pass\n")
+            repeat(BackupImportLimits.MAX_ROWS + 1) { index ->
+                append("user-$index,secret\n")
+            }
+        }
+
+        val failure = runCatching { CsvCodec.decodePreview(oversized) }.exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.TOO_MANY_ROWS,
+            (failure as BackupImportValidationException).reason,
+        )
     }
 
     private fun withoutId(entry: Entry): Entry = entry.copy(id = "ignored")

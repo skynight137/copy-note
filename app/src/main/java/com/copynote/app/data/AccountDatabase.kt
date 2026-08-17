@@ -70,7 +70,7 @@ private constructor(
     fun openWritableDatabase(): SQLiteDatabase = writableDatabase
 
     @Synchronized
-    fun ensureMigrated(readLegacy: () -> Sequence<Entry>) {
+    fun ensureMigrated(readLegacy: () -> List<Entry>) {
         migrationLock.withLock {
             val database = openWritableDatabase()
             if (isMigrationComplete(database)) return@withLock

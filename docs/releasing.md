@@ -35,6 +35,12 @@ Never commit credentials, signing keys, release tokens, or production-only
 URLs. Local release signing requires `app/keystore.jks`; debug builds do not
 require release credentials.
 
+The release workflow validates every keystore and GPG input before decoding or
+importing any secret-derived material. It checks both base64 payloads and the
+GPG fingerprint format without printing secret values, then verifies that the
+decoded keystore is non-empty. A missing or malformed release input fails the
+job before any release build or signing step begins.
+
 ## Configure release secrets
 
 Configure these values in the GitHub repository that owns the release
@@ -195,7 +201,10 @@ unzip -lv app/build/outputs/apk/release/CopyNote-release.apk \
 Use Conventional Commits. `feat:` creates a minor release, `fix:` creates a
 patch release, and breaking-change markers create a major release. Docs,
 style, test, and chore commits do not create a release unless the release
-configuration explicitly says otherwise.
+configuration explicitly says otherwise. Keep the Conventional Commits preset
+on the 9.x line while `@semantic-release/release-notes-generator` remains at
+14.1.0, because that generator version is only compatible with the 9.x preset
+line used by this repository.
 
 Semantic-release:
 
@@ -205,6 +214,13 @@ Semantic-release:
 4. Builds and signs `CopyNote-<version>.apk`.
 5. Creates the matching Git tag and GitHub release.
 6. Publishes `app-release.json` with the release URLs.
+
+Release preparation fails closed unless the build output contains exactly one
+universal `CopyNote-release.apk`. The APK, detached signature, and release
+manifest are staged in temporary files; the final paths are replaced only after
+the digest, size, signature, and metadata checks succeed. A failed preparation
+restores the previous `app/gradle.properties` version and leaves the previous
+manifest untouched.
 
 Do not hand-edit the release version, push a `v*` tag manually, or rerun an
 old tag to validate a workflow change. A tag checks out the exact commit that
@@ -255,11 +271,13 @@ Run the repository-managed toolchain before opening a release pull request:
 ```bash
 source .bin/env.sh 2>/dev/null || true
 ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
-npm ci
+npm ci --include=dev
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
 bash -n scripts/setup.sh .github/scripts/*.sh
+bash .github/scripts/test-release-workflow.sh
+bash .github/scripts/test-release-artifacts.sh
 ```
 
 To validate release planning without publishing or changing the repository:
@@ -267,6 +285,11 @@ To validate release planning without publishing or changing the repository:
 ```bash
 npx semantic-release --dry-run --no-ci
 ```
+
+The full dry-run path still requires the CI-provided GitHub authentication
+available in the release workflow. Locally, the generator probe can verify
+changelog rendering and release-note output without publishing anything or
+depending on authenticated release access.
 
 For a real signed preparation test, configure the release secrets in the
 environment, source `.bin/env.sh`, and run:

@@ -23,6 +23,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   can continue to the next account. The panel stays at the top of the screen
   and marks the account most recently used.
 - Import YAML or CSV files with replace or merge behavior.
+- Validate backup previews and reject malformed, empty, or oversized input
+  instead of silently treating it as an empty import.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
   **Export app log** action.
