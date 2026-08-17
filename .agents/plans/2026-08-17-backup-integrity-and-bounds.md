@@ -1,0 +1,108 @@
+---
+id: 2026-08-17-backup-integrity-and-bounds
+name: Backup integrity and bounded import contract
+kind: plan
+status: planned
+implementation_status: planned
+---
+
+# Backup Integrity and Bounded Import Contract Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Prevent malformed or oversized YAML/CSV backups from becoming partial permanent data or exhausting app memory.
+
+**Architecture:** Make codec parsing return explicit validated outcomes instead of silently converting failures to empty lists. Enforce byte and row ceilings at the document boundary, make legacy migration use strict decoding, and apply the same import result at preview and commit. Keep bulk writes transactional and preserve recovery material until verification succeeds.
+
+**Tech Stack:** Kotlin, Kotlin serialization/YAML/CSV codecs already in the repository, SQLCipher SQLite repository, JUnit 4.
+
+**Spec:** `replit.md` sections 1-3 and `.agents/plans/2026-08-16-full-code-review-axes-07-data-integrity-concurrency.md`.
+
+## Global Constraints
+
+- Required fields remain `user` and `pass`; malformed input is not equivalent to empty input.
+- Existing valid YAML/CSV round trips and preview behavior must remain compatible.
+- Do not introduce a second codec or parser architecture.
+- Keep import writes inside one repository transaction.
+- All new Kotlin files must end with a terminal newline and pass Spotless.
+
+---
+
+### Task 1: Lock down malformed and oversized input behavior
+
+**Files:**
+- Modify: `app/src/main/java/com/copynote/app/data/YamlCodec.kt`
+- Modify: `app/src/main/java/com/copynote/app/data/CsvCodec.kt`
+- Modify: `app/src/main/java/com/copynote/app/data/BackupImportPreview.kt`
+- Test: `app/src/test/java/com/copynote/app/data/YamlCodecTest.kt`
+- Test: `app/src/test/java/com/copynote/app/data/CsvCodecTest.kt`
+
+**Interfaces:**
+- Produces one explicit parse result that distinguishes valid rows, validation failures, empty documents, and limit failures.
+- Keeps existing public encode/decode behavior only where callers already require it; callers that need error fidelity must use the explicit result.
+
+- [ ] **Step 1: Write failing tests** for truncated legacy YAML, invalid required fields, a document over the byte ceiling, a document over the row ceiling, Turkish locale CSV parsing, duplicate headers, and blank headers.
+- [ ] **Step 2: Run the focused codec tests** and confirm the new cases fail against the current permissive behavior.
+- [ ] **Step 3: Implement strict canonicalization and limits** using `Locale.ROOT`, nonblank unique headers, explicit required-column checks, and bounded reader consumption. Remove parser-path `!!` assumptions by constructing entries only after validated fields exist.
+- [ ] **Step 4: Run the focused codec tests** and confirm valid round trips plus all new rejection cases pass.
+- [ ] **Step 5: Commit**:
+
+```bash
+git add app/src/main/java/com/copynote/app/data/YamlCodec.kt app/src/main/java/com/copynote/app/data/CsvCodec.kt app/src/main/java/com/copynote/app/data/BackupImportPreview.kt app/src/test/java/com/copynote/app/data/YamlCodecTest.kt app/src/test/java/com/copynote/app/data/CsvCodecTest.kt
+git commit -m "fix(backup): reject malformed and oversized imports"
+```
+
+### Task 2: Make legacy migration strict and retryable
+
+**Files:**
+- Modify: `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
+- Modify: `app/src/main/java/com/copynote/app/data/YamlCodec.kt`
+- Test: `app/src/test/java/com/copynote/app/data/AccountDatabaseTest.kt`
+
+**Interfaces:**
+- Consumes the strict parse result from Task 1.
+- Produces a migration path that writes the completion marker only after all rows and post-write verification succeed.
+
+- [ ] **Step 1: Write failing migration tests** for malformed/truncated YAML, missing required fields, a failed write followed by retry, and successful migration retaining the recovery source until verification.
+- [ ] **Step 2: Run the focused migration tests** and confirm the current code marks bad input migrated or cannot retry.
+- [ ] **Step 3: Change migration orchestration** to reject invalid input before the marker is committed, preserve the source/recovery copy through verification, and retain the existing migration lock.
+- [ ] **Step 4: Run migration and codec tests** together to prove strict parsing does not break valid legacy data.
+- [ ] **Step 5: Commit**:
+
+```bash
+git add app/src/main/java/com/copynote/app/data/AccountDatabase.kt app/src/main/java/com/copynote/app/data/YamlCodec.kt app/src/test/java/com/copynote/app/data/AccountDatabaseTest.kt
+git commit -m "fix(storage): make legacy backup migration retryable"
+```
+
+### Task 3: Reconcile preview and commit with one validated import result
+
+**Files:**
+- Modify: `app/src/main/java/com/copynote/app/data/AccountRepository.kt`
+- Modify: `app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt`
+- Modify: `app/src/main/java/com/copynote/app/data/EntryStore.kt`
+- Modify: `app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt`
+- Test: `app/src/test/java/com/copynote/app/data/AccountRepositoryTest.kt`
+- Test: `app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt`
+
+**Interfaces:**
+- Preview produces an immutable validated import snapshot with selected rows and explicit duplicate policy.
+- Confirm consumes that snapshot and returns an explicit append/replace result; it must not reparse into a second list or silently apply a different duplicate rule.
+
+- [ ] **Step 1: Write failing tests** for preview/confirm reuse, duplicate policy at commit time, preserved IDs, malformed-versus-empty error mapping, and direct import serialization with another mutation.
+- [ ] **Step 2: Run the focused repository/ViewModel tests** and confirm the current contract allows divergence or bypasses the mutation coordinator.
+- [ ] **Step 3: Implement the typed import contract** and route every repository write, including direct import, through the existing mutation coordinator.
+- [ ] **Step 4: Run focused tests, then the global verification gate** from the roadmap.
+- [ ] **Step 5: Commit**:
+
+```bash
+git add app/src/main/java/com/copynote/app/data/AccountRepository.kt app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt app/src/main/java/com/copynote/app/data/EntryStore.kt app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/test/java/com/copynote/app/data/AccountRepositoryTest.kt app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt
+git commit -m "refactor(backup): unify validated import commits"
+```
+
+## Deferred follow-ons
+
+- Stream database import/export end-to-end if the current reader contract cannot keep memory bounded.
+- Add a single-row affected-count result contract for `delete`, `setPinned`, and `markUsed`.
+- Add an atomic SAF export strategy where the selected document provider supports replacement.
+
+FILE_WRITTEN: .agents/plans/2026-08-17-backup-integrity-and-bounds.md
