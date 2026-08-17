@@ -2,7 +2,7 @@
 id: 2026-08-17-backup-integrity-and-bounds
 name: Backup integrity and bounded import contract
 kind: plan
-status: planned
+status: done
 implementation_status: partial
 ---
 

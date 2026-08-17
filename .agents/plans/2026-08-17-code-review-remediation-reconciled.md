@@ -2,7 +2,7 @@
 id: 2026-08-17-code-review-remediation-reconciled
 name: Reconciled code-review remediation roadmap
 kind: plan
-status: planned
+status: done
 implementation_status: partial
 ---
 

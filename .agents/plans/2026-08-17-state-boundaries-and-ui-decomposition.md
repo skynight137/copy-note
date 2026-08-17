@@ -2,7 +2,7 @@
 id: 2026-08-17-state-boundaries-and-ui-decomposition
 name: Race-safe state boundaries and UI decomposition
 kind: plan
-status: planned
+status: done
 implementation_status: partial
 ---
 
