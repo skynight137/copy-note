@@ -4,3 +4,4 @@
 - [Gradle verification resource pressure](gradle-verification-resource-pressure.md) — retry combined Android gates with one worker and a bounded heap when the daemon disappears without a task failure.
 - [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow targets and documented compatibility commands synchronized.
 - [Review plan status semantics](review-plan-status-semantics.md) — `status: done` closes a report artifact; implementation progress requires source and git evidence.
+- [Backup import contract](backup-import-contract.md) — malformed and oversized plaintext backups must fail closed and preview/confirm must share one validated snapshot.

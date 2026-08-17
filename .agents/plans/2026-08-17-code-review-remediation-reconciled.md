@@ -32,10 +32,19 @@ implementation_status: planned
 
 ## Current reconciliation
 
-- Checkout: clean `dev` branch at `240c2e6`, matching `origin/dev`.
-- Existing eight remediation batches from the prior review are present in history, including origin centralization, signing-secret preflight, validated import reuse, continuous prefetch, mutation reconciliation, migration locking, and Compose smoke coverage.
-- Remaining confirmed review risks are listed in the three focused plans below. The largest newly confirmed data risk is permissive legacy YAML migration; the largest trust risk is that the detached APK signature is published but not verified by the updater.
-- No application source, build configuration, release metadata, documentation, or memory was changed during this review pass.
+- The current checkout is the shared `dev` branch and includes the eight
+  previously reconciled remediation batches plus the latest backup codec and
+  preview-hardening batch.
+- The backup batch is **partial**: strict YAML/CSV validation, typed preview
+  issues, document/row ceilings, locale-independent headers, and retained
+  interactive preview rows are implemented; legacy migration retryability and
+  the deprecated direct-import path remain open.
+- The updater/release supply-chain and UI/state-boundary focused plans remain
+  planned work unless their source, git history, and fresh verification show
+  otherwise.
+- The setup bootstrap reference set remains `scripts/setup.sh`; its skill
+  repository list must remain a valid Bash array so the configured `Setup
+  Project` workflow can execute.
 
 ## Execution order and dependencies
 

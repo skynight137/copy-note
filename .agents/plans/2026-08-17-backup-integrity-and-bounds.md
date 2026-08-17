@@ -3,7 +3,7 @@ id: 2026-08-17-backup-integrity-and-bounds
 name: Backup integrity and bounded import contract
 kind: plan
 status: planned
-implementation_status: planned
+implementation_status: partial
 ---
 
 # Backup Integrity and Bounded Import Contract Implementation Plan
@@ -28,6 +28,27 @@ implementation_status: planned
 
 ---
 
+## Current reconciliation
+
+The current source tree contains the first backup-hardening batch and part of
+the preview/commit contract:
+
+- **Task 1 — implemented:** YAML and CSV preview parsing now returns typed
+  validation issues, distinguishes empty input from malformed input, enforces
+  the 10 MiB document and 100,000-row ceilings, validates required fields and
+  headers, and uses `Locale.ROOT` for CSV header matching. Focused codec tests
+  cover the rejection and compatibility cases.
+- **Task 2 — not started:** legacy migration still needs strict retryable
+  orchestration and post-verification recovery handling.
+- **Task 3 — partial:** interactive confirmation uses the retained validated
+  preview selection, but the deprecated direct-import path and legacy
+  compatibility shim still reparse or adapt independently.
+
+Implementation status is based on the current source and fresh verification,
+not on this plan artifact's `status` field.
+
+---
+
 ### Task 1: Lock down malformed and oversized input behavior
 
 **Files:**
@@ -41,11 +62,11 @@ implementation_status: planned
 - Produces one explicit parse result that distinguishes valid rows, validation failures, empty documents, and limit failures.
 - Keeps existing public encode/decode behavior only where callers already require it; callers that need error fidelity must use the explicit result.
 
-- [ ] **Step 1: Write failing tests** for truncated legacy YAML, invalid required fields, a document over the byte ceiling, a document over the row ceiling, Turkish locale CSV parsing, duplicate headers, and blank headers.
-- [ ] **Step 2: Run the focused codec tests** and confirm the new cases fail against the current permissive behavior.
-- [ ] **Step 3: Implement strict canonicalization and limits** using `Locale.ROOT`, nonblank unique headers, explicit required-column checks, and bounded reader consumption. Remove parser-path `!!` assumptions by constructing entries only after validated fields exist.
-- [ ] **Step 4: Run the focused codec tests** and confirm valid round trips plus all new rejection cases pass.
-- [ ] **Step 5: Commit**:
+- [x] **Step 1: Write failing tests** for truncated legacy YAML, invalid required fields, a document over the byte ceiling, a document over the row ceiling, Turkish locale CSV parsing, duplicate headers, and blank headers.
+- [x] **Step 2: Run the focused codec tests** and confirm the new cases fail against the current permissive behavior.
+- [x] **Step 3: Implement strict canonicalization and limits** using `Locale.ROOT`, nonblank unique headers, explicit required-column checks, and bounded reader consumption. Remove parser-path `!!` assumptions by constructing entries only after validated fields exist.
+- [x] **Step 4: Run the focused codec tests** and confirm valid round trips plus all new rejection cases pass.
+- [x] **Step 5: Commit**:
 
 ```bash
 git add app/src/main/java/com/copynote/app/data/YamlCodec.kt app/src/main/java/com/copynote/app/data/CsvCodec.kt app/src/main/java/com/copynote/app/data/BackupImportPreview.kt app/src/test/java/com/copynote/app/data/YamlCodecTest.kt app/src/test/java/com/copynote/app/data/CsvCodecTest.kt
