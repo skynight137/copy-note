@@ -33,6 +33,7 @@ dependencies {
     implementation(libs.compose.material.icons.extended)
 
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.bcpg)
     implementation(libs.sqlite)
 }
 
@@ -65,6 +66,20 @@ android {
             "String",
             "RELEASE_MANIFEST_URL",
             "\"${releaseManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        val releaseSigningPublicKey =
+            providers.gradleProperty("releaseSigningPublicKeyB64").orElse("").get().trim()
+        val releaseSigningKeyFingerprint =
+            providers.gradleProperty("releaseSigningKeyFingerprint").orElse("").get().trim()
+        buildConfigField(
+            "String",
+            "RELEASE_SIGNING_PUBLIC_KEY_B64",
+            "\"${releaseSigningPublicKey.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
+        buildConfigField(
+            "String",
+            "RELEASE_SIGNING_KEY_FINGERPRINT",
+            "\"${releaseSigningKeyFingerprint.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
     }
 

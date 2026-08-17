@@ -9,6 +9,7 @@ kotlin = "2.4.10"
 ktx = "1.19.0"
 serialization = "1.11.0"
 json = "20240303"
+bcpg = "1.80"
 sqlite = "2.6.2"
 splash-screen = "1.2.0"
 sqlcipher = "4.17.0"
@@ -35,6 +36,7 @@ compose-ui-test-manifest = { group = "androidx.compose.ui", name = "ui-test-mani
 
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "serialization" }
 json = { group = "org.json", name = "json", version.ref = "json" }
+bcpg = { group = "org.bouncycastle", name = "bcpg-jdk18on", version.ref = "bcpg" }
 sqlite = { group = "androidx.sqlite", name = "sqlite", version.ref = "sqlite" }
 
 [plugins]

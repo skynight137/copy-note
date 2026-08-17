@@ -242,6 +242,8 @@ class UpdateCheckerTest {
                 description = "Update",
                 downloadUrl = "https://example.test/update.apk",
                 sha256 = "0".repeat(64),
+                signatureDownloadUrl = SIGNATURE_URL,
+                signatureKeyFingerprint = TEST_FINGERPRINT,
             )
         val checker =
             checker(
@@ -265,6 +267,8 @@ class UpdateCheckerTest {
                 description = "Update",
                 downloadUrl = "https://example.test/update.apk",
                 sha256 = digest,
+                signatureDownloadUrl = SIGNATURE_URL,
+                signatureKeyFingerprint = TEST_FINGERPRINT,
             )
         val checker =
             checker(
@@ -278,6 +282,96 @@ class UpdateCheckerTest {
         val verified = (result as UpdateResult.VerifiedUpdate).apk
         assertEquals(payload, verified.readText())
         assertEquals(payload.length.toLong(), verified.length())
+    }
+
+    @Test
+    fun `missing detached signature is rejected after a matching digest`() {
+        val payload = "verified apk"
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = sha256(payload.toByteArray()),
+                signatureDownloadUrl = null,
+                signatureKeyFingerprint = null,
+            )
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertFalse(result is UpdateResult.VerifiedUpdate)
+        assertTrue(result is UpdateResult.SignatureFailure)
+        assertFalse(temporaryFolder.root.walk().any { it.extension == "apk" })
+    }
+
+    @Test
+    fun `invalid detached signature is rejected after a matching digest`() {
+        val payload = "verified apk"
+        val manifest =
+            signedManifest(payload)
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses =
+                    mapOf(
+                        "https://example.test/update.apk" to payload.toByteArray(),
+                        SIGNATURE_URL to "invalid signature".toByteArray(),
+                    ),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.SignatureFailure)
+        assertFalse(temporaryFolder.root.walk().any { it.extension == "apk" })
+    }
+
+    @Test
+    fun `cross-origin detached signature is rejected`() {
+        val payload = "verified apk"
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://example.test/update.apk",
+                sha256 = sha256(payload.toByteArray()),
+                signatureDownloadUrl = "https://cdn.example.test/update.apk.asc",
+                signatureKeyFingerprint = TEST_FINGERPRINT,
+            )
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses = mapOf("https://example.test/update.apk" to payload.toByteArray()),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.SignatureFailure)
+        assertFalse(checker.transport.openedUrls.contains(manifest.signatureDownloadUrl))
+    }
+
+    @Test
+    fun `signature mismatch is rejected even when digest matches`() {
+        val payload = "verified apk"
+        val manifest = signedManifest(payload)
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                responses =
+                    mapOf(
+                        "https://example.test/update.apk" to payload.toByteArray(),
+                        SIGNATURE_URL to "mismatched signature".toByteArray(),
+                    ),
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.SignatureFailure)
+        assertFalse(temporaryFolder.root.walk().any { it.extension == "apk" })
     }
 
     @Test
@@ -424,6 +518,16 @@ class UpdateCheckerTest {
         """
             .trimIndent()
 
+    private fun signedManifest(payload: String): ReleaseManifest =
+        ReleaseManifest(
+            version = "1.1.0",
+            description = "Update",
+            downloadUrl = "https://example.test/update.apk",
+            sha256 = sha256(payload.toByteArray()),
+            signatureDownloadUrl = SIGNATURE_URL,
+            signatureKeyFingerprint = TEST_FINGERPRINT,
+        )
+
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
@@ -440,9 +544,11 @@ class UpdateCheckerTest {
     private class RecordingTransport(private val responses: Map<String, ByteArray>) :
         UpdateTransport {
         var opened = false
+        val openedUrls = mutableListOf<String>()
 
         override fun open(url: String, allowedOrigin: UpdateOrigin?): InputStream {
             opened = true
+            openedUrls += url
             return ByteArrayInputStream(responses[url] ?: error("no response for $url"))
         }
     }
@@ -469,5 +575,7 @@ class UpdateCheckerTest {
 
     companion object {
         private const val MANIFEST_URL = "https://example.test/app-release.json"
+        private const val SIGNATURE_URL = "https://example.test/update.apk.asc"
+        private const val TEST_FINGERPRINT = "A".repeat(40)
     }
 }

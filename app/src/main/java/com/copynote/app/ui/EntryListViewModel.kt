@@ -544,6 +544,9 @@ class EntryListViewModel(
                     is UpdateResult.DigestMismatch -> {
                         setUpdateFailure("The update failed its integrity check and was discarded.")
                     }
+                    is UpdateResult.SignatureFailure -> {
+                        setUpdateFailure("The update signature could not be verified.")
+                    }
                     is UpdateResult.DownloadFailure -> setUpdateFailure(result.message)
                     else -> setUpdateFailure("The update could not be downloaded.")
                 }

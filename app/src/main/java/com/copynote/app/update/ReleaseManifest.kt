@@ -9,6 +9,7 @@ data class ReleaseManifest(
     val sha256: String,
     val sizeBytes: Long? = null,
     val signatureDownloadUrl: String? = null,
+    val signatureKeyFingerprint: String? = null,
 ) {
     companion object {
         fun parse(json: String): ReleaseManifest {
@@ -25,6 +26,11 @@ data class ReleaseManifest(
                 }
             val signatureDownloadUrl =
                 objectJson.optString("signature_download_url", "").trim().ifEmpty { null }
+            val signatureKeyFingerprint =
+                objectJson
+                    .optString("signature_key_fingerprint", "")
+                    .trim()
+                    .ifEmpty { null }
 
             require(SEMANTIC_VERSION.matches(version)) { "invalid release version" }
             require(downloadUrl.isHttpsUrl()) { "release download must use HTTPS" }
@@ -32,6 +38,17 @@ data class ReleaseManifest(
             if (signatureDownloadUrl != null) {
                 require(signatureDownloadUrl.isHttpsUrl()) {
                     "release signature must use HTTPS"
+                }
+                require(!signatureKeyFingerprint.isNullOrBlank()) {
+                    "release signature fingerprint must not be blank"
+                }
+            }
+            require(signatureDownloadUrl != null || signatureKeyFingerprint == null) {
+                "release signature metadata must be complete"
+            }
+            if (signatureKeyFingerprint != null) {
+                require(GPG_FINGERPRINT.matches(signatureKeyFingerprint)) {
+                    "invalid release signature fingerprint"
                 }
             }
 
@@ -42,6 +59,7 @@ data class ReleaseManifest(
                 sha256 = sha256,
                 sizeBytes = sizeBytes,
                 signatureDownloadUrl = signatureDownloadUrl,
+                signatureKeyFingerprint = signatureKeyFingerprint?.uppercase(),
             )
         }
     }
@@ -53,5 +71,7 @@ internal val SEMANTIC_VERSION =
     )
 
 internal val LOWERCASE_SHA256 = Regex("^[0-9a-f]{64}$")
+
+internal val GPG_FINGERPRINT = Regex("^[A-Fa-f0-9]{40}$")
 
 internal fun String.isHttpsUrl(): Boolean = startsWith("https://") && length > "https://".length
