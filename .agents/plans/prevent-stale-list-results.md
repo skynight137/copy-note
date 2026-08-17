@@ -1,0 +1,43 @@
+# Prevent stale list results
+
+## What & Why
+
+Keep the visible account list consistent with persisted storage when users edit, import, search, prefetch, or request updates quickly. The repository already has generation guards and mutation serialization, but the remaining race cases and duplicate update work are not yet covered or complete.
+
+## Done looks like
+
+- Page results from before a save or import cannot overwrite newer visible state.
+- Search and prefetch requests cannot apply stale results after a newer query.
+- Failed mutations restore or reload state so the UI does not remain ahead of storage.
+- Duplicate update checks share one active request.
+- Page continuation avoids an exact match count on every page while preserving `hasNext`, ordering, and bounded rendering.
+- Compose/ViewModel responsibilities are separated without changing the user flow.
+- JVM, Android compilation, lint, debug assembly, and diff checks pass.
+
+## Out of scope
+
+- Changing the backup format or import validation rules already reconciled in the backup plan.
+- Adding cloud sync, remote storage, or new authentication.
+- Rewriting historical review artifacts.
+- Running device-only migration tests without an available Android device or emulator.
+
+## Steps
+
+1. Add deterministic tests for page-vs-mutation, search-vs-prefetch, cancellation, failed writes, and duplicate update requests using controlled dispatchers and deferred repository results.
+2. Complete the ViewModel state-transition policy so every applied read is generation-checked and every write refreshes or restores state after failure.
+3. Coalesce duplicate update requests into one active job and preserve sanitized failure reporting.
+4. Replace exact-count-on-every-page behavior with bounded lookahead or an explicit cached-count policy, preserving the existing page result contract and ordering.
+5. Extend Compose smoke coverage for list rendering, pinned actions, import preview, update errors, password reveal clearing, and accessibility labels.
+6. Extract focused screen components and move compatibility adaptation behind a single data adapter without changing public ViewModel intents.
+7. Run the repository verification gate, inspect the diff, and commit each independently testable slice with a focused Conventional Commit.
+
+## Relevant files
+
+- `.agents/plans/2026-08-17-state-boundaries-and-ui-decomposition.md`
+- `app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt`
+- `app/src/main/java/com/copynote/app/ui/EntryListScreen.kt`
+- `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`
+- `app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt`
+- `app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt`
+- `app/src/test/java/com/copynote/app/data/AccountRepositoryTest.kt`
+- `app/src/androidTest/java/com/copynote/app/ui/EntryListScreenTest.kt`
