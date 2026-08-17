@@ -176,7 +176,7 @@ private constructor(
                 )
             }
         return try {
-            val text = reader.use { it.readText() }
+            val text = reader.use { BackupImportLimits.readText(it) }
             when (format) {
                 FileFormat.YAML -> YamlCodec.decodeValidated(text).asSequence()
                 FileFormat.CSV -> CsvCodec.decodeValidated(text).asSequence()
@@ -196,7 +196,7 @@ private constructor(
         val preview =
             try {
                 val reader = importReader(uri)
-                val text = reader.use { it.readText() }
+                val text = reader.use { BackupImportLimits.readText(it) }
                 when (format) {
                     FileFormat.YAML -> YamlCodec.decodePreview(text)
                     FileFormat.CSV -> CsvCodec.decodePreview(text)

@@ -2,11 +2,17 @@ package com.copynote.app.data
 
 import com.copynote.app.model.Entry
 import java.io.IOException
+import java.io.Reader
+import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 enum class BackupImportValidationReason {
     EMPTY_BACKUP,
+    DOCUMENT_TOO_LARGE,
+    TOO_MANY_ROWS,
     MISSING_REQUIRED_HEADER,
+    BLANK_HEADER,
+    DUPLICATE_HEADER,
     MALFORMED_ROW,
     BLANK_REQUIRED_FIELD,
     UNSUPPORTED_HEADER,
@@ -22,6 +28,35 @@ class BackupImportValidationException(
     val reason: BackupImportValidationReason,
     val issue: BackupImportIssue? = null,
 ) : IOException("Backup import validation failed")
+
+internal object BackupImportLimits {
+    const val MAX_DOCUMENT_BYTES = 10 * 1024 * 1024
+    const val MAX_ROWS = 100_000
+
+    fun validateDocument(text: String) {
+        if (text.toByteArray(StandardCharsets.UTF_8).size > MAX_DOCUMENT_BYTES) {
+            throw BackupImportValidationException(BackupImportValidationReason.DOCUMENT_TOO_LARGE)
+        }
+    }
+
+    fun readText(reader: Reader): String {
+        val text = buildString {
+            val buffer = CharArray(8192)
+            while (true) {
+                val count = reader.read(buffer)
+                if (count < 0) break
+                append(buffer, 0, count)
+                if (length > MAX_DOCUMENT_BYTES) {
+                    throw BackupImportValidationException(
+                        BackupImportValidationReason.DOCUMENT_TOO_LARGE
+                    )
+                }
+            }
+        }
+        validateDocument(text)
+        return text
+    }
+}
 
 data class BackupImportRow(
     val rowNumber: Int,

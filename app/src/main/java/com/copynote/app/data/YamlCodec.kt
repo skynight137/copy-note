@@ -33,14 +33,17 @@ object YamlCodec {
         runCatching { decodePreview(text).entries }.getOrDefault(emptyList())
 
     fun decodeValidated(text: String): List<Entry> {
+        BackupImportLimits.validateDocument(text)
         val preview = decodePreview(text)
         preview.invalidRows.firstOrNull()?.let { row ->
-            throw BackupImportValidationException(row.issue!!.reason, row.issue)
+            val issue = row.issue ?: error("invalid YAML row is missing a validation issue")
+            throw BackupImportValidationException(issue.reason, issue)
         }
         return validateEntries(preview.entries)
     }
 
     fun decodePreview(text: String): BackupImportPreview {
+        BackupImportLimits.validateDocument(text)
         if (text.isBlank()) {
             throw BackupImportValidationException(BackupImportValidationReason.EMPTY_BACKUP)
         }
@@ -50,6 +53,9 @@ object YamlCodec {
         }
         if (itemStarts.isEmpty()) {
             throw BackupImportValidationException(BackupImportValidationReason.MALFORMED_ROW)
+        }
+        if (itemStarts.size > BackupImportLimits.MAX_ROWS) {
+            throw BackupImportValidationException(BackupImportValidationReason.TOO_MANY_ROWS)
         }
         val rows = itemStarts.mapIndexed { itemIndex, startIndex ->
             val endIndex = itemStarts.getOrNull(itemIndex + 1) ?: lines.size
@@ -117,9 +123,11 @@ object YamlCodec {
                 rowNumber = startIndex + 1,
                 entry =
                     if (issue == null) {
+                        val validUser = user ?: error("validated YAML row is missing user")
+                        val validPass = pass ?: error("validated YAML row is missing pass")
                         Entry(
-                            user = user!!,
-                            pass = pass!!,
+                            user = validUser,
+                            pass = validPass,
                             pinned = pinned,
                             lastUsedAt = lastUsedAt,
                         )
@@ -133,58 +141,8 @@ object YamlCodec {
     }
 
     fun decode(reader: Reader): Sequence<Entry> = sequence {
-        reader.buffered().use { buffered ->
-            var user = ""
-            var pass = ""
-            var pinned = false
-            var lastUsedAt: Long? = null
-            var inItem = false
-
-            fun reset() {
-                user = ""
-                pass = ""
-                pinned = false
-                lastUsedAt = null
-                inItem = true
-            }
-
-            fun applyField(fieldLine: String) {
-                val idx = fieldLine.indexOf(':')
-                if (idx <= 0) return
-                val key = fieldLine.substring(0, idx).trim()
-                val value = fieldLine.substring(idx + 1).trim()
-                when (key) {
-                    "user" -> user = unquote(value)
-                    "pass" -> pass = unquote(value)
-                    "pinned" -> pinned = value.toBooleanStrictOrNull() ?: false
-                    "lastUsedAt" -> lastUsedAt = value.toLongOrNull()
-                }
-            }
-
-            fun flush(): Entry? =
-                if (inItem) {
-                    Entry(user = user, pass = pass, pinned = pinned, lastUsedAt = lastUsedAt)
-                } else {
-                    null
-                }
-
-            var rawLine = buffered.readLine()
-            while (rawLine != null) {
-                val line = rawLine.trimEnd()
-                if (line.isNotBlank() && !line.trimStart().startsWith("#")) {
-                    val trimmedStart = line.trimStart()
-                    if (trimmedStart.startsWith("- ")) {
-                        flush()?.let { yield(it) }
-                        reset()
-                        applyField(trimmedStart.removePrefix("- ").trim())
-                    } else {
-                        applyField(trimmedStart)
-                    }
-                }
-                rawLine = buffered.readLine()
-            }
-            flush()?.let { yield(it) }
-        }
+        val entries = decodeValidated(BackupImportLimits.readText(reader))
+        yieldAll(entries)
     }
 
     private fun quote(value: String): String {

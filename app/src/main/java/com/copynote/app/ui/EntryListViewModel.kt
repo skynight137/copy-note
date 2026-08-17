@@ -97,9 +97,18 @@ internal fun backupImportNoticeText(error: BackupImportValidationException): Str
     return when (error.reason) {
         BackupImportValidationReason.EMPTY_BACKUP ->
             "The backup is empty. Choose a YAML or CSV backup containing accounts."
+        BackupImportValidationReason.DOCUMENT_TOO_LARGE ->
+            "The backup is too large. Choose a smaller backup file."
+        BackupImportValidationReason.TOO_MANY_ROWS ->
+            "The backup contains too many accounts. Split it into smaller backup files."
         BackupImportValidationReason.MISSING_REQUIRED_HEADER ->
             "The backup is missing required header$column. Expected CSV columns: " +
                 "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.BLANK_HEADER ->
+            "The backup contains a blank CSV header. Expected CSV columns: " +
+                "user, pass, pinned (optional), lastUsedAt (optional)."
+        BackupImportValidationReason.DUPLICATE_HEADER ->
+            "The backup contains duplicate CSV header$column. Each column may appear only once."
         BackupImportValidationReason.UNSUPPORTED_HEADER ->
             "The backup has unsupported header$column. Expected CSV columns: " +
                 "user, pass, pinned (optional), lastUsedAt (optional)."

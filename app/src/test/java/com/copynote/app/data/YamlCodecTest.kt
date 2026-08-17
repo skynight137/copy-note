@@ -85,6 +85,59 @@ class YamlCodecTest {
     }
 
     @Test
+    fun `preview rejects a document over the byte ceiling`() {
+        val oversized =
+            "- user: \"${"a".repeat(BackupImportLimits.MAX_DOCUMENT_BYTES)}\"\n" +
+                "  pass: \"secret\"\n"
+
+        val failure = runCatching { YamlCodec.decodePreview(oversized) }.exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.DOCUMENT_TOO_LARGE,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `preview rejects a document over the row ceiling`() {
+        val oversized = buildString {
+            repeat(BackupImportLimits.MAX_ROWS + 1) { index ->
+                append("- user: \"user-$index\"\n")
+                append("  pass: \"secret\"\n")
+            }
+        }
+
+        val failure = runCatching { YamlCodec.decodePreview(oversized) }.exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.TOO_MANY_ROWS,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
+    fun `validated decode rejects truncated legacy yaml`() {
+        val failure =
+            runCatching {
+                    YamlCodec.decodeValidated(
+                        """
+                        - user: "alice@example.test"
+                          pass: "secret"
+                        - user: "truncated@example.test
+                          pass: "lost"
+                        """
+                            .trimIndent()
+                    )
+                }
+                .exceptionOrNull()
+
+        assertEquals(
+            BackupImportValidationReason.MALFORMED_ROW,
+            (failure as BackupImportValidationException).reason,
+        )
+    }
+
+    @Test
     fun `preview excludes malformed quoted and blank credential rows`() {
         val preview =
             YamlCodec.decodePreview(

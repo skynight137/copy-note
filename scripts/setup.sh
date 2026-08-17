@@ -18,7 +18,11 @@ SETUP_MAX_PARALLEL="${SETUP_MAX_PARALLEL:-4}"
 SKILL_ROOT="$WORKSPACE/.agents/skills"
 REPLIT_SKILL_SOURCE="$WORKSPACE/.local/skills"
 REPLIT_SECONDARY_SKILL_SOURCE="$WORKSPACE/.local/secondary_skills"
-SKILL_REPOS=(
+SKILL_REPOS( 
+  "blader/humanizer"
+  "JuliusBrussee/caveman"
+  "forrestchang/andrej-karpathy-skills"
+  "nextlevelbuilder/ui-ux-pro-max-skill"
   "obra/superpowers"
   "addyosmani/agent-skills"
   "affaan-m/everything-claude-code"
@@ -26,6 +30,7 @@ SKILL_REPOS=(
   "skynight137/agent-skills"
   "spillwavesolutions/design-doc-mermaid" # "cathrynlavery/diagram-design"
   "github/awesome-copilot"
+  "coreyhaines31/marketingskills"
 )
 
 # ── Helpers ───────────────────────────────────────────────────────────────────

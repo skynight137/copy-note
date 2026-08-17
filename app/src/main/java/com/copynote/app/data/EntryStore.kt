@@ -37,7 +37,9 @@ internal interface DocumentStore {
 
 private class ContentResolverDocumentStore(private val context: Context) : DocumentStore {
     override fun read(uri: Uri): String? =
-        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use {
+            BackupImportLimits.readText(it)
+        }
 
     override fun write(uri: Uri, text: String) {
         context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(text) }
