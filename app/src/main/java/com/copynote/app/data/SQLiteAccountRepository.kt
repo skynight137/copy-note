@@ -7,6 +7,7 @@ import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.nio.charset.StandardCharsets
+import java.util.Locale
 import kotlin.text.Appendable
 import net.zetetic.database.sqlcipher.SQLiteDatabase
 
@@ -22,6 +23,7 @@ private constructor(
     private val importReader: (Uri) -> java.io.Reader,
     private val exportWriter: (Uri) -> java.io.Writer,
 ) : AccountRepository {
+    private val matchCountCache = mutableMapOf<String, Int>()
 
     constructor(
         context: Context
@@ -59,13 +61,15 @@ private constructor(
         return withStorage(StorageOperation.LOAD, StorageFailureReason.LOCAL_READ_FAILED) {
             val database = database.openWritableDatabase()
             database.ensureReady()
-            val total = this.database.countMatches(database, query)
-            val entries = this.database.queryPage(database, query, offset, limit)
+            val entriesWithLookahead =
+                this.database.queryPage(database, query, offset, limit + 1)
+            val entries = entriesWithLookahead.take(limit)
+            val total = cachedMatchCount(database, query)
             AccountPage(
                 entries = entries,
                 totalMatches = total,
                 offset = offset,
-                hasNext = offset + entries.size < total,
+                hasNext = entriesWithLookahead.size > limit,
             )
         }
     }
@@ -105,6 +109,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
         }
     }
 
@@ -113,6 +118,7 @@ private constructor(
             val database = database.openWritableDatabase()
             database.ensureReady()
             database.delete("entries", "id = ?", arrayOf(id))
+            invalidateMatchCountCache()
         }
     }
 
@@ -140,6 +146,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
             count
         }
 
@@ -158,6 +165,7 @@ private constructor(
             } finally {
                 database.endTransaction()
             }
+            invalidateMatchCountCache()
             count
         }
 
@@ -295,6 +303,17 @@ private constructor(
             database.ensureReady()
             database.execSQL("UPDATE entries SET $column = ? WHERE id = ?", arrayOf(value, id))
         }
+    }
+
+    private fun cachedMatchCount(database: SQLiteDatabase, query: String): Int {
+        val key = query.trim().lowercase(Locale.ROOT)
+        return synchronized(matchCountCache) {
+            matchCountCache.getOrPut(key) { this.database.countMatches(database, query) }
+        }
+    }
+
+    private fun invalidateMatchCountCache() {
+        synchronized(matchCountCache) { matchCountCache.clear() }
     }
 
     private fun <T> withStorage(

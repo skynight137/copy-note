@@ -5,6 +5,9 @@ import android.content.ClipDescription
 import android.content.Context
 import android.net.TestUri
 import android.net.Uri
+import com.copynote.app.data.AccountPage
+import com.copynote.app.data.AccountRepository
+import com.copynote.app.data.AccountWindow
 import com.copynote.app.data.BackupImportPreview
 import com.copynote.app.data.BackupImportRow
 import com.copynote.app.data.EntryPersistence
@@ -180,6 +183,70 @@ class EntryListViewModelTest {
         assertTrue(store.savedEntries.isEmpty())
         assertEquals("Unable to access local storage", viewModel.message.value)
         assertTrue(clipboard.wasUsed)
+    }
+
+    @Test
+    fun `page read started before save cannot replace the saved visible row`() {
+        val existing = Entry(id = "existing", user = "existing@example.test", pass = "secret")
+        val saved = Entry(id = "saved", user = "saved@example.test", pass = "new secret")
+        val repository = DeferredPageRepository(existing)
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = null,
+            )
+
+        try {
+            assertTrue(repository.firstPageStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.addEntry(saved.user, saved.pass)
+
+            assertTrue(repository.saveFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.singleOrNull()?.user == saved.user
+                }
+            )
+
+            repository.releaseFirstPage.countDown()
+            assertTrue(repository.firstPageReturned.await(2, TimeUnit.SECONDS))
+            assertFalse(
+                eventually(2_000) { viewModel.visibleEntries == listOf(existing) }
+            )
+        } finally {
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun `duplicate update checks share the active gateway request`() {
+        val gateway = BlockingUpdateGateway()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = emptyList(),
+                updateGateway = gateway,
+            )
+
+        try {
+            viewModel.checkForUpdates()
+            assertTrue(gateway.checkStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.checkForUpdates()
+
+            assertEquals(1, gateway.checkCalls.get())
+            gateway.releaseCheck.countDown()
+            assertTrue(gateway.checkFinished.await(2, TimeUnit.SECONDS))
+        } finally {
+            dispatcher.close()
+        }
     }
 
     @Test
@@ -966,6 +1033,110 @@ class EntryListViewModelTest {
         override fun check(): UpdateResult = checkResult
 
         override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult = downloadResult
+    }
+
+    private class BlockingUpdateGateway : UpdateGateway {
+        val checkStarted = CountDownLatch(1)
+        val releaseCheck = CountDownLatch(1)
+        val checkFinished = CountDownLatch(1)
+        val checkCalls = AtomicInteger()
+
+        override fun check(): UpdateResult {
+            checkCalls.incrementAndGet()
+            checkStarted.countDown()
+            releaseCheck.await(2, TimeUnit.SECONDS)
+            checkFinished.countDown()
+            return UpdateResult.NoUpdate("1.0.0")
+        }
+
+        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult =
+            error("download should not be called")
+    }
+
+    private class DeferredPageRepository(
+        private val initialEntry: Entry,
+    ) : AccountRepository {
+        private var entries = listOf(initialEntry)
+        private val pageCalls = AtomicInteger()
+        val firstPageStarted = CountDownLatch(1)
+        val releaseFirstPage = CountDownLatch(1)
+        val firstPageReturned = CountDownLatch(1)
+        val saveFinished = CountDownLatch(1)
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage {
+            if (pageCalls.getAndIncrement() == 0) {
+                firstPageStarted.countDown()
+                releaseFirstPage.await(2, TimeUnit.SECONDS)
+                firstPageReturned.countDown()
+                return AccountPage(
+                    entries = listOf(initialEntry),
+                    totalMatches = 1,
+                    offset = 0,
+                    hasNext = false,
+                )
+            }
+            val pageEntries = entries.drop(offset).take(limit)
+            return AccountPage(
+                entries = pageEntries,
+                totalMatches = entries.size,
+                offset = offset,
+                hasNext = offset + pageEntries.size < entries.size,
+            )
+        }
+
+        override fun pinned(limit: Int): List<Entry> = entries.filter { it.pinned }.take(limit)
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(entries, entries.indexOfFirst { it.id == id })
+
+        override fun save(entry: Entry) {
+            entries = entries.filterNot { it.id == entry.id } + entry
+            saveFinished.countDown()
+        }
+
+        override fun delete(id: String) {
+            entries = entries.filterNot { it.id == id }
+        }
+
+        override fun setPinned(id: String, pinned: Boolean) {
+            entries = entries.map { if (it.id == id) it.copy(pinned = pinned) else it }
+        }
+
+        override fun markUsed(id: String, timestamp: Long) {
+            entries = entries.map { if (it.id == id) it.copy(lastUsedAt = timestamp) else it }
+        }
+
+        override fun replaceAll(entries: Sequence<Entry>): Int {
+            this.entries = entries.toList()
+            return this.entries.size
+        }
+
+        override fun appendAll(entries: Sequence<Entry>): Int {
+            val imported = entries.toList()
+            this.entries += imported
+            return imported.size
+        }
+
+        @Suppress("DEPRECATION")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(emptyList(), entries.size)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private fun eventually(timeoutMillis: Long, predicate: () -> Boolean): Boolean {
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis)
+        while (System.nanoTime() < deadline) {
+            if (predicate()) return true
+            Thread.yield()
+        }
+        return predicate()
     }
 
     private class BlockingEntryPersistence : EntryPersistence {

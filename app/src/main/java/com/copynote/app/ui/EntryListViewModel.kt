@@ -332,6 +332,7 @@ class EntryListViewModel(
     private val mutationJobs = mutableSetOf<Job>()
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
+    private var updateCheckJob: Job? = null
 
     init {
         if (initialEntries != null) {
@@ -509,26 +510,30 @@ class EntryListViewModel(
             setUpdateFailure("Update checks are unavailable.")
             return
         }
+        if (updateCheckJob?.isActive == true) return
         _updateState.value = UpdateUiState.Checking
-        viewModelScope.launch(dispatcher) {
-            try {
-                when (val result = gateway.check()) {
-                    is UpdateResult.NoUpdate -> {
-                        _updateState.value = UpdateUiState.Idle
-                        setNotice(StorageNotice("You're up to date."))
+        updateCheckJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    when (val result = gateway.check()) {
+                        is UpdateResult.NoUpdate -> {
+                            _updateState.value = UpdateUiState.Idle
+                            setNotice(StorageNotice("You're up to date."))
+                        }
+                        is UpdateResult.UpdateAvailable -> {
+                            _updateState.value = UpdateUiState.Available(result.manifest)
+                        }
+                        is UpdateResult.MetadataFailure -> setUpdateFailure(result.message, result.kind)
+                        else -> setUpdateFailure("The update could not be checked.")
                     }
-                    is UpdateResult.UpdateAvailable -> {
-                        _updateState.value = UpdateUiState.Available(result.manifest)
-                    }
-                    is UpdateResult.MetadataFailure -> setUpdateFailure(result.message, result.kind)
-                    else -> setUpdateFailure("The update could not be checked.")
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    setUpdateFailure("The update could not be checked.")
+                } finally {
+                    updateCheckJob = null
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (_: Exception) {
-                setUpdateFailure("The update could not be checked.")
             }
-        }
     }
 
     fun downloadUpdate() {
@@ -668,6 +673,7 @@ class EntryListViewModel(
         legacyBeforeImport: List<Entry>?,
     ): Int {
         val imported = model.selectedEntries.toList()
+        val generation = invalidatePageRequests()
         val count = mutationMutex.withLock {
             if (model.merge) {
                 accountRepository.appendAll(imported.asSequence())
@@ -675,10 +681,13 @@ class EntryListViewModel(
                 accountRepository.replaceAll(imported.asSequence())
             }
         }
-        requestGeneration.incrementAndGet()
-        _query.value = ""
-        val refreshed = accountRepository.page("", 0, PAGE_SIZE)
-        applyPage(refreshed)
+        if (generation == requestGeneration.get()) {
+            _query.value = ""
+            val refreshed = accountRepository.page("", 0, PAGE_SIZE)
+            if (generation == requestGeneration.get()) {
+                applyPage(refreshed)
+            }
+        }
         if (legacyBeforeImport != null) {
             _entries.value = if (model.merge) legacyBeforeImport + imported else imported
         }
@@ -768,6 +777,12 @@ class EntryListViewModel(
 
     private fun preserveOpenedId(): String? = _page.value.openedId
 
+    private fun invalidatePageRequests(): Long {
+        val generation = requestGeneration.incrementAndGet()
+        pageJob?.cancel()
+        return generation
+    }
+
     private fun applyPage(
         result: AccountPage,
         openedId: String? = _page.value.openedId,
@@ -824,18 +839,23 @@ class EntryListViewModel(
         onSuccess: () -> Unit,
     ) {
         recordDebug("$operation requested")
+        val generation = invalidatePageRequests()
         viewModelScope.launch(dispatcher) {
             try {
                 mutationMutex.withLock {
                     recordDebug("$operation started")
                     action()
-                    onSuccess()
+                    if (generation == requestGeneration.get()) {
+                        onSuccess()
+                    }
                     recordDebug("$operation succeeded")
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                handleStorageFailure("$operation failed", error)
+                if (generation == requestGeneration.get()) {
+                    handleStorageFailure("$operation failed", error)
+                }
             }
         }
     }
