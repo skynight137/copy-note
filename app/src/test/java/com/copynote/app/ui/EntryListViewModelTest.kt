@@ -340,6 +340,159 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `opening a quick access entry preserves ordered rows and loads through the target`() {
+        val entries =
+            (0..50).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 50,
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.openEntry("account-50")
+
+        assertEquals(entries.map(Entry::id), viewModel.visibleEntries.map(Entry::id))
+        assertEquals("", viewModel.query.value)
+        assertEquals("account-50", viewModel.page.value.openedId)
+        assertEquals(50, viewModel.page.value.openedIndex)
+        assertFalse(viewModel.page.value.isLoading)
+    }
+
+    @Test
+    fun `quick access open interrupted by pin mutation keeps the loaded window stable`() {
+        val entries =
+            (0..124).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 120,
+                )
+            }
+        val repository = DeferredQuickAccessRepository(entries.toMutableList())
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = repository,
+                clipboard = FakeClipboard(),
+                dispatcher = dispatcher,
+                initialEntries = null,
+            )
+
+        try {
+            assertTrue(repository.firstPageFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    !viewModel.page.value.isLoading && viewModel.page.value.hasNext
+                }
+            )
+
+            viewModel.loadNextPage()
+            assertTrue(repository.openPageStarted.await(2, TimeUnit.SECONDS))
+            repository.releaseOpenPage.countDown()
+            assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
+            val expectedLoadedIds = entries.take(100).map(Entry::id)
+            assertTrue(
+                eventually(2_000) {
+                    !viewModel.page.value.isLoading &&
+                        viewModel.visibleEntries.map(Entry::id) == expectedLoadedIds
+                }
+            )
+            val loadedIds = viewModel.visibleEntries.map(Entry::id)
+            assertTrue(loadedIds.none { it == "account-120" })
+
+            viewModel.openEntry("account-120")
+            assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
+
+            viewModel.togglePin("account-45")
+            assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
+
+            repository.releaseTargetLookup.countDown()
+            assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
+
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size &&
+                        !viewModel.page.value.isLoading &&
+                        viewModel.page.value.openedId == null &&
+                        viewModel.page.value.openedIndex == null
+                }
+            )
+        } finally {
+            repository.releaseTargetLookup.countDown()
+            repository.releaseOpenPage.countDown()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun `opening the same quick access entry creates a new navigation request`() {
+        val entries =
+            (0..50).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 50,
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.openEntry("account-50")
+        val firstRequest = viewModel.page.value.openRequestId
+
+        viewModel.openEntry("account-50")
+
+        assertTrue(viewModel.page.value.openRequestId > firstRequest)
+        assertEquals(50, viewModel.page.value.openedIndex)
+    }
+
+    @Test
+    fun `pinning preserves the loaded main list order and range`() {
+        val entries =
+            (0..99).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.loadNextPage()
+        val loadedIds = viewModel.visibleEntries.map(Entry::id)
+
+        viewModel.togglePin("account-75")
+
+        assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
+        assertEquals(100, viewModel.visibleEntries.size)
+        assertTrue(viewModel.visibleEntries.first { it.id == "account-75" }.pinned)
+    }
+
+    @Test
     fun `mutation reload does not add a non matching row to the active search`() {
         val existing = Entry(id = "existing", user = "alice@example.test", pass = "secret")
         val viewModel = viewModel(initialEntries = listOf(existing))
@@ -1551,6 +1704,103 @@ class EntryListViewModelTest {
         override fun delete(id: String) = Unit
 
         override fun setPinned(id: String, pinned: Boolean) = Unit
+
+        override fun markUsed(id: String, timestamp: Long) = Unit
+
+        override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
+
+        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
+
+        @Suppress("DEPRECATION")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(emptyList(), 0)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
+    }
+
+    private class DeferredQuickAccessRepository(private val entries: MutableList<Entry>) :
+        AccountRepository {
+        val firstPageFinished = CountDownLatch(1)
+        val openPageStarted = CountDownLatch(1)
+        val releaseOpenPage = CountDownLatch(1)
+        val secondPageFinished = CountDownLatch(1)
+        val targetLookupStarted = CountDownLatch(1)
+        val releaseTargetLookup = CountDownLatch(1)
+        val targetLookupFinished = CountDownLatch(1)
+        val refreshStarted = CountDownLatch(1)
+        @Volatile private var mainWindowLoaded = false
+        @Volatile private var mutationInFlight = false
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage =
+            when {
+                query.isEmpty() && offset == 0 && !mainWindowLoaded -> {
+                    firstPageFinished.countDown()
+                    AccountPage(
+                        entries.sortedBy(Entry::user).take(limit),
+                        entries.size,
+                        0,
+                        entries.size > limit,
+                    )
+                }
+                query.isEmpty() && offset == limit && !mainWindowLoaded -> {
+                    openPageStarted.countDown()
+                    releaseOpenPage.await(2, TimeUnit.SECONDS)
+                    mainWindowLoaded = true
+                    secondPageFinished.countDown()
+                    AccountPage(
+                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
+                        totalMatches = entries.size,
+                        offset = offset,
+                        hasNext = offset + limit < entries.size,
+                    )
+                }
+                query.isEmpty() && mainWindowLoaded && !mutationInFlight -> {
+                    if (offset == 0) {
+                        targetLookupStarted.countDown()
+                        releaseTargetLookup.await(2, TimeUnit.SECONDS)
+                        targetLookupFinished.countDown()
+                    }
+                    AccountPage(
+                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
+                        totalMatches = entries.size,
+                        offset = offset,
+                        hasNext = offset + limit < entries.size,
+                    )
+                }
+                query.isEmpty() && mutationInFlight && offset == 0 -> {
+                    refreshStarted.countDown()
+                    AccountPage(
+                        entries = entries.sortedBy(Entry::user).take(limit),
+                        totalMatches = entries.size,
+                        offset = 0,
+                        hasNext = entries.size > limit,
+                    )
+                }
+                else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
+            }
+
+        override fun pinned(limit: Int): List<Entry> = entries.filter { it.pinned }.take(limit)
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) = Unit
+
+        override fun delete(id: String) = Unit
+
+        override fun setPinned(id: String, pinned: Boolean) {
+            val index = entries.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                entries[index] = entries[index].copy(pinned = pinned)
+                mutationInFlight = true
+            }
+        }
 
         override fun markUsed(id: String, timestamp: Long) = Unit
 

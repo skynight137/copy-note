@@ -6,3 +6,4 @@
 - [Backup import contract](backup-import-contract.md) — malformed and oversized plaintext backups must fail closed and preview/confirm must share one validated snapshot.
 - [Diagnostic metadata boundary](debug-log-metadata.md) — Android platform stubs can be null in JVM tests; normalize bounded fields and redact manifest URL credentials before export.
 - [Release manifest integrity](release-manifest-integrity.md) — validate release JSON before semantic-release because backmerges can leave conflict markers that fail after the APK build.
+- [Quick access navigation](quick-access-navigation.md) — opening a pinned account clears search but preserves the ordered main list and moves only the scroll target.

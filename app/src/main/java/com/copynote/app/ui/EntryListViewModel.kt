@@ -127,6 +127,7 @@ data class AccountPageState(
     val isLoading: Boolean = false,
     val openedId: String? = null,
     val openedIndex: Int? = null,
+    val openRequestId: Long = 0,
     val error: String? = null,
 )
 
@@ -269,7 +270,6 @@ class EntryListViewModel(
         const val PAGE_SIZE = 50
         const val PINNED_LIMIT = 200
         const val MAX_RENDERED_ROWS = PAGE_SIZE * 20
-        const val BOOKMARK_RADIUS = 25
         const val STORAGE_ERROR_MESSAGE = "Unable to access local storage"
         const val MAX_DEBUG_EVENTS = 200
     }
@@ -365,37 +365,75 @@ class EntryListViewModel(
     fun openEntry(id: String) {
         val generation = requestGeneration.incrementAndGet()
         pageJob?.cancel()
+        val currentPage = _page.value
         _query.value = ""
+        val openRequestId = currentPage.openRequestId + 1
+        val currentIndex =
+            currentPage.rows
+                .indexOfFirst { it.id == id }
+                .takeIf {
+                    currentPage.query.trim().isEmpty() && it >= 0
+                }
+        if (currentIndex != null) {
+            _page.value =
+                currentPage.copy(
+                    query = "",
+                    isLoading = false,
+                    openedId = id,
+                    openedIndex = currentIndex,
+                    openRequestId = openRequestId,
+                    error = null,
+                )
+            return
+        }
         _page.value =
-            _page.value.copy(
+            currentPage.copy(
                 query = "",
                 isLoading = true,
                 openedId = id,
                 openedIndex = null,
+                openRequestId = openRequestId,
                 error = null,
             )
-        viewModelScope.launch(dispatcher) {
-            try {
-                val window = accountRepository.openWindow(id, BOOKMARK_RADIUS)
-                if (generation != requestGeneration.get()) return@launch
-                applyPage(
-                    AccountPage(
-                        entries = window.entries,
-                        totalMatches = window.entries.size,
-                        offset = 0,
-                        hasNext = false,
-                    ),
-                    openedId = id,
-                    openedIndex = window.targetIndex.takeIf { it >= 0 },
-                )
-                recordDebug("open account succeeded")
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (generation == requestGeneration.get())
-                    handleStorageFailure("open failed", error)
+        pageJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    var offset = 0
+                    var loadedRows = emptyList<Entry>()
+                    while (true) {
+                        val result = accountRepository.page("", offset, PAGE_SIZE)
+                        if (generation != requestGeneration.get()) return@launch
+                        val rows = (loadedRows + result.entries).takeLast(MAX_RENDERED_ROWS)
+                        val targetIndex = rows.indexOfFirst { it.id == id }
+                        if (targetIndex >= 0 || !result.hasNext || result.entries.isEmpty()) {
+                            applyPage(
+                                result.copy(
+                                    entries = rows,
+                                    offset =
+                                        (offset + result.entries.size - rows.size).coerceAtLeast(0),
+                                ),
+                                openedId = id,
+                                openedIndex = targetIndex.takeIf { it >= 0 },
+                            )
+                            recordDebug(
+                                if (targetIndex >= 0) {
+                                    "open account succeeded"
+                                } else {
+                                    "open account target not found"
+                                }
+                            )
+                            return@launch
+                        }
+                        loadedRows = rows
+                        offset += result.entries.size
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (generation == requestGeneration.get())
+                        handleStorageFailure("open failed", error)
+                }
             }
-        }
     }
 
     fun addEntry(user: String, pass: String): ValidationResult {
@@ -732,6 +770,7 @@ class EntryListViewModel(
                 isLoading = false,
                 openedId = openedId,
                 openedIndex = openedIndex,
+                openRequestId = _page.value.openRequestId,
                 error = null,
             )
         if (!preserveLegacyEntriesSnapshot) {
@@ -794,7 +833,13 @@ class EntryListViewModel(
 
     private fun reloadAfterMutation(generation: Long) {
         if (generation != requestGeneration.get()) return
-        val refreshed = accountRepository.page(_page.value.query, 0, PAGE_SIZE)
+        val currentPage = _page.value
+        val refreshed =
+            accountRepository.page(
+                query = currentPage.query,
+                offset = currentPage.offset,
+                limit = maxOf(PAGE_SIZE, currentPage.rows.size),
+            )
         if (generation != requestGeneration.get()) return
         applyPage(refreshed, openedId = null, openedIndex = null)
         if (preserveLegacyEntriesSnapshot) {

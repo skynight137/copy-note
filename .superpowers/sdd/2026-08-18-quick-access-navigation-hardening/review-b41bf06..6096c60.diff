@@ -1,0 +1,207 @@
+# Review package: HEAD~1..HEAD
+
+## Commits
+6096c60 test: cover quick access mutation race
+
+## Files changed
+ .../com/copynote/app/ui/EntryListViewModelTest.kt  | 151 +++++++++++++++++++++
+ 1 file changed, 151 insertions(+)
+
+## Diff
+diff --git a/app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt b/app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt
+index e4537d1..771d5eb 100644
+--- a/app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt
++++ b/app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt
+@@ -360,20 +360,74 @@ class EntryListViewModelTest {
+ 
+         viewModel.openEntry("account-50")
+ 
+         assertEquals(entries.map(Entry::id), viewModel.visibleEntries.map(Entry::id))
+         assertEquals("", viewModel.query.value)
+         assertEquals("account-50", viewModel.page.value.openedId)
+         assertEquals(50, viewModel.page.value.openedIndex)
+         assertFalse(viewModel.page.value.isLoading)
+     }
+ 
++    @Test
++    fun `quick access open interrupted by pin mutation keeps the loaded window stable`() {
++        val entries =
++            (0..74).map { index ->
++                Entry(
++                    id = "account-$index",
++                    user = "account-%03d@example.test".format(index),
++                    pass = "password-$index",
++                    pinned = index == 62,
++                )
++            }
++        val repository = DeferredQuickAccessRepository(entries.toMutableList(), targetId = "account-62")
++        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
++        val viewModel =
++            EntryListViewModel(
++                application = application,
++                repository = repository,
++                clipboard = FakeClipboard(),
++                dispatcher = dispatcher,
++                initialEntries = null,
++            )
++
++        try {
++            assertTrue(repository.firstPageFinished.await(2, TimeUnit.SECONDS))
++
++            viewModel.loadNextPage()
++            assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
++            val loadedIds = viewModel.visibleEntries.map(Entry::id)
++
++            viewModel.openEntry("account-62")
++            assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
++
++            viewModel.togglePin("account-55")
++            assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
++
++            repository.releaseTargetLookup.countDown()
++            assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
++            assertTrue(
++                eventually(2_000) {
++                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
++                        viewModel.visibleEntries.size == loadedIds.size &&
++                        !viewModel.page.value.isLoading
++                }
++            )
++
++            assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
++            assertEquals(loadedIds.size, viewModel.visibleEntries.size)
++            assertFalse(viewModel.page.value.isLoading)
++        } finally {
++            repository.releaseTargetLookup.countDown()
++            dispatcher.close()
++        }
++    }
++
+     @Test
+     fun `opening the same quick access entry creates a new navigation request`() {
+         val entries =
+             (0..50).map { index ->
+                 Entry(
+                     id = "account-$index",
+                     user = "account-%03d@example.test".format(index),
+                     pass = "password-$index",
+                     pinned = index == 50,
+                 )
+@@ -1648,20 +1702,117 @@ class EntryListViewModelTest {
+         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+             BackupImportPreview.fromEntries(emptyList(), 0)
+ 
+         override fun export(format: FileFormat, sink: Appendable) = Unit
+ 
+         override fun exportTo(uri: Uri, format: FileFormat) = Unit
+ 
+         override fun exportDebugLog(uri: Uri, log: String) = Unit
+     }
+ 
++    private class DeferredQuickAccessRepository(
++        private val entries: MutableList<Entry>,
++        private val targetId: String,
++    ) : AccountRepository {
++        private val pageCalls = AtomicInteger()
++        val firstPageFinished = CountDownLatch(1)
++        val secondPageFinished = CountDownLatch(1)
++        val targetLookupStarted = CountDownLatch(1)
++        val releaseTargetLookup = CountDownLatch(1)
++        val targetLookupFinished = CountDownLatch(1)
++        val refreshStarted = CountDownLatch(1)
++
++        override fun page(query: String, offset: Int, limit: Int): AccountPage =
++            when (pageCalls.getAndIncrement()) {
++                0 -> {
++                    val firstWindow = entries.sortedBy(Entry::user).take(limit)
++                    firstPageFinished.countDown()
++                    AccountPage(
++                        entries = firstWindow,
++                        totalMatches = entries.size,
++                        offset = 0,
++                        hasNext = true,
++                    )
++                }
++                1 -> {
++                    val secondWindow = entries.sortedBy(Entry::user).drop(limit).take(limit)
++                    secondPageFinished.countDown()
++                    AccountPage(
++                        entries = secondWindow,
++                        totalMatches = entries.size,
++                        offset = limit,
++                        hasNext = true,
++                    )
++                }
++                else -> when {
++                    query.isEmpty() && offset >= limit * 2 && offset == limit * 2 -> {
++                        targetLookupStarted.countDown()
++                        releaseTargetLookup.await(2, TimeUnit.SECONDS)
++                        targetLookupFinished.countDown()
++                        val sorted = entries.sortedBy(Entry::user)
++                        val window = sorted.drop(offset).take(limit)
++                        AccountPage(
++                            entries = window,
++                            totalMatches = sorted.size,
++                            offset = offset,
++                            hasNext = offset + window.size < sorted.size,
++                        )
++                    }
++                    query.isEmpty() && offset >= 0 && pageCalls.get() == 3 -> {
++                        refreshStarted.countDown()
++                        val window = entries.sortedBy(Entry::user).drop(offset).take(limit)
++                        AccountPage(
++                            entries = window,
++                            totalMatches = entries.size,
++                            offset = offset,
++                            hasNext = offset + window.size < entries.size,
++                        )
++                    }
++                    else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
++                }
++            }
++
++        override fun pinned(limit: Int): List<Entry> = entries.filter { it.pinned }.take(limit)
++
++        override fun openWindow(id: String, radius: Int): AccountWindow =
++            AccountWindow(emptyList(), -1)
++
++        override fun save(entry: Entry) = Unit
++
++        override fun delete(id: String) = Unit
++
++        override fun setPinned(id: String, pinned: Boolean) {
++            val index = entries.indexOfFirst { it.id == id }
++            if (index >= 0) {
++                entries[index] = entries[index].copy(pinned = pinned)
++            }
++        }
++
++        override fun markUsed(id: String, timestamp: Long) = Unit
++
++        override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
++
++        override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
++
++        @Suppress("DEPRECATION")
++        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
++
++        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
++            BackupImportPreview.fromEntries(emptyList(), 0)
++
++        override fun export(format: FileFormat, sink: Appendable) = Unit
++
++        override fun exportTo(uri: Uri, format: FileFormat) = Unit
++
++        override fun exportDebugLog(uri: Uri, log: String) = Unit
++    }
++
+     private class DeferredImportRepository : AccountRepository {
+         val firstPreviewStarted = CountDownLatch(1)
+         val releaseFirstPreview = CountDownLatch(1)
+         val firstPreviewFinished = CountDownLatch(1)
+         val secondPreviewStarted = CountDownLatch(1)
+         val releaseSecondPreview = CountDownLatch(1)
+         val secondPreviewFinished = CountDownLatch(1)
+         private val previewCalls = AtomicInteger()
+ 
+         override fun page(query: String, offset: Int, limit: Int): AccountPage =

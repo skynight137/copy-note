@@ -6,6 +6,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -81,6 +82,33 @@ class EntryListScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Unpin 5010 from quick access").performClick()
         composeTestRule.onNodeWithText("Quick access (0)").assertIsDisplayed()
+    }
+
+    @Test
+    fun repeatedQuickAccessOpenKeepsTheTargetVisible() {
+        val targetUser = "account-070@example.test"
+        val entries =
+            (0 until 75).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 70,
+                )
+            }
+        render(*entries.toTypedArray())
+
+        composeTestRule
+            .onNodeWithContentDescription("Open $targetUser")
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
+
+        composeTestRule
+            .onNodeWithContentDescription("Open $targetUser")
+            .performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
     }
 
     @Test

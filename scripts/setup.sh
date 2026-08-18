@@ -24,7 +24,7 @@ SKILL_REPOS=(
 #  "forrestchang/andrej-karpathy-skills"
 #  "nextlevelbuilder/ui-ux-pro-max-skill"
   "obra/superpowers"
-#  "addyosmani/agent-skills"
+  "addyosmani/agent-skills"
   "affaan-m/everything-claude-code"
 #  "remotion-dev/skills"
 #  "skynight137/agent-skills"
