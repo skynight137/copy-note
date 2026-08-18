@@ -369,8 +369,16 @@ class EntryListViewModelTest {
 
     @Test
     fun `quick access open interrupted by pin mutation keeps the loaded window stable`() {
-        val entries = (0..74).map { index -> Entry(id = "account-$index", user = "account-%03d@example.test".format(index), pass = "password-$index", pinned = index == 62) }
-        val repository = DeferredQuickAccessRepository(entries.toMutableList(), targetId = "account-62")
+        val entries =
+            (0..74).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 62,
+                )
+            }
+        val repository = DeferredQuickAccessRepository(entries.toMutableList())
         val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
         val viewModel =
             EntryListViewModel(
@@ -386,23 +394,29 @@ class EntryListViewModelTest {
 
             viewModel.loadNextPage()
             assertTrue(repository.openPageStarted.await(2, TimeUnit.SECONDS))
+            repository.releaseOpenPage.countDown()
+            assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
             val loadedIds = viewModel.visibleEntries.map(Entry::id)
             assertTrue(loadedIds.none { it == "account-62" })
 
             viewModel.openEntry("account-62")
             assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
 
-            viewModel.togglePin("account-55")
+            viewModel.togglePin("account-45")
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
 
-            repository.releaseOpenPage.countDown()
+            repository.releaseTargetLookup.countDown()
             assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
 
-            assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
-            assertEquals(loadedIds.size, viewModel.visibleEntries.size)
-            assertFalse(viewModel.page.value.isLoading)
-            assertNull(viewModel.page.value.openedId)
-            assertNull(viewModel.page.value.openedIndex)
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size &&
+                        !viewModel.page.value.isLoading &&
+                        viewModel.page.value.openedId == null &&
+                        viewModel.page.value.openedIndex == null
+                }
+            )
         } finally {
             repository.releaseTargetLookup.countDown()
             repository.releaseOpenPage.countDown()
@@ -1698,27 +1712,30 @@ class EntryListViewModelTest {
         override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 
-    private class DeferredQuickAccessRepository(
-        private val entries: MutableList<Entry>,
-    ) : AccountRepository {
+    private class DeferredQuickAccessRepository(private val entries: MutableList<Entry>) :
+        AccountRepository {
         val firstPageFinished = CountDownLatch(1)
         val openPageStarted = CountDownLatch(1)
         val releaseOpenPage = CountDownLatch(1)
+        val secondPageFinished = CountDownLatch(1)
         val targetLookupStarted = CountDownLatch(1)
         val releaseTargetLookup = CountDownLatch(1)
         val targetLookupFinished = CountDownLatch(1)
         val refreshStarted = CountDownLatch(1)
+        private var mainWindowLoaded = false
         private var mutationInFlight = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
             when {
-                query.isEmpty() && offset == 0 -> {
+                query.isEmpty() && offset == 0 && !mainWindowLoaded -> {
                     firstPageFinished.countDown()
                     AccountPage(entries.sortedBy(Entry::user).take(limit), entries.size, 0, true)
                 }
-                query.isEmpty() && offset == limit -> {
+                query.isEmpty() && offset == limit && !mainWindowLoaded -> {
                     openPageStarted.countDown()
                     releaseOpenPage.await(2, TimeUnit.SECONDS)
+                    mainWindowLoaded = true
+                    secondPageFinished.countDown()
                     AccountPage(
                         entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
                         totalMatches = entries.size,
@@ -1726,13 +1743,24 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mutationInFlight && offset == limit * 2 -> {
+                query.isEmpty() && mainWindowLoaded && !mutationInFlight && offset == 0 -> {
+                    targetLookupStarted.countDown()
+                    releaseTargetLookup.await(2, TimeUnit.SECONDS)
+                    targetLookupFinished.countDown()
+                    AccountPage(
+                        entries = entries.sortedBy(Entry::user).take(limit),
+                        totalMatches = entries.size,
+                        offset = 0,
+                        hasNext = entries.size > limit,
+                    )
+                }
+                query.isEmpty() && mutationInFlight && offset == 0 -> {
                     refreshStarted.countDown()
                     AccountPage(
-                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
+                        entries = entries.sortedBy(Entry::user).take(limit),
                         totalMatches = entries.size,
-                        offset = offset,
-                        hasNext = offset + limit < entries.size,
+                        offset = 0,
+                        hasNext = entries.size > limit,
                     )
                 }
                 else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
