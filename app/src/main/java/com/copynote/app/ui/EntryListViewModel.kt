@@ -760,6 +760,7 @@ class EntryListViewModel(
         openedId: String? = _page.value.openedId,
         openedIndex: Int? = _page.value.openedIndex,
     ) {
+        val currentState = _page.value
         _page.value =
             AccountPageState(
                 rows = result.entries,
@@ -770,7 +771,7 @@ class EntryListViewModel(
                 isLoading = false,
                 openedId = openedId,
                 openedIndex = openedIndex,
-                openRequestId = _page.value.openRequestId,
+                openRequestId = currentState.openRequestId,
                 error = null,
             )
         if (!preserveLegacyEntriesSnapshot) {
