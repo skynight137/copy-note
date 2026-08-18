@@ -1792,8 +1792,8 @@ class EntryListViewModelTest {
                 }
                 query.isEmpty() && mainWindowLoaded && offset == 0 && targetLookupPending -> {
                     targetLookupStarted.countDown()
-                    releaseTargetLookup.await(2, TimeUnit.SECONDS)
                     targetLookupPending = false
+                    releaseTargetLookup.await(2, TimeUnit.SECONDS)
                     targetLookupFinished.countDown()
                     AccountPage(
                         entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
