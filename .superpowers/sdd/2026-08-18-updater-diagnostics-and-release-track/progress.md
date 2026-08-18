@@ -31,3 +31,12 @@
 
 The implementation is reconciled against the current source tree and git
 history. The task plan checkboxes are updated to match these verified stages.
+
+## Post-reconciliation audit
+
+- The checked-in `1.0.4` manifest description was corrected from the prior
+  prerelease label to the stable release label without changing its artifact
+  digest, size, URLs, or signature.
+- Current release documentation now distinguishes the trusted metadata origin
+  from the trusted GitHub artifact origin; historical review notes retain their
+  original findings.

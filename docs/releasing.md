@@ -247,10 +247,11 @@ lowercase SHA-256 digest of the exact APK at `download_url`. `size_bytes` is the
 APK size advertised to the app before download. The signature URL, description,
 size, and creation timestamp are optional.
 
-Stable builds read the manifest from the `main` branch. Debug builds read the
-`dev` branch manifest so local testing follows prereleases and does not depend
-on the stable release metadata being available yet. A custom manifest endpoint
-can be supplied with the Gradle property `releaseManifestUrl`.
+Stable builds read the manifest from the `main` branch, while semantic-version
+prereleases read it from `dev`. Debug builds also read the `dev` branch
+manifest so local testing follows prereleases and does not depend on the stable
+release metadata being available yet. A custom manifest endpoint can be
+supplied with the Gradle property `releaseManifestUrl`.
 
 The canonical GitHub repository for the default manifest URLs is
 `release.repository` in the root `gradle.properties` file. Release preparation
@@ -258,11 +259,13 @@ fails before building if that setting does not match the repository selected by
 `GITHUB_REPOSITORY` or `origin`, preventing a renamed or forked checkout from
 publishing metadata to an unintended origin.
 
-For update safety, the manifest URL and its `download_url` must use the same
-normalized HTTPS origin, including the effective port. The updater also rejects
-cross-host or HTTP-downgrade redirects before opening the next connection.
-Changing `releaseManifestUrl` therefore requires publishing the referenced APK
-from that same HTTPS origin.
+For update safety, the manifest URL must use the configured normalized HTTPS
+metadata origin, while `download_url` and `signature_download_url` must use the
+configured normalized HTTPS artifact origin (the GitHub release origin by
+default), including the effective port. The updater also rejects cross-host or
+HTTP-downgrade redirects before opening the next connection. Changing
+`releaseManifestUrl` changes only the trusted metadata endpoint; changing the
+artifact repository requires updating `release.repository` as well.
 
 ## Local verification
 
