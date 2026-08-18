@@ -131,7 +131,7 @@ Run:
 ```bash
 source .bin/env.sh
 ./gradlew :app:testDebugUnitTest --tests 'com.copynote.app.update.UpdateCheckerTest' \
-  --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx1536m'
+  --no-daemon
 ```
 
 Expected: the explicit artifact-origin test fails because the current checker requires the artifact host to equal the metadata host.
@@ -306,7 +306,7 @@ Run:
 ```bash
 source .bin/env.sh
 ./gradlew :app:testDebugUnitTest --tests 'com.copynote.app.ui.EntryListViewModelTest' \
-  --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx1536m'
+  --no-daemon
 ```
 
 Expected: the metadata assertions fail because the current snapshot contains only the title, safety note, and events.
@@ -345,7 +345,7 @@ Run:
 ```bash
 source .bin/env.sh
 ./gradlew check :app:assembleDebug :app:compileDebugAndroidTestKotlin \
-  --no-daemon --max-workers=1 -Dorg.gradle.jvmargs='-Xmx1536m'
+  --no-daemon
 ```
 
 Expected: `BUILD SUCCESSFUL`.
@@ -366,8 +366,7 @@ Expected: both scripts report success.
 Use the repository’s disposable local-keystore procedure or CI signing environment, then run:
 
 ```bash
-./gradlew :app:assembleRelease --no-daemon --max-workers=1 \
-  -Dorg.gradle.jvmargs='-Xmx1536m'
+./gradlew :app:assembleRelease --no-daemon
 ```
 
 Expected: `:app:minifyReleaseWithR8`, signing validation, packaging, and `assembleRelease` all pass. Remove any disposable keystore after verification.
