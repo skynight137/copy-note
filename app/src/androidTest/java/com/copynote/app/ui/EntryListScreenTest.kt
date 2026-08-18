@@ -128,12 +128,12 @@ class EntryListScreenTest {
 
         composeTestRule.onNodeWithContentDescription("Open $targetUser").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(targetUser).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(targetUser)[1].assertIsDisplayed()
         composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
 
         composeTestRule.onNodeWithContentDescription("Open $targetUser").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText(targetUser).assertIsDisplayed()
+        composeTestRule.onAllNodesWithText(targetUser)[1].assertIsDisplayed()
         composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
     }
 

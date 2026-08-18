@@ -18,3 +18,4 @@
 - Task 1: fix round 2/5 opened — reviewer found the deferred fixture still inferred open and mutation-refresh phases from mutable state instead of explicit request gates.
 - Task 1: fix round 2/5 (finding addressed, 0 open — explicit lookup and mutation gates; commits 6c53130..ddd941e)
 - Task 1: complete (commits 6c53130..ddd941e, review clean)
+- Task 2: complete (commits ddd941e..6bba821, review approved; 1 minor deferred)
