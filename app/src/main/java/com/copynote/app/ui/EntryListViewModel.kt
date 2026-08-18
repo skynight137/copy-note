@@ -462,7 +462,11 @@ class EntryListViewModel(
         persistMutation(
             operation = "mark used",
             action = { accountRepository.markUsed(id, now) },
-            onSuccess = { setNotice(StorageNotice("Copied")) },
+            onSuccess = {
+                updateLastUsed(id, now)
+                setNotice(StorageNotice("Copied"))
+            },
+            refreshPage = false,
         )
     }
 
@@ -744,6 +748,7 @@ class EntryListViewModel(
         operation: String,
         action: () -> Unit,
         onSuccess: () -> Unit = {},
+        refreshPage: Boolean = true,
     ) {
         recordDebug("$operation requested")
         val mutationId = mutationSequence.incrementAndGet()
@@ -754,8 +759,10 @@ class EntryListViewModel(
                     recordDebug("$operation started")
                     action()
                     if (mutationId == mutationSequence.get()) {
-                        val refreshGeneration = invalidatePageRequests()
-                        reloadAfterMutation(refreshGeneration)
+                        if (refreshPage) {
+                            val refreshGeneration = invalidatePageRequests()
+                            reloadAfterMutation(refreshGeneration)
+                        }
                     }
                     if (mutationId == mutationSequence.get()) {
                         onSuccess()
@@ -774,6 +781,15 @@ class EntryListViewModel(
                 }
             }
         }
+    }
+
+    private fun updateLastUsed(id: String, timestamp: Long) {
+        val update = { entry: Entry ->
+            if (entry.id == id) entry.copy(lastUsedAt = timestamp) else entry
+        }
+        _page.value = _page.value.copy(rows = _page.value.rows.map(update))
+        _entries.value = _entries.value.map(update)
+        _pinnedEntries.value = _pinnedEntries.value.map(update)
     }
 
     private fun reloadAfterMutation(generation: Long) {

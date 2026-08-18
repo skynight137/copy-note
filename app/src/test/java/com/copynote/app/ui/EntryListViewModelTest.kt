@@ -573,6 +573,34 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `copying an entry keeps the currently loaded page in place`() {
+        val entries =
+            (1..75).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "%03d".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.loadNextPage()
+        val loadedIds = viewModel.page.value.rows.map(Entry::id)
+
+        viewModel.copyPass("account-75", application)
+
+        assertEquals(loadedIds, viewModel.page.value.rows.map(Entry::id))
+        assertNotNull(viewModel.page.value.rows.last().lastUsedAt)
+        assertEquals(75, viewModel.page.value.rows.size)
+    }
+
+    @Test
     fun `copying a username uses the clipboard`() {
         val clipboard = FakeClipboard()
         val viewModel =
@@ -1206,6 +1234,65 @@ class EntryListViewModelTest {
         override fun copy(context: Context, label: String, text: String) {
             wasUsed = true
         }
+    }
+
+    private class PagedAccountRepository(initialEntries: List<Entry>) : AccountRepository {
+        private var entries = initialEntries
+
+        override fun page(query: String, offset: Int, limit: Int): AccountPage {
+            val matching = entries.sortedBy(Entry::user)
+            val rows = matching.drop(offset).take(limit)
+            return AccountPage(
+                entries = rows,
+                totalMatches = matching.size,
+                offset = offset,
+                hasNext = offset + rows.size < matching.size,
+            )
+        }
+
+        override fun pinned(limit: Int): List<Entry> = entries.filter { it.pinned }.take(limit)
+
+        override fun openWindow(id: String, radius: Int): AccountWindow =
+            AccountWindow(emptyList(), -1)
+
+        override fun save(entry: Entry) {
+            entries = entries.filterNot { it.id == entry.id } + entry
+        }
+
+        override fun delete(id: String) {
+            entries = entries.filterNot { it.id == id }
+        }
+
+        override fun setPinned(id: String, pinned: Boolean) {
+            entries = entries.map { if (it.id == id) it.copy(pinned = pinned) else it }
+        }
+
+        override fun markUsed(id: String, timestamp: Long) {
+            entries = entries.map { if (it.id == id) it.copy(lastUsedAt = timestamp) else it }
+        }
+
+        override fun replaceAll(entries: Sequence<Entry>): Int {
+            this.entries = entries.toList()
+            return this.entries.size
+        }
+
+        override fun appendAll(entries: Sequence<Entry>): Int {
+            val imported = entries.toList()
+            this.entries += imported
+            return imported.size
+        }
+
+        @Suppress("DEPRECATION")
+        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
+
+        override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
+            BackupImportPreview.fromEntries(emptyList(), entries.size)
+
+        override fun export(format: FileFormat, sink: Appendable) = Unit
+
+        override fun exportTo(uri: Uri, format: FileFormat) = Unit
+
+        override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 
     private class PageDuringSaveRepository(private val initialEntry: Entry) : AccountRepository {
