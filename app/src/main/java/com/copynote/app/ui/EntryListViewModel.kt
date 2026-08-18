@@ -269,6 +269,7 @@ class EntryListViewModel(
         updateGateway =
             UpdateChecker(
                 manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
+                artifactOriginUrl = BuildConfig.RELEASE_DOWNLOAD_ORIGIN,
                 installedVersion = BuildConfig.VERSION_NAME,
                 cacheDirectory = java.io.File(application.cacheDir, "updates"),
             ),

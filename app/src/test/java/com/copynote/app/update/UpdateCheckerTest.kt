@@ -128,7 +128,7 @@ class UpdateCheckerTest {
                 transport = transport,
             )
 
-        assertTrue(checker.check() is UpdateResult.UpdateAvailable)
+        assertTrue(checker.check() is UpdateResult.MetadataFailure)
         val result =
             checker.downloadAndVerify(
                 ReleaseManifest(
@@ -140,6 +140,108 @@ class UpdateCheckerTest {
             )
 
         assertTrue(result is UpdateResult.DownloadFailure)
+    }
+
+    @Test
+    fun `configured artifact origin permits metadata and artifacts on different hosts`() {
+        val payload = "verified apk"
+        val checker =
+            checker(
+                installedVersion = "1.0.0",
+                artifactOriginUrl = ARTIFACT_ORIGIN_URL,
+                responses =
+                    mapOf(
+                        MANIFEST_URL to
+                            manifestJson(
+                                    version = "1.1.0",
+                                    description = "Update",
+                                    downloadUrl = ARTIFACT_DOWNLOAD_URL,
+                                    payload = payload,
+                                    signatureUrl = ARTIFACT_SIGNATURE_URL,
+                                )
+                                .toByteArray(),
+                        ARTIFACT_DOWNLOAD_URL to payload.toByteArray(),
+                        ARTIFACT_SIGNATURE_URL to "valid signature".toByteArray(),
+                    ),
+                signatureVerifier = DetachedSignatureVerifier { _, _, _ -> true },
+            )
+
+        assertTrue(checker.check() is UpdateResult.UpdateAvailable)
+        val result =
+            checker.downloadAndVerify(
+                ReleaseManifest(
+                    version = "1.1.0",
+                    description = "Update",
+                    downloadUrl = ARTIFACT_DOWNLOAD_URL,
+                    sha256 = sha256(payload.toByteArray()),
+                    signatureDownloadUrl = ARTIFACT_SIGNATURE_URL,
+                    signatureKeyFingerprint = TEST_FINGERPRINT,
+                )
+            )
+
+        assertTrue(result is UpdateResult.VerifiedUpdate)
+    }
+
+    @Test
+    fun `configured artifact origin rejects a third-host download before transport access`() {
+        val transport = RecordingTransport(emptyMap())
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+                artifactOriginUrl = ARTIFACT_ORIGIN_URL,
+            )
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = "https://third.example.test/update.apk",
+                sha256 = "0".repeat(64),
+                signatureDownloadUrl = ARTIFACT_SIGNATURE_URL,
+                signatureKeyFingerprint = TEST_FINGERPRINT,
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.DownloadFailure)
+        assertTrue(transport.openedUrls.isEmpty())
+    }
+
+    @Test
+    fun `configured artifact origin rejects a third-host signature before signature access`() {
+        val payload = "verified apk"
+        val transport = RecordingTransport(mapOf(ARTIFACT_DOWNLOAD_URL to payload.toByteArray()))
+        val checker =
+            UpdateChecker(
+                manifestUrl = MANIFEST_URL,
+                installedVersion = "1.0.0",
+                cacheDirectory = temporaryFolder.root,
+                transport = transport,
+                artifactOriginUrl = ARTIFACT_ORIGIN_URL,
+                signatureVerifier = DetachedSignatureVerifier { _, _, _ -> true },
+            )
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.0",
+                description = "Update",
+                downloadUrl = ARTIFACT_DOWNLOAD_URL,
+                sha256 = sha256(payload.toByteArray()),
+                signatureDownloadUrl = "https://third.example.test/update.apk.asc",
+                signatureKeyFingerprint = TEST_FINGERPRINT,
+            )
+
+        val result = checker.downloadAndVerify(manifest)
+
+        assertTrue(result is UpdateResult.SignatureFailure)
+        assertTrue(transport.openedUrls.isEmpty())
+    }
+
+    @Test
+    fun `release track helper distinguishes development and stable versions`() {
+        assertEquals(ReleaseTrack.DEVELOPMENT, releaseTrackForVersion("1.0.4-dev.2"))
+        assertEquals(ReleaseTrack.STABLE, releaseTrackForVersion("1.0.4"))
     }
 
     @Test
@@ -498,6 +600,7 @@ class UpdateCheckerTest {
         installedVersion: String,
         responses: Map<String, ByteArray>,
         signatureVerifier: DetachedSignatureVerifier? = null,
+        artifactOriginUrl: String = MANIFEST_URL,
     ): TestableUpdateChecker {
         val transport = RecordingTransport(responses)
         val updateChecker =
@@ -507,6 +610,7 @@ class UpdateCheckerTest {
                     installedVersion = installedVersion,
                     cacheDirectory = temporaryFolder.root,
                     transport = transport,
+                    artifactOriginUrl = artifactOriginUrl,
                 )
             } else {
                 UpdateChecker(
@@ -515,6 +619,7 @@ class UpdateCheckerTest {
                     cacheDirectory = temporaryFolder.root,
                     transport = transport,
                     signatureVerifier = signatureVerifier,
+                    artifactOriginUrl = artifactOriginUrl,
                 )
             }
         return TestableUpdateChecker(
@@ -528,6 +633,7 @@ class UpdateCheckerTest {
         description: String,
         downloadUrl: String,
         payload: String,
+        signatureUrl: String = SIGNATURE_URL,
     ): String =
         """
         {
@@ -535,7 +641,7 @@ class UpdateCheckerTest {
           "description": "$description",
           "download_url": "$downloadUrl",
           "sha256": "${sha256(payload.toByteArray())}",
-          "signature_download_url": "$SIGNATURE_URL",
+          "signature_download_url": "$signatureUrl",
           "signature_key_fingerprint": "$TEST_FINGERPRINT"
         }
         """
@@ -599,6 +705,9 @@ class UpdateCheckerTest {
     companion object {
         private const val MANIFEST_URL = "https://example.test/app-release.json"
         private const val SIGNATURE_URL = "https://example.test/update.apk.asc"
+        private const val ARTIFACT_ORIGIN_URL = "https://artifacts.example.test"
+        private const val ARTIFACT_DOWNLOAD_URL = "$ARTIFACT_ORIGIN_URL/update.apk"
+        private const val ARTIFACT_SIGNATURE_URL = "$ARTIFACT_ORIGIN_URL/update.apk.asc"
         private const val TEST_FINGERPRINT = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     }
 }
