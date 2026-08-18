@@ -117,6 +117,34 @@ class EntryListScreenTest {
     }
 
     @Test
+    fun availableDevelopmentUpdateShowsCompleteVersionComparison() {
+        val viewModel =
+            render(
+                updateGateway =
+                    FakeUpdateGateway(
+                        UpdateResult.UpdateAvailable(
+                            ReleaseManifest(
+                                version = "1.0.4-dev.2",
+                                description = "Copy Note 1.0.4-dev.2 development release.",
+                                downloadUrl = "https://example.test/update.apk",
+                                sha256 = "0".repeat(64),
+                            )
+                        )
+                    )
+            )
+
+        viewModel.checkForUpdates()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithText("Installed version: 1.0.4-dev.1").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Available version: 1.0.4-dev.2").assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("Copy Note 1.0.4-dev.2 development release.")
+            .assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("Version 1.0.4 is available.").assertCountEquals(0)
+    }
+
+    @Test
     fun passwordRevealCanBeToggledWithDescriptiveActions() {
         render(
             Entry(

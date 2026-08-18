@@ -15,6 +15,8 @@ import com.copynote.app.data.EntryStorageException
 import com.copynote.app.data.FileFormat
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
+import com.copynote.app.debug.DebugLogMetadata
+import com.copynote.app.debug.logLines
 import com.copynote.app.model.Entry
 import com.copynote.app.update.MetadataFailureKind
 import com.copynote.app.update.ReleaseManifest
@@ -1051,17 +1053,78 @@ class EntryListViewModelTest {
             viewModel(
                 initialEntries = listOf(Entry(user = "alice@example.test", pass = "secret")),
                 store = store,
+                debugLogMetadata =
+                    DebugLogMetadata(
+                        packageName = "com.copynote.app.debug",
+                        versionName = "1.0.4-dev.3",
+                        versionCode = 42,
+                        buildType = "debug",
+                        updateChannel = "development",
+                        manifestUrl = "https://updates.example.test/dev/app-release.json",
+                        manufacturer = "Test Manufacturer",
+                        model = "Test Model",
+                        product = "test_product",
+                        androidRelease = "15",
+                        apiLevel = 35,
+                        supportedAbis = listOf("x86_64", "arm64-v8a"),
+                    ),
             )
 
         viewModel.addEntry("bob@example.test", "new secret")
         viewModel.exportDebugLog(TestUri())
 
         val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.startsWith("Copy Note debug log\n"))
+        assertTrue(debugLog.contains("package: com.copynote.app.debug"))
+        assertTrue(debugLog.contains("version_name: 1.0.4-dev.3"))
+        assertTrue(debugLog.contains("version_code: 42"))
+        assertTrue(debugLog.contains("build_type: debug"))
+        assertTrue(debugLog.contains("update_channel: development"))
+        assertTrue(
+            debugLog.contains("manifest_url: https://updates.example.test/dev/app-release.json")
+        )
+        assertTrue(debugLog.contains("device_manufacturer: Test Manufacturer"))
+        assertTrue(debugLog.contains("device_model: Test Model"))
+        assertTrue(debugLog.contains("device_product: test_product"))
+        assertTrue(debugLog.contains("android_release: 15"))
+        assertTrue(debugLog.contains("api_level: 35"))
+        assertTrue(debugLog.contains("supported_abis: x86_64, arm64-v8a"))
         assertTrue(debugLog.contains("save requested"))
         assertTrue(debugLog.contains("save succeeded"))
         assertTrue(debugLog.contains("debug log export requested"))
         assertFalse(debugLog.contains("alice@example.test"))
         assertFalse(debugLog.contains("secret"))
+    }
+
+    @Test
+    fun `debug log metadata is bounded and redacts manifest credentials`() {
+        val longDeviceValue = "x".repeat(200)
+        val metadata =
+            DebugLogMetadata(
+                packageName = "com.copynote.app",
+                versionName = "1.0.4",
+                versionCode = 1,
+                buildType = "release",
+                updateChannel = "stable",
+                manifestUrl =
+                    "https://release-user:release-password@updates.example.test/app.json" +
+                        "?token=release-token",
+                manufacturer = "Test\nManufacturer $longDeviceValue",
+                model = longDeviceValue,
+                product = "test_product",
+                androidRelease = "15",
+                apiLevel = 35,
+                supportedAbis = listOf("x86_64"),
+            )
+
+        val debugLog = metadata.logLines().joinToString("\n")
+
+        assertTrue(debugLog.contains("manifest_url: https://updates.example.test/app.json"))
+        assertFalse(debugLog.contains("release-user"))
+        assertFalse(debugLog.contains("release-password"))
+        assertFalse(debugLog.contains("release-token"))
+        assertFalse(debugLog.contains("Test\nManufacturer"))
+        assertFalse(debugLog.contains("x".repeat(81)))
     }
 
     @Test
@@ -1199,6 +1262,7 @@ class EntryListViewModelTest {
         store: EntryPersistence = FakeEntryPersistence(),
         clipboard: FakeClipboard = FakeClipboard(),
         updateGateway: UpdateGateway? = null,
+        debugLogMetadata: DebugLogMetadata = DebugLogMetadata.current(),
     ): EntryListViewModel =
         EntryListViewModel(
             application = application,
@@ -1207,6 +1271,7 @@ class EntryListViewModelTest {
             dispatcher = Dispatchers.Unconfined,
             initialEntries = initialEntries,
             updateGateway = updateGateway,
+            debugLogMetadata = debugLogMetadata,
         )
 
     private class FakeEntryPersistence(

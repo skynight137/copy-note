@@ -1,8 +1,9 @@
 - [Patch-added file endings](patch-file-newline.md) — verify terminal newlines because newly added Kotlin files can fail Spotless after compiling.
 - [Compose account list performance](compose-account-list-performance.md) — keep LazyColumn; bounded pages and guarded query/prefetch work are the scalability boundary.
-- [Update release-origin boundary](update-release-origin.md) — updater metadata, downloads, and redirects must stay on one normalized HTTPS origin.
-- [Gradle verification resource pressure](gradle-verification-resource-pressure.md) — retry combined Android gates with one worker and a bounded heap when the daemon disappears without a task failure.
+- [Update release-origin boundary](update-release-origin.md) — updater metadata and artifacts use separate normalized HTTPS origins with strict redirect matching.
+- [Gradle verification settings](gradle-verification-resource-pressure.md) — normal commands rely on gradle.properties; use bounded retries only after daemon-loss evidence.
 - [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow targets and documented compatibility commands synchronized.
 - [Review plan status semantics](review-plan-status-semantics.md) — `status: done` closes a report artifact; implementation progress requires source and git evidence.
 - [Backup import contract](backup-import-contract.md) — malformed and oversized plaintext backups must fail closed and preview/confirm must share one validated snapshot.
 - [Bouncy Castle OpenPGP runtime](bouncycastle-openpgp-dependency.md) — bcpg 1.80 needs an explicit matching bcutil dependency for release R8.
+- [Diagnostic metadata boundary](debug-log-metadata.md) — Android platform stubs can be null in JVM tests; normalize bounded fields and redact manifest URL credentials before export.

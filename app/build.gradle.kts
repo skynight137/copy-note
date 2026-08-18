@@ -47,6 +47,10 @@ android {
     require(releaseRepository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
         "release.repository must use the OWNER/REPOSITORY format"
     }
+    val releaseChannel =
+        if (version.toString().substringBefore('+').contains('-')) "development" else "stable"
+    val releaseManifestBranch = if (releaseChannel == "development") "dev" else "main"
+    val releaseDownloadOrigin = "https://github.com/$releaseRepository"
 
     defaultConfig {
         applicationId = "com.copynote.app"
@@ -60,7 +64,7 @@ android {
             providers
                 .gradleProperty("releaseManifestUrl")
                 .orElse(
-                    "https://raw.githubusercontent.com/${releaseRepository}/main/app-release.json"
+                    "https://raw.githubusercontent.com/${releaseRepository}/$releaseManifestBranch/app-release.json"
                 )
                 .get()
         buildConfigField(
@@ -68,6 +72,8 @@ android {
             "RELEASE_MANIFEST_URL",
             "\"${releaseManifestUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
         )
+        buildConfigField("String", "RELEASE_CHANNEL", "\"$releaseChannel\"")
+        buildConfigField("String", "RELEASE_DOWNLOAD_ORIGIN", "\"$releaseDownloadOrigin\"")
         val releaseSigningPublicKey =
             providers.gradleProperty("releaseSigningPublicKeyB64").orElse("").get().trim()
         val releaseSigningKeyFingerprint =
@@ -92,6 +98,8 @@ android {
                 "RELEASE_MANIFEST_URL",
                 "\"https://raw.githubusercontent.com/${releaseRepository}/dev/app-release.json\"",
             )
+            buildConfigField("String", "RELEASE_CHANNEL", "\"development\"")
+            buildConfigField("String", "RELEASE_DOWNLOAD_ORIGIN", "\"$releaseDownloadOrigin\"")
         }
 
         release {

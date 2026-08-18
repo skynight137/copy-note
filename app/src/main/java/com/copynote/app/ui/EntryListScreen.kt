@@ -472,7 +472,8 @@ private fun UpdateDialog(
                         Text("Checking the release manifest…")
                     }
                     is UpdateUiState.Available -> {
-                        Text("Version ${state.manifest.version} is available.")
+                        Text("Installed version: ${state.installedVersion}")
+                        Text("Available version: ${state.manifest.version}")
                         Text(
                             state.manifest.description.ifBlank {
                                 "No release notes were provided."

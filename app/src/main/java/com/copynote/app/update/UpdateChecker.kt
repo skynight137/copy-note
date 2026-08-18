@@ -50,6 +50,18 @@ internal fun String.matchesUpdateOrigin(origin: UpdateOrigin): Boolean =
         }
         .getOrDefault(false)
 
+internal enum class ReleaseTrack(val userVisibleName: String) {
+    DEVELOPMENT("Development"),
+    STABLE("Stable"),
+}
+
+internal fun releaseTrackForVersion(version: String): ReleaseTrack =
+    if (version.substringBefore('+').contains('-')) {
+        ReleaseTrack.DEVELOPMENT
+    } else {
+        ReleaseTrack.STABLE
+    }
+
 internal interface UpdateTransport {
     fun open(url: String, allowedOrigin: UpdateOrigin? = null): InputStream
 }
@@ -108,19 +120,22 @@ internal constructor(
             publicKeyBase64 = BuildConfig.RELEASE_SIGNING_PUBLIC_KEY_B64,
             pinnedFingerprint = BuildConfig.RELEASE_SIGNING_KEY_FINGERPRINT,
         ),
+    private val artifactOriginUrl: String = manifestUrl,
 ) : UpdateGateway {
-    private val configuredOrigin: UpdateOrigin? =
+    private val configuredMetadataOrigin: UpdateOrigin? =
         runCatching { httpsOrigin(manifestUrl) }.getOrNull()
+    private val configuredArtifactOrigin: UpdateOrigin? =
+        runCatching { httpsOrigin(artifactOriginUrl) }.getOrNull()
 
     override fun check(): UpdateResult {
-        val origin = configuredOrigin
-        if (origin == null || !manifestUrl.matchesUpdateOrigin(origin)) {
+        val metadataOrigin = configuredMetadataOrigin
+        if (metadataOrigin == null || !manifestUrl.matchesUpdateOrigin(metadataOrigin)) {
             return UpdateResult.MetadataFailure("Release metadata must use HTTPS.")
         }
 
         val manifestText =
             try {
-                transport.open(manifestUrl, origin).use { input ->
+                transport.open(manifestUrl, metadataOrigin).use { input ->
                     readBoundedText(input, MAX_MANIFEST_BYTES)
                 }
             } catch (_: Exception) {
@@ -138,13 +153,20 @@ internal constructor(
                     kind = MetadataFailureKind.MANIFEST,
                 )
             }
+        val artifactOrigin = configuredArtifactOrigin
+        if (artifactOrigin == null || !manifest.downloadUrl.matchesUpdateOrigin(artifactOrigin)) {
+            return UpdateResult.MetadataFailure(
+                message = "Release metadata has an invalid artifact host: ${artifactHost()}.",
+                kind = MetadataFailureKind.MANIFEST,
+            )
+        }
         if (
             manifest.signatureDownloadUrl == null ||
                 manifest.signatureKeyFingerprint == null ||
-                !manifest.signatureDownloadUrl.matchesUpdateOrigin(origin)
+                !manifest.signatureDownloadUrl.matchesUpdateOrigin(artifactOrigin)
         ) {
             return UpdateResult.MetadataFailure(
-                message = "Release metadata has invalid signature transport.",
+                message = "Release metadata has an invalid artifact host: ${artifactHost()}.",
                 kind = MetadataFailureKind.MANIFEST,
             )
         }
@@ -174,10 +196,12 @@ internal constructor(
     }
 
     override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult {
-        val origin = configuredOrigin
-        if (origin == null || !manifest.downloadUrl.matchesUpdateOrigin(origin)) {
+        val artifactOrigin = configuredArtifactOrigin
+        if (artifactOrigin == null || !manifest.downloadUrl.matchesUpdateOrigin(artifactOrigin)) {
             return UpdateResult.DownloadFailure(
-                "The update download must use the configured release host."
+                "The update download must use the configured release artifact host: " +
+                    artifactHost() +
+                    "."
             )
         }
         if (!LOWERCASE_SHA256.matches(manifest.sha256)) {
@@ -188,7 +212,7 @@ internal constructor(
         if (signatureUrl == null || signatureFingerprint == null) {
             return UpdateResult.SignatureFailure(SignatureFailureReason.MISSING_METADATA)
         }
-        if (!signatureUrl.matchesUpdateOrigin(origin)) {
+        if (!signatureUrl.matchesUpdateOrigin(artifactOrigin)) {
             return UpdateResult.SignatureFailure(SignatureFailureReason.CROSS_ORIGIN)
         }
 
@@ -204,7 +228,7 @@ internal constructor(
             signatureTemporary.delete()
             val digest = MessageDigest.getInstance("SHA-256")
             var bytes = 0L
-            transport.open(manifest.downloadUrl, origin).use { input ->
+            transport.open(manifest.downloadUrl, artifactOrigin).use { input ->
                 temporary.outputStream().use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
@@ -226,7 +250,7 @@ internal constructor(
                 return UpdateResult.DigestMismatch(manifest.sha256, actual)
             }
             try {
-                transport.open(signatureUrl, origin).use { input ->
+                transport.open(signatureUrl, artifactOrigin).use { input ->
                     signatureTemporary.outputStream().use { output ->
                         copyBounded(input, output, MAX_SIGNATURE_BYTES)
                     }
@@ -263,6 +287,8 @@ internal constructor(
             signatureTemporary.delete()
         }
     }
+
+    private fun artifactHost(): String = configuredArtifactOrigin?.host ?: "unavailable"
 
     private data class SemanticVersion(
         val major: Int,

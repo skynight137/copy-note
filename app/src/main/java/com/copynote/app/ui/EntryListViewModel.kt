@@ -25,6 +25,8 @@ import com.copynote.app.data.LegacyAccountRepository
 import com.copynote.app.data.SQLiteAccountRepository
 import com.copynote.app.data.StorageFailureReason
 import com.copynote.app.data.StorageOperation
+import com.copynote.app.debug.DebugLogMetadata
+import com.copynote.app.debug.logLines
 import com.copynote.app.model.Entry
 import com.copynote.app.update.UpdateChecker
 import com.copynote.app.update.UpdateGateway
@@ -256,6 +258,7 @@ class EntryListViewModel(
     initialEntries: List<Entry>? = null,
     private val updateGateway: UpdateGateway? = null,
     private val repositoryFactory: (() -> AccountRepository)? = null,
+    private val debugLogMetadata: DebugLogMetadata = DebugLogMetadata.current(),
 ) : AndroidViewModel(application) {
 
     constructor(
@@ -269,6 +272,7 @@ class EntryListViewModel(
         updateGateway =
             UpdateChecker(
                 manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
+                artifactOriginUrl = BuildConfig.RELEASE_DOWNLOAD_ORIGIN,
                 installedVersion = BuildConfig.VERSION_NAME,
                 cacheDirectory = java.io.File(application.cacheDir, "updates"),
             ),
@@ -507,7 +511,11 @@ class EntryListViewModel(
                             setNotice(StorageNotice("You're up to date."))
                         }
                         is UpdateResult.UpdateAvailable -> {
-                            _updateState.value = UpdateUiState.Available(result.manifest)
+                            _updateState.value =
+                                UpdateUiState.Available(
+                                    manifest = result.manifest,
+                                    installedVersion = BuildConfig.VERSION_NAME,
+                                )
                         }
                         is UpdateResult.MetadataFailure ->
                             setUpdateFailure(result.message, result.kind)
@@ -932,6 +940,7 @@ class EntryListViewModel(
         synchronized(debugEvents) {
             buildString {
                 appendLine("Copy Note debug log")
+                debugLogMetadata.logLines().forEach(::appendLine)
                 appendLine("Events contain no entry contents or passwords.")
                 debugEvents.forEach(::appendLine)
             }

@@ -35,7 +35,7 @@ generated skill contents are intentionally excluded by [[.gitignore]].
   [[app/src/main/java/com/copynote/app/data]]
 - **System integration:** Android Storage Access Framework for user-selected
   backup files and an Android clipboard gateway
-- **Updates:** HTTPS release metadata, same-origin APK transport, and
+- **Updates:** HTTPS release metadata, origin-validated APK transport, and
   SHA-256-verified cached updates
 - **Testing:** JVM unit tests under
   [[app/src/test/java/com/copynote/app]]

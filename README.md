@@ -45,7 +45,10 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   Android can suppress them from clipboard previews and history where supported.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values. The
-  optional app log contains event metadata and sanitized error details only.
+  optional app log contains labeled package, version, build, update-channel,
+  manifest, device, and ABI metadata plus sanitized error details only.
+  Device fields are normalized and bounded; manifest credentials, query values,
+  and fragments are removed before logging.
 
 ## Troubleshooting local storage
 
@@ -131,6 +134,12 @@ The release pipeline:
 2. Updates the Android version and changelog.
 3. Builds and signs `CopyNote-<version>.apk`.
 4. Publishes the APK, detached signature, and release metadata.
+
+Stable release versions use the `main` update manifest, while semantic-version
+prereleases use `dev`. Debug builds always use the `dev` manifest. Release
+metadata is fetched from the configured manifest origin and APK/signature
+artifacts are fetched from the configured GitHub release origin; both origins
+are HTTPS-only and validated before transport.
 
 Release builds require the configured Android signing keystore and release
 secrets. See [docs/releasing.md](docs/releasing.md) for the complete release

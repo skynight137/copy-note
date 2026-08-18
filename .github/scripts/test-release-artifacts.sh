@@ -106,18 +106,17 @@ EOF
 
 run_prepare() {
   local fixture="$1"
-  shift
+  local version="${2:-1.0.0}"
   (
     cd "${fixture}"
-    if [[ "${1:-}" == GPG_STUB_FAIL=* ]]; then
-      export "${1}"
-      shift
+    if [[ "${3:-}" == GPG_STUB_FAIL=* ]]; then
+      export "${3}"
     fi
     PATH="${fixture}/bin:${PATH}" \
       GITHUB_REPOSITORY=owner/repository \
       GPG_FINGERPRINT= \
       GPG_PASSPHRASE= \
-      bash .github/scripts/prepare-release.sh 1.0.0
+      bash .github/scripts/prepare-release.sh "${version}"
   )
 }
 
@@ -147,7 +146,7 @@ test_prepare_is_atomic_when_signing_fails() {
   before_manifest="${fixture}/manifest.before"
   cp "${fixture}/app-release.json" "${before_manifest}"
 
-  if run_prepare "${fixture}" GPG_STUB_FAIL=1 >"${fixture}/stdout" 2>"${fixture}/stderr"; then
+  if GPG_STUB_FAIL=1 run_prepare "${fixture}" >"${fixture}/stdout" 2>"${fixture}/stderr"; then
     fail "prepare should fail when signing fails"
   fi
 
@@ -188,6 +187,21 @@ test_prepare_publishes_only_after_signing() {
     fail "successful prepare did not write the release version"
 }
 
+test_prepare_generates_description_from_release_version() {
+  local stable_fixture development_fixture
+  stable_fixture="$(create_fixture stable-description one)"
+  run_prepare "${stable_fixture}" 1.0.0 >"${stable_fixture}/stdout"
+  grep -q '"description": "Copy Note 1.0.0 stable release."' \
+    "${stable_fixture}/app-release.json" ||
+    fail "stable release description did not use the release version"
+
+  development_fixture="$(create_fixture development-description one)"
+  run_prepare "${development_fixture}" 1.0.0-dev.2 >"${development_fixture}/stdout"
+  grep -q '"description": "Copy Note 1.0.0-dev.2 development release."' \
+    "${development_fixture}/app-release.json" ||
+    fail "development release description did not use the release version"
+}
+
 test_publish_uses_fixed_node_program() {
   if grep -Fq "node -e" "${PUBLISH_SCRIPT}"; then
     fail "publish script still interpolates JavaScript source with node -e"
@@ -224,6 +238,7 @@ test_rejects_multiple_release_apks
 test_prepare_is_atomic_when_signing_fails
 test_prepare_is_atomic_when_manifest_is_malformed
 test_prepare_publishes_only_after_signing
+test_prepare_generates_description_from_release_version
 test_publish_uses_fixed_node_program
 test_publish_handles_hostile_json_values
 

@@ -155,6 +155,10 @@ if (!Number.isSafeInteger(numericSize) || numericSize < 0) {
 
 manifest.created_at = new Date().toISOString();
 manifest.version = version;
+const isDevelopment = version.includes("-");
+manifest.description = `Copy Note ${version} ${
+  isDevelopment ? "development" : "stable"
+} release.`;
 manifest.download_url = `${releaseBase}/${apkName}`;
 manifest.signature_download_url = `${releaseBase}/${apkName}.asc`;
 manifest.sha256 = sha256;
