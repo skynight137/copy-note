@@ -1,3 +1,9 @@
+## [1.1.3](https://github.com/skynight137/copy-note/compare/v1.1.2...v1.1.3) (2026-08-18)
+
+### Bug Fixes
+
+* preserve list position after copying ([c11b48f](https://github.com/skynight137/copy-note/commit/c11b48f9b1975dea7cfb8181aa97b2e2fde42aff))
+
 ## [1.1.2](https://github.com/skynight137/copy-note/compare/v1.1.1...v1.1.2) (2026-08-18)
 
 ### Bug Fixes
