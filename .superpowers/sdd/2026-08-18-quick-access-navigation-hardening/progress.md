@@ -16,3 +16,5 @@
 - No plan/spec conflict found. README and quick-access-navigation.md are reachable and agree with the plan.
 - Task 1: fix round 1/5 opened — reviewer found the deferred fixture was call-count-dependent, did not reliably establish an off-window target, and could not prove stale lookup rejection.
 - Task 1: fix round 2/5 opened — reviewer found the deferred fixture still inferred open and mutation-refresh phases from mutable state instead of explicit request gates.
+- Task 1: fix round 2/5 (finding addressed, 0 open — explicit lookup and mutation gates; commits 6c53130..ddd941e)
+- Task 1: complete (commits 6c53130..ddd941e, review clean)

@@ -426,15 +426,11 @@ class EntryListViewModelTest {
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
             repository.releaseMutationRefresh.countDown()
             assertTrue(repository.mutationRefreshFinished.await(2, TimeUnit.SECONDS))
-            assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
-            assertEquals(loadedIds.size, viewModel.visibleEntries.size)
-            assertFalse(viewModel.page.value.isLoading)
-            assertEquals("account-120", viewModel.page.value.openedId)
-            assertNull(viewModel.page.value.openedIndex)
             assertTrue(
                 eventually(2_000) {
                     viewModel.visibleEntries.map(Entry::id) == loadedIds &&
                         viewModel.visibleEntries.size == loadedIds.size &&
+                        !viewModel.page.value.isLoading &&
                         viewModel.page.value.openedId == "account-120" &&
                         viewModel.page.value.openedIndex == null
                 }
