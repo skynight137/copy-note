@@ -369,15 +369,7 @@ class EntryListViewModelTest {
 
     @Test
     fun `quick access open interrupted by pin mutation keeps the loaded window stable`() {
-        val entries =
-            (0..74).map { index ->
-                Entry(
-                    id = "account-$index",
-                    user = "account-%03d@example.test".format(index),
-                    pass = "password-$index",
-                    pinned = index == 62,
-                )
-            }
+        val entries = (0..74).map { index -> Entry(id = "account-$index", user = "account-%03d@example.test".format(index), pass = "password-$index", pinned = index == 62) }
         val repository = DeferredQuickAccessRepository(entries.toMutableList(), targetId = "account-62")
         val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
         val viewModel =
@@ -393,8 +385,9 @@ class EntryListViewModelTest {
             assertTrue(repository.firstPageFinished.await(2, TimeUnit.SECONDS))
 
             viewModel.loadNextPage()
-            assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(repository.openPageStarted.await(2, TimeUnit.SECONDS))
             val loadedIds = viewModel.visibleEntries.map(Entry::id)
+            assertTrue(loadedIds.none { it == "account-62" })
 
             viewModel.openEntry("account-62")
             assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
@@ -402,21 +395,17 @@ class EntryListViewModelTest {
             viewModel.togglePin("account-55")
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
 
-            repository.releaseTargetLookup.countDown()
+            repository.releaseOpenPage.countDown()
             assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
-            assertTrue(
-                eventually(2_000) {
-                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
-                        viewModel.visibleEntries.size == loadedIds.size &&
-                        !viewModel.page.value.isLoading
-                }
-            )
 
             assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
             assertEquals(loadedIds.size, viewModel.visibleEntries.size)
             assertFalse(viewModel.page.value.isLoading)
+            assertNull(viewModel.page.value.openedId)
+            assertNull(viewModel.page.value.openedIndex)
         } finally {
             repository.releaseTargetLookup.countDown()
+            repository.releaseOpenPage.countDown()
             dispatcher.close()
         }
     }
@@ -1711,64 +1700,42 @@ class EntryListViewModelTest {
 
     private class DeferredQuickAccessRepository(
         private val entries: MutableList<Entry>,
-        private val targetId: String,
     ) : AccountRepository {
-        private val pageCalls = AtomicInteger()
         val firstPageFinished = CountDownLatch(1)
-        val secondPageFinished = CountDownLatch(1)
+        val openPageStarted = CountDownLatch(1)
+        val releaseOpenPage = CountDownLatch(1)
         val targetLookupStarted = CountDownLatch(1)
         val releaseTargetLookup = CountDownLatch(1)
         val targetLookupFinished = CountDownLatch(1)
         val refreshStarted = CountDownLatch(1)
+        private var mutationInFlight = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
-            when (pageCalls.getAndIncrement()) {
-                0 -> {
-                    val firstWindow = entries.sortedBy(Entry::user).take(limit)
+            when {
+                query.isEmpty() && offset == 0 -> {
                     firstPageFinished.countDown()
+                    AccountPage(entries.sortedBy(Entry::user).take(limit), entries.size, 0, true)
+                }
+                query.isEmpty() && offset == limit -> {
+                    openPageStarted.countDown()
+                    releaseOpenPage.await(2, TimeUnit.SECONDS)
                     AccountPage(
-                        entries = firstWindow,
+                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
                         totalMatches = entries.size,
-                        offset = 0,
-                        hasNext = true,
+                        offset = offset,
+                        hasNext = offset + limit < entries.size,
                     )
                 }
-                1 -> {
-                    val secondWindow = entries.sortedBy(Entry::user).drop(limit).take(limit)
-                    secondPageFinished.countDown()
+                query.isEmpty() && mutationInFlight && offset == limit * 2 -> {
+                    refreshStarted.countDown()
                     AccountPage(
-                        entries = secondWindow,
+                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
                         totalMatches = entries.size,
-                        offset = limit,
-                        hasNext = true,
+                        offset = offset,
+                        hasNext = offset + limit < entries.size,
                     )
                 }
-                else -> when {
-                    query.isEmpty() && offset >= limit * 2 && offset == limit * 2 -> {
-                        targetLookupStarted.countDown()
-                        releaseTargetLookup.await(2, TimeUnit.SECONDS)
-                        targetLookupFinished.countDown()
-                        val sorted = entries.sortedBy(Entry::user)
-                        val window = sorted.drop(offset).take(limit)
-                        AccountPage(
-                            entries = window,
-                            totalMatches = sorted.size,
-                            offset = offset,
-                            hasNext = offset + window.size < sorted.size,
-                        )
-                    }
-                    query.isEmpty() && offset >= 0 && pageCalls.get() == 3 -> {
-                        refreshStarted.countDown()
-                        val window = entries.sortedBy(Entry::user).drop(offset).take(limit)
-                        AccountPage(
-                            entries = window,
-                            totalMatches = entries.size,
-                            offset = offset,
-                            hasNext = offset + window.size < entries.size,
-                        )
-                    }
-                    else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
-                }
+                else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
             }
 
         override fun pinned(limit: Int): List<Entry> = entries.filter { it.pinned }.take(limit)
@@ -1784,6 +1751,7 @@ class EntryListViewModelTest {
             val index = entries.indexOfFirst { it.id == id }
             if (index >= 0) {
                 entries[index] = entries[index].copy(pinned = pinned)
+                mutationInFlight = true
             }
         }
 
