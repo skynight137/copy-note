@@ -6,13 +6,11 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
@@ -23,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -182,7 +179,12 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = {},
+                title = {
+                    Text(
+                        text = "Copy Note",
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
                 actions = {
                     IconButton(
                         onClick = {
@@ -263,11 +265,12 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.padding(padding).fillMaxSize()) {
+        Column(modifier = Modifier.padding(padding).fillMaxSize().padding(horizontal = 16.dp)) {
             OutlinedTextField(
                 value = searchText,
                 onValueChange = { searchText = it },
                 label = { Text(SearchCopy.searchLabel) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 singleLine = true,
                 trailingIcon =
                     if (searchText.isNotEmpty()) {
@@ -279,7 +282,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                     } else {
                         null
                     },
-                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
             )
             Column(modifier = Modifier.weight(1f)) {
                 PinnedEntriesPanel(
@@ -297,15 +300,14 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                         CircularProgressIndicator()
                     }
                 } else if (visible.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            if (query.isEmpty()) {
-                                "No entries yet. Tap Add to create one or Import to load a file."
-                            } else {
-                                "No accounts match \"$query\"."
-                            }
-                        )
-                    }
+                    EmptyEntriesState(
+                        hasQuery = query.isNotEmpty(),
+                        onAddEntry = {
+                            editorError = null
+                            editorMode = EditorMode.Add
+                        },
+                        onClearSearch = { searchText = "" },
+                    )
                 } else {
                     LazyColumn(modifier = Modifier.weight(1f), state = listState) {
                         items(
@@ -428,14 +430,9 @@ private fun PinnedEntriesPanel(
     val expansionState = if (expanded) "expanded" else "collapsed"
     Surface(
         modifier = Modifier.fillMaxWidth().animateContentSize(),
-        shape =
-            MaterialTheme.shapes.large.copy(
-                topStart = CornerSize(0.dp),
-                topEnd = CornerSize(0.dp),
-            ),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp,
-        shadowElevation = 4.dp,
+        tonalElevation = 2.dp,
     ) {
         Column {
             Row(
@@ -796,46 +793,133 @@ private fun EntryRow(
     onDelete: () -> Unit,
 ) {
     var revealed by remember { mutableStateOf(false) }
-    val background = if (isLastUsed) Color(0xFFFFF3CD) else Color.Transparent
 
-    Row(
-        modifier =
-            Modifier.fillMaxWidth()
-                .background(background)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        colors =
+            CardDefaults.cardColors(
+                containerColor =
+                    if (isLastUsed) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerLow
+                    }
+            ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(entry.user, fontWeight = FontWeight.Medium)
-            Text(if (revealed) entry.pass else PASSWORD_MASK)
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        entry.user,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (revealed) entry.pass else PASSWORD_MASK,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (isLastUsed) {
+                        Text(
+                            text = "Recently used",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                IconButton(onClick = { revealed = !revealed }) {
+                    Icon(
+                        if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                        contentDescription = if (revealed) "Hide password" else "Reveal password",
+                    )
+                }
+            }
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onCopyUser) {
+                    Icon(Icons.Filled.Person, contentDescription = "Copy user")
+                }
+                IconButton(onClick = onCopyPass) {
+                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy pass")
+                }
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Edit entry")
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Filled.Delete,
+                        contentDescription = "Delete entry",
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
+                IconButton(onClick = onTogglePin) {
+                    Icon(
+                        if (entry.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                        contentDescription =
+                            if (entry.pinned) "Unpin ${entry.user} from quick access"
+                            else "Pin ${entry.user} for quick access",
+                    )
+                }
+            }
         }
-        IconButton(onClick = { revealed = !revealed }) {
+    }
+}
+
+@Composable
+private fun EmptyEntriesState(
+    hasQuery: Boolean,
+    onAddEntry: () -> Unit,
+    onClearSearch: () -> Unit,
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Icon(
-                if (revealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                contentDescription = "Reveal password",
+                imageVector = if (hasQuery) Icons.Filled.SearchOff else Icons.Filled.AccountCircle,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(56.dp),
             )
-        }
-        IconButton(onClick = onCopyUser) {
-            Icon(Icons.Filled.Person, contentDescription = "Copy user")
-        }
-        IconButton(onClick = onCopyPass) {
-            Icon(Icons.Filled.ContentCopy, contentDescription = "Copy pass")
-        }
-        IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, contentDescription = "Edit entry") }
-        IconButton(onClick = onDelete) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "Delete entry",
-                tint = MaterialTheme.colorScheme.error,
+            Text(
+                text = if (hasQuery) "No matching accounts" else "No accounts saved yet",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold,
             )
-        }
-        IconButton(onClick = onTogglePin) {
-            Icon(
-                if (entry.pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                contentDescription =
-                    if (entry.pinned) "Unpin ${entry.user} from quick access"
-                    else "Pin ${entry.user} for quick access",
+            Text(
+                text =
+                    if (hasQuery) {
+                        "Try a different search or clear the current filter."
+                    } else {
+                        "Add an account or import a backup to get started."
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (hasQuery) {
+                OutlinedButton(onClick = onClearSearch) {
+                    Icon(Icons.Filled.Clear, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Clear search")
+                }
+            } else {
+                Button(onClick = onAddEntry) {
+                    Icon(Icons.Filled.Add, contentDescription = null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Add account")
+                }
+            }
         }
     }
 }

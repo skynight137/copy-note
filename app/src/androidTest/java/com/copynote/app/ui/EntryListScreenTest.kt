@@ -2,15 +2,20 @@ package com.copynote.app.ui
 
 import android.app.Application
 import android.net.Uri
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.copynote.app.data.BackupImportPreview
@@ -29,10 +34,9 @@ class EntryListScreenTest {
     fun emptyStateExplainsHowToStartAndOpensAddDialog() {
         render()
 
-        composeTestRule
-            .onNodeWithText("No entries yet. Tap Add to create one or Import to load a file.")
-            .assertIsDisplayed()
-        composeTestRule.onNodeWithContentDescription("Add entry").performClick()
+        composeTestRule.onNodeWithText("Copy Note").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No accounts saved yet").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Add account").performClick()
         composeTestRule.onNodeWithText("Add entry").assertIsDisplayed()
         composeTestRule.onNodeWithText("Cancel").performClick()
     }
@@ -56,6 +60,30 @@ class EntryListScreenTest {
         composeTestRule
             .onNodeWithContentDescription("Pin 5010 for quick access")
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun entryActionsRemainVisibleOnNarrowScreens() {
+        renderAtWidth(
+            width = 320.dp,
+            Entry(
+                id = "account",
+                user = "5010",
+                pass = "secret",
+            ),
+        )
+
+        listOf(
+                "Reveal password",
+                "Copy user",
+                "Copy pass",
+                "Edit entry",
+                "Delete entry",
+                "Pin 5010 for quick access",
+            )
+            .forEach { contentDescription ->
+                composeTestRule.onNodeWithContentDescription(contentDescription).assertIsDisplayed()
+            }
     }
 
     @Test
@@ -98,15 +126,11 @@ class EntryListScreenTest {
             }
         render(*entries.toTypedArray())
 
-        composeTestRule
-            .onNodeWithContentDescription("Open $targetUser")
-            .performClick()
+        composeTestRule.onNodeWithContentDescription("Open $targetUser").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
 
-        composeTestRule
-            .onNodeWithContentDescription("Open $targetUser")
-            .performClick()
+        composeTestRule.onNodeWithContentDescription("Open $targetUser").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onAllNodesWithText(targetUser).assertCountEquals(2)
     }
@@ -144,6 +168,14 @@ class EntryListScreenTest {
     }
 
     private fun render(vararg entries: Entry): EntryListViewModel {
+        return renderWithWidth(width = null, *entries)
+    }
+
+    private fun renderAtWidth(width: Dp, vararg entries: Entry): EntryListViewModel {
+        return renderWithWidth(width, *entries)
+    }
+
+    private fun renderWithWidth(width: Dp?, vararg entries: Entry): EntryListViewModel {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val viewModel =
             EntryListViewModel(
@@ -153,7 +185,13 @@ class EntryListScreenTest {
                 initialEntries = entries.toList(),
             )
         composeTestRule.setContent {
-            MaterialTheme { EntryListScreen(viewModel = viewModel) }
+            MaterialTheme {
+                if (width == null) {
+                    EntryListScreen(viewModel = viewModel)
+                } else {
+                    Box(Modifier.width(width)) { EntryListScreen(viewModel = viewModel) }
+                }
+            }
         }
         composeTestRule.waitForIdle()
         return viewModel
