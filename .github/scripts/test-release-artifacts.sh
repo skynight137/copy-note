@@ -106,17 +106,11 @@ EOF
 
 run_prepare() {
   local fixture="$1"
-  local version="1.0.0"
-  if [[ "${2:-}" =~ ^[0-9] ]]; then
-    version="$2"
-    shift
-  fi
-  shift
+  local version="${2:-1.0.0}"
   (
     cd "${fixture}"
-    if [[ "${1:-}" == GPG_STUB_FAIL=* ]]; then
-      export "${1}"
-      shift
+    if [[ "${3:-}" == GPG_STUB_FAIL=* ]]; then
+      export "${3}"
     fi
     PATH="${fixture}/bin:${PATH}" \
       GITHUB_REPOSITORY=owner/repository \
@@ -152,7 +146,7 @@ test_prepare_is_atomic_when_signing_fails() {
   before_manifest="${fixture}/manifest.before"
   cp "${fixture}/app-release.json" "${before_manifest}"
 
-  if run_prepare "${fixture}" GPG_STUB_FAIL=1 >"${fixture}/stdout" 2>"${fixture}/stderr"; then
+  if GPG_STUB_FAIL=1 run_prepare "${fixture}" >"${fixture}/stdout" 2>"${fixture}/stderr"; then
     fail "prepare should fail when signing fails"
   fi
 
