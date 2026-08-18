@@ -508,7 +508,11 @@ class EntryListViewModel(
                             setNotice(StorageNotice("You're up to date."))
                         }
                         is UpdateResult.UpdateAvailable -> {
-                            _updateState.value = UpdateUiState.Available(result.manifest)
+                            _updateState.value =
+                                UpdateUiState.Available(
+                                    manifest = result.manifest,
+                                    installedVersion = BuildConfig.VERSION_NAME,
+                                )
                         }
                         is UpdateResult.MetadataFailure ->
                             setUpdateFailure(result.message, result.kind)

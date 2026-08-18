@@ -7,7 +7,10 @@ sealed interface UpdateUiState {
 
     data object Checking : UpdateUiState
 
-    data class Available(val manifest: ReleaseManifest) : UpdateUiState
+    data class Available(
+        val manifest: ReleaseManifest,
+        val installedVersion: String,
+    ) : UpdateUiState
 
     data class Downloading(val manifest: ReleaseManifest) : UpdateUiState
 
