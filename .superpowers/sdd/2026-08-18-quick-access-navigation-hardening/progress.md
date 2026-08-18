@@ -19,3 +19,5 @@
 - Task 1: fix round 2/5 (finding addressed, 0 open — explicit lookup and mutation gates; commits 6c53130..ddd941e)
 - Task 1: complete (commits 6c53130..ddd941e, review clean)
 - Task 2: complete (commits ddd941e..6bba821, review approved; 1 minor deferred)
+- Task 3: complete in source and committed (commits 6bba821..ec4336a; repeated-open Compose test covers off-window target visibility and repeat scroll trigger). Focused instrumentation execution is environment-blocked: `adb devices` reports no connected device/emulator and the SDK has no emulator image.
+- Task 4: review complete; independent five-axis review approved with no Critical or Important findings, focused `EntryListViewModelTest` passes, and `git diff --check` is clean. Final integration remains pending the unavailable instrumentation device.
