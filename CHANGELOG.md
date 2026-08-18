@@ -1,3 +1,10 @@
+## [1.1.1-dev.1](https://github.com/skynight137/copy-note/compare/v1.1.0...v1.1.1-dev.1) (2026-08-18)
+
+### Bug Fixes
+
+* **release:** validate and repair release manifest ([8a56846](https://github.com/skynight137/copy-note/commit/8a56846f86819662700dce79ed4e9a3776141596))
+* upddater ([1c8334f](https://github.com/skynight137/copy-note/commit/1c8334f12891b8c6020b3c93bf565b3416e39e10))
+
 ## [1.1.0](https://github.com/skynight137/copy-note/compare/v1.0.4...v1.1.0) (2026-08-18)
 
 ### Features

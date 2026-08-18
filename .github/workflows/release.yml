@@ -84,6 +84,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Validate release manifest
+        run: |
+          node -e "const manifest = JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); if (!manifest.version || !manifest.download_url || !/^[0-9a-f]{64}$/.test(manifest.sha256)) process.exit(1); if (manifest.signature_download_url && !/^[A-Fa-f0-9]{40}$/.test(manifest.signature_key_fingerprint || '')) process.exit(1); console.log('release manifest JSON valid')"
+
       - name: Verify release scripts
         run: |
           bash -n .github/scripts/*.sh

@@ -56,4 +56,22 @@ grep -Fq 'KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}' <<<"${setup_block}" ||
 grep -Fq 'test -s app/keystore.jks' <<<"${setup_block}" ||
   fail "decoded keystore is not checked for non-empty output"
 
+manifest_validation_line="$(grep -n -- "- name: Validate release manifest" "${WORKFLOW}" | cut -d: -f1 || true)"
+release_action_line="$(grep -n -- "cycjimmy/semantic-release-action@" "${WORKFLOW}" | cut -d: -f1 || true)"
+[[ -n "${manifest_validation_line}" && -n "${release_action_line}" ]] ||
+  fail "release workflow must validate app-release.json before semantic-release"
+[[ "${manifest_validation_line}" -lt "${release_action_line}" ]] ||
+  fail "release manifest validation must run before semantic-release"
+
+manifest_validation_block="$(
+  awk '
+    /- name: Validate release manifest/ { capture = 1; next }
+    capture && /^      - name:/ { exit }
+    capture { print }
+  ' "${WORKFLOW}"
+)"
+grep -Fq "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8'))" \
+  <<<"${manifest_validation_block}" ||
+  fail "release workflow does not parse app-release.json before semantic-release"
+
 echo "Release workflow preflight tests passed"

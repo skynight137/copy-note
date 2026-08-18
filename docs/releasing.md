@@ -215,6 +215,11 @@ Semantic-release:
 5. Creates the matching Git tag and GitHub release.
 6. Publishes `app-release.json` with the release URLs.
 
+The workflow validates `app-release.json` as JSON and checks its required
+version, download URL, SHA-256, and detached-signature fingerprint fields before
+semantic-release starts. This keeps unresolved merge-conflict markers or
+incomplete metadata from reaching the release build.
+
 Release preparation fails closed unless the build output contains exactly one
 universal `CopyNote-release.apk`. The APK, detached signature, and release
 manifest are staged in temporary files; the final paths are replaced only after
@@ -236,6 +241,7 @@ The app update metadata is stored in `/app-release.json`:
   "description": "Release notes in Markdown.",
   "download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk",
   "signature_download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "signature_key_fingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "size_bytes": 1351621,
   "version": "1.0.3"
@@ -244,8 +250,9 @@ The app update metadata is stored in `/app-release.json`:
 
 `version`, `download_url`, and `sha256` are required. `sha256` must be the
 lowercase SHA-256 digest of the exact APK at `download_url`. `size_bytes` is the
-APK size advertised to the app before download. The signature URL, description,
-size, and creation timestamp are optional.
+APK size advertised to the app before download. A detached signature must be
+paired with the 40-character `signature_key_fingerprint`; the signature URL and
+fingerprint are optional only when no detached signature is published.
 
 Stable builds read the manifest from the `main` branch, while semantic-version
 prereleases read it from `dev`. Debug builds also read the `dev` branch
@@ -277,6 +284,7 @@ source .bin/env.sh 2>/dev/null || true
 npm ci --include=dev
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
+node -e 'const m=require("./app-release.json"); if (m.signature_download_url && !/^[A-Fa-f0-9]{40}$/.test(m.signature_key_fingerprint || "")) process.exit(1); console.log("release signature metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
 bash -n scripts/setup.sh .github/scripts/*.sh
 bash .github/scripts/test-release-workflow.sh

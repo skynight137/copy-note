@@ -6,6 +6,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PREPARE_SCRIPT="${ROOT_DIR}/.github/scripts/prepare-release.sh"
 PUBLISH_SCRIPT="${ROOT_DIR}/.github/scripts/publish-release-json.sh"
 TEST_ROOT="$(mktemp -d)"
+TEST_FINGERPRINT="0123456789ABCDEF0123456789ABCDEF01234567"
 trap 'rm -rf "${TEST_ROOT}"' EXIT
 
 fail() {
@@ -114,7 +115,7 @@ run_prepare() {
     fi
     PATH="${fixture}/bin:${PATH}" \
       GITHUB_REPOSITORY=owner/repository \
-      GPG_FINGERPRINT= \
+           GPG_FINGERPRINT="${TEST_FINGERPRINT}" \
       GPG_PASSPHRASE= \
       bash .github/scripts/prepare-release.sh "${version}"
   )
@@ -202,6 +203,15 @@ test_prepare_generates_description_from_release_version() {
     fail "development release description did not use the release version"
 }
 
+test_prepare_includes_signature_fingerprint() {
+  local fixture
+  fixture="$(create_fixture signature-fingerprint one)"
+  run_prepare "${fixture}" 1.0.0 >"${fixture}/stdout"
+  grep -q "\"signature_key_fingerprint\": \"${TEST_FINGERPRINT}\"" \
+    "${fixture}/app-release.json" ||
+    fail "release manifest did not include the signing key fingerprint"
+}
+
 test_publish_uses_fixed_node_program() {
   if grep -Fq "node -e" "${PUBLISH_SCRIPT}"; then
     fail "publish script still interpolates JavaScript source with node -e"
@@ -239,6 +249,7 @@ test_prepare_is_atomic_when_signing_fails
 test_prepare_is_atomic_when_manifest_is_malformed
 test_prepare_publishes_only_after_signing
 test_prepare_generates_description_from_release_version
+test_prepare_includes_signature_fingerprint
 test_publish_uses_fixed_node_program
 test_publish_handles_hostile_json_values
 

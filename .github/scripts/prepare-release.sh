@@ -52,6 +52,11 @@ if [[ "${REPOSITORY}" != "${CONFIGURED_REPOSITORY}" ]]; then
   exit 1
 fi
 
+if [[ ! "${GPG_FINGERPRINT:-}" =~ ^[A-Fa-f0-9]{40}$ ]]; then
+  echo "ERROR: GPG_FINGERPRINT must be a 40-character hexadecimal fingerprint" >&2
+  exit 1
+fi
+
 echo "Preparing ${APK_NAME}..."
 
 VERSION_BACKUP="$(mktemp)"
@@ -140,10 +145,19 @@ elif ! gpg --batch --no-tty --pinentry-mode loopback \
 fi
 
 MANIFEST_TEMP="$(mktemp "${RELEASE_JSON}.XXXXXX")"
-node - "${RELEASE_JSON}" "${MANIFEST_TEMP}" "${VERSION}" "${REPOSITORY}" "${APK_NAME}" "${APK_SHA256}" "${APK_SIZE_BYTES}" <<'NODE'
+node - "${RELEASE_JSON}" "${MANIFEST_TEMP}" "${VERSION}" "${REPOSITORY}" "${APK_NAME}" "${APK_SHA256}" "${APK_SIZE_BYTES}" "${GPG_FINGERPRINT}" <<'NODE'
 const fs = require("fs");
 
-const [manifestPath, outputPath, version, repository, apkName, sha256, sizeBytes] =
+const [
+  manifestPath,
+  outputPath,
+  version,
+  repository,
+  apkName,
+  sha256,
+  sizeBytes,
+  signatureKeyFingerprint,
+] =
   process.argv.slice(2);
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 const releaseBase = `https://github.com/${repository}/releases/download/v${version}`;
@@ -151,6 +165,9 @@ const numericSize = Number(sizeBytes);
 
 if (!Number.isSafeInteger(numericSize) || numericSize < 0) {
   throw new Error("invalid APK size");
+}
+if (!/^[A-Fa-f0-9]{40}$/.test(signatureKeyFingerprint)) {
+  throw new Error("invalid signing key fingerprint");
 }
 
 manifest.created_at = new Date().toISOString();
@@ -161,6 +178,7 @@ manifest.description = `Copy Note ${version} ${
 } release.`;
 manifest.download_url = `${releaseBase}/${apkName}`;
 manifest.signature_download_url = `${releaseBase}/${apkName}.asc`;
+manifest.signature_key_fingerprint = signatureKeyFingerprint.toUpperCase();
 manifest.sha256 = sha256;
 manifest.size_bytes = numericSize;
 
