@@ -1,3 +1,9 @@
+## [1.1.4-dev.2](https://github.com/skynight137/copy-note/compare/v1.1.4-dev.1...v1.1.4-dev.2) (2026-08-18)
+
+### Bug Fixes
+
+* **ui:** repeat quick access jumps without reordering list ([2923d5e](https://github.com/skynight137/copy-note/commit/2923d5ea8f411f02e4235629914663781fa19bfc))
+
 ## [1.1.4-dev.1](https://github.com/skynight137/copy-note/compare/v1.1.3...v1.1.4-dev.1) (2026-08-18)
 
 ### Bug Fixes
