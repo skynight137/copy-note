@@ -417,6 +417,17 @@ class EntryListViewModelTest {
             viewModel.togglePin("account-45")
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
 
+            assertTrue(repository.refreshFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size &&
+                        !viewModel.page.value.isLoading &&
+                        viewModel.page.value.openedId == null &&
+                        viewModel.page.value.openedIndex == null
+                }
+            )
+
             repository.releaseTargetLookup.countDown()
             assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
 
@@ -1734,6 +1745,7 @@ class EntryListViewModelTest {
         val releaseTargetLookup = CountDownLatch(1)
         val targetLookupFinished = CountDownLatch(1)
         val refreshStarted = CountDownLatch(1)
+        val refreshFinished = CountDownLatch(1)
         @Volatile private var mainWindowLoaded = false
         @Volatile private var mutationInFlight = false
 
@@ -1775,12 +1787,15 @@ class EntryListViewModelTest {
                 }
                 query.isEmpty() && mutationInFlight && offset == 0 -> {
                     refreshStarted.countDown()
-                    AccountPage(
-                        entries = entries.sortedBy(Entry::user).take(limit),
-                        totalMatches = entries.size,
-                        offset = 0,
-                        hasNext = entries.size > limit,
-                    )
+                    val refreshedPage =
+                        AccountPage(
+                            entries = entries.sortedBy(Entry::user).take(limit),
+                            totalMatches = entries.size,
+                            offset = 0,
+                            hasNext = entries.size > limit,
+                        )
+                    refreshFinished.countDown()
+                    refreshedPage
                 }
                 else -> error("unexpected page request: query=$query offset=$offset limit=$limit")
             }
