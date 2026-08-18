@@ -431,7 +431,7 @@ class EntryListViewModelTest {
                     viewModel.visibleEntries.map(Entry::id) == loadedIds &&
                         viewModel.visibleEntries.size == loadedIds.size &&
                         !viewModel.page.value.isLoading &&
-                        viewModel.page.value.openedId == "account-120" &&
+                        viewModel.page.value.openedId == null &&
                         viewModel.page.value.openedIndex == null
                 }
             )
