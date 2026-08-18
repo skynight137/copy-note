@@ -1,3 +1,9 @@
+## [1.1.2-dev.1](https://github.com/skynight137/copy-note/compare/v1.1.1...v1.1.2-dev.1) (2026-08-18)
+
+### Bug Fixes
+
+* **diagnostics:** include updater events in app logs ([f7e854c](https://github.com/skynight137/copy-note/commit/f7e854c2857606681dd35103efab69d9cf58da00))
+
 ## [1.1.1](https://github.com/skynight137/copy-note/compare/v1.1.0...v1.1.1) (2026-08-18)
 
 ### Bug Fixes

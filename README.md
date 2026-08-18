@@ -27,7 +27,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   instead of silently treating it as an empty import.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
-  **Export app log** action.
+  **Export app log** action. The log includes updater check/download lifecycle
+  events and safe result classifications.
 - Keep entries in app-private local data between app launches.
 
 ## Security and privacy
@@ -62,6 +63,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   credential backup.
 - If support asks for diagnostics, use **Export app log** in the top bar and
   share only the resulting log file.
+- If an update check or download fails, export the app log after the failure so
+  the updater request, start, result, and failure classification are included.
 - Clearing app data or uninstalling the app removes the app-private entries.
 
 ## Requirements
