@@ -378,7 +378,12 @@ class EntryListViewModelTest {
                     pinned = index == 120,
                 )
             }
-        val repository = DeferredQuickAccessRepository(entries.toMutableList())
+        val repository =
+            DeferredQuickAccessRepository(
+                entries = entries.toMutableList(),
+                targetId = "account-120",
+                refreshId = "account-45",
+            )
         val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
         val viewModel =
             EntryListViewModel(
@@ -419,11 +424,19 @@ class EntryListViewModelTest {
 
             viewModel.togglePin("account-45")
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
+            repository.releaseMutationRefresh.countDown()
+            assertTrue(repository.mutationRefreshFinished.await(2, TimeUnit.SECONDS))
+            assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
+            assertEquals(loadedIds.size, viewModel.visibleEntries.size)
+            assertFalse(viewModel.page.value.isLoading)
+            assertEquals("account-120", viewModel.page.value.openedId)
+            assertNull(viewModel.page.value.openedIndex)
             assertTrue(
                 eventually(2_000) {
-                    !viewModel.page.value.isLoading &&
-                        viewModel.visibleEntries.map(Entry::id) == loadedIds &&
-                        viewModel.visibleEntries.size == loadedIds.size
+                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size &&
+                        viewModel.page.value.openedId == "account-120" &&
+                        viewModel.page.value.openedIndex == null
                 }
             )
 
@@ -1734,7 +1747,11 @@ class EntryListViewModelTest {
         override fun exportDebugLog(uri: Uri, log: String) = Unit
     }
 
-    private class DeferredQuickAccessRepository(private val entries: MutableList<Entry>) :
+    private class DeferredQuickAccessRepository(
+        private val entries: MutableList<Entry>,
+        private val targetId: String,
+        private val refreshId: String,
+    ) :
         AccountRepository {
         val firstPageFinished = CountDownLatch(1)
         val secondPageStarted = CountDownLatch(1)
@@ -1744,8 +1761,11 @@ class EntryListViewModelTest {
         val releaseTargetLookup = CountDownLatch(1)
         val targetLookupFinished = CountDownLatch(1)
         val refreshStarted = CountDownLatch(1)
+        val releaseMutationRefresh = CountDownLatch(1)
+        val mutationRefreshFinished = CountDownLatch(1)
         @Volatile private var mainWindowLoaded = false
-        @Volatile private var mutationInFlight = false
+        @Volatile private var targetLookupInFlight = false
+        @Volatile private var refreshInFlight = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
             when {
@@ -1770,9 +1790,10 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mainWindowLoaded && !mutationInFlight -> {
-                    if (offset == 0) {
+                query.isEmpty() && mainWindowLoaded && offset == 0 && !targetLookupInFlight && !refreshInFlight -> {
+                    if (!targetLookupInFlight) {
                         targetLookupStarted.countDown()
+                        targetLookupInFlight = true
                         releaseTargetLookup.await(2, TimeUnit.SECONDS)
                         targetLookupFinished.countDown()
                     }
@@ -1783,8 +1804,10 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mutationInFlight && offset == 0 -> {
+                query.isEmpty() && mainWindowLoaded && offset == 0 && refreshInFlight -> {
                     refreshStarted.countDown()
+                    releaseMutationRefresh.await(2, TimeUnit.SECONDS)
+                    mutationRefreshFinished.countDown()
                     AccountPage(
                         entries = entries.sortedBy(Entry::user).take(limit),
                         totalMatches = entries.size,
@@ -1808,7 +1831,7 @@ class EntryListViewModelTest {
             val index = entries.indexOfFirst { it.id == id }
             if (index >= 0) {
                 entries[index] = entries[index].copy(pinned = pinned)
-                mutationInFlight = true
+                if (id == refreshId) refreshInFlight = true
             }
         }
 
