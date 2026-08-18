@@ -1764,8 +1764,8 @@ class EntryListViewModelTest {
         val releaseMutationRefresh = CountDownLatch(1)
         val mutationRefreshFinished = CountDownLatch(1)
         @Volatile private var mainWindowLoaded = false
-        @Volatile private var targetLookupInFlight = false
-        @Volatile private var refreshInFlight = false
+        @Volatile private var targetLookupPending = false
+        @Volatile private var mutationRefreshPending = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
             when {
@@ -1790,13 +1790,11 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mainWindowLoaded && offset == 0 && !targetLookupInFlight && !refreshInFlight -> {
-                    if (!targetLookupInFlight) {
-                        targetLookupStarted.countDown()
-                        targetLookupInFlight = true
-                        releaseTargetLookup.await(2, TimeUnit.SECONDS)
-                        targetLookupFinished.countDown()
-                    }
+                query.isEmpty() && mainWindowLoaded && offset == 0 && targetLookupPending -> {
+                    targetLookupStarted.countDown()
+                    releaseTargetLookup.await(2, TimeUnit.SECONDS)
+                    targetLookupPending = false
+                    targetLookupFinished.countDown()
                     AccountPage(
                         entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
                         totalMatches = entries.size,
@@ -1804,9 +1802,10 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mainWindowLoaded && offset == 0 && refreshInFlight -> {
+                query.isEmpty() && mainWindowLoaded && offset == 0 && mutationRefreshPending -> {
                     refreshStarted.countDown()
                     releaseMutationRefresh.await(2, TimeUnit.SECONDS)
+                    mutationRefreshPending = false
                     mutationRefreshFinished.countDown()
                     AccountPage(
                         entries = entries.sortedBy(Entry::user).take(limit),
@@ -1831,7 +1830,8 @@ class EntryListViewModelTest {
             val index = entries.indexOfFirst { it.id == id }
             if (index >= 0) {
                 entries[index] = entries[index].copy(pinned = pinned)
-                if (id == refreshId) refreshInFlight = true
+                if (id == refreshId) mutationRefreshPending = true
+                if (id == targetId) targetLookupPending = true
             }
         }
 
