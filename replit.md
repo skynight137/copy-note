@@ -35,8 +35,7 @@ generated skill contents are intentionally excluded by [[.gitignore]].
   [[app/src/main/java/com/copynote/app/data]]
 - **System integration:** Android Storage Access Framework for user-selected
   backup files and an Android clipboard gateway
-- **Updates:** HTTPS release metadata, origin-validated APK transport, and
-  SHA-256-verified cached updates
+- **Updates:** GitHub Releases page opened for manual APK downloads
 - **Testing:** JVM unit tests under
   [[app/src/test/java/com/copynote/app]]
 - **Dependency and plugin source of truth:** [[gradle/libs.versions.toml]]
@@ -58,7 +57,6 @@ CopyNote/
 │   │   │   ├── model/
 │   │   │   ├── data/
 │   │   │   ├── ui/
-│   │   │   └── update/
 │   │   └── res/values/strings.xml
 │   ├── src/test/java/
 │   ├── build.gradle.kts
@@ -88,7 +86,7 @@ CopyNote/
 - **Compose rendering and user interaction:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
   and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
 - **Application composition root:** [[app/src/main/java/com/copynote/app/MainActivity.kt]]
-- **Update checks and verified downloads:** [[app/src/main/java/com/copynote/app/update/UpdateChecker.kt]]
+- **Release-page update action:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
 - **Tests:** mirror the production package under
   [[app/src/test/java/com/copynote/app]]
 

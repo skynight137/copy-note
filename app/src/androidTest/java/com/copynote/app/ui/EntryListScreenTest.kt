@@ -7,7 +7,6 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -17,10 +16,6 @@ import com.copynote.app.data.BackupImportPreview
 import com.copynote.app.data.EntryPersistence
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
-import com.copynote.app.update.MetadataFailureKind
-import com.copynote.app.update.ReleaseManifest
-import com.copynote.app.update.UpdateGateway
-import com.copynote.app.update.UpdateResult
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +58,15 @@ class EntryListScreenTest {
     }
 
     @Test
+    fun moreActionsMenuOffersTheManualReleasePage() {
+        render()
+
+        composeTestRule.onNodeWithContentDescription("More actions").performClick()
+
+        composeTestRule.onNodeWithText("Open release page").assertIsDisplayed()
+    }
+
+    @Test
     fun pinningEntryAddsItToQuickAccessAndUnpinningRemovesIt() {
         render(
             Entry(
@@ -95,56 +99,6 @@ class EntryListScreenTest {
     }
 
     @Test
-    fun updateFailureShowsRecoveryCopyAndCloseAction() {
-        val viewModel =
-            render(
-                updateGateway =
-                    FakeUpdateGateway(
-                        UpdateResult.MetadataFailure(
-                            message = "Release metadata is invalid.",
-                            kind = MetadataFailureKind.MANIFEST,
-                        )
-                    )
-            )
-
-        viewModel.checkForUpdates()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithText("Update unavailable").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Release metadata is invalid.").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Close").performClick()
-        composeTestRule.onAllNodesWithText("Update unavailable").assertCountEquals(0)
-    }
-
-    @Test
-    fun availableDevelopmentUpdateShowsCompleteVersionComparison() {
-        val viewModel =
-            render(
-                updateGateway =
-                    FakeUpdateGateway(
-                        UpdateResult.UpdateAvailable(
-                            ReleaseManifest(
-                                version = "1.0.4-dev.2",
-                                description = "Copy Note 1.0.4-dev.2 development release.",
-                                downloadUrl = "https://example.test/update.apk",
-                                sha256 = "0".repeat(64),
-                            )
-                        )
-                    )
-            )
-
-        viewModel.checkForUpdates()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithText("Installed version: 1.0.4-dev.1").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Available version: 1.0.4-dev.2").assertIsDisplayed()
-        composeTestRule
-            .onNodeWithText("Copy Note 1.0.4-dev.2 development release.")
-            .assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("Version 1.0.4 is available.").assertCountEquals(0)
-    }
-
-    @Test
     fun passwordRevealCanBeToggledWithDescriptiveActions() {
         render(
             Entry(
@@ -161,10 +115,7 @@ class EntryListScreenTest {
         composeTestRule.onNodeWithText("••••••").assertIsDisplayed()
     }
 
-    private fun render(
-        vararg entries: Entry,
-        updateGateway: UpdateGateway? = null,
-    ): EntryListViewModel {
+    private fun render(vararg entries: Entry): EntryListViewModel {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val viewModel =
             EntryListViewModel(
@@ -172,7 +123,6 @@ class EntryListScreenTest {
                 store = NoopEntryPersistence(entries.toList()),
                 dispatcher = kotlinx.coroutines.Dispatchers.Unconfined,
                 initialEntries = entries.toList(),
-                updateGateway = updateGateway,
             )
         composeTestRule.setContent {
             MaterialTheme { EntryListScreen(viewModel = viewModel) }
@@ -203,11 +153,5 @@ class EntryListScreenTest {
         override fun exportTo(uri: Uri, format: FileFormat, entries: List<Entry>) = Unit
 
         override fun exportDebugLog(uri: Uri, log: String) = Unit
-    }
-
-    private class FakeUpdateGateway(private val result: UpdateResult) : UpdateGateway {
-        override fun check(): UpdateResult = result
-
-        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult = result
     }
 }

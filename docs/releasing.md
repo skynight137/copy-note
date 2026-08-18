@@ -41,6 +41,12 @@ GPG fingerprint format without printing secret values, then verifies that the
 decoded keystore is non-empty. A missing or malformed release input fails the
 job before any release build or signing step begins.
 
+The app uses a deliberately simple update flow: **Open release page** opens
+GitHub Releases, where the user chooses an APK and follows Android's installer
+prompts. Release automation still publishes the APK, detached signature, and
+metadata for release tooling and distribution records. The current app flow is
+documented in [Update flow](updater-comparison.md).
+
 ## Configure release secrets
 
 Configure these values in the GitHub repository that owns the release
@@ -254,11 +260,10 @@ APK size advertised to the app before download. A detached signature must be
 paired with the 40-character `signature_key_fingerprint`; the signature URL and
 fingerprint are optional only when no detached signature is published.
 
-Stable builds read the manifest from the `main` branch, while semantic-version
-prereleases read it from `dev`. Debug builds also read the `dev` branch
-manifest so local testing follows prereleases and does not depend on the stable
-release metadata being available yet. A custom manifest endpoint can be
-supplied with the Gradle property `releaseManifestUrl`.
+The app does not fetch or parse `app-release.json`. It opens the GitHub Releases
+page generated from `release.repository`, and users select and install the APK
+manually. The release workflow retains `app-release.json` as published release
+metadata for automation and distribution records.
 
 The canonical GitHub repository for the default manifest URLs is
 `release.repository` in the root `gradle.properties` file. Release preparation
@@ -266,13 +271,8 @@ fails before building if that setting does not match the repository selected by
 `GITHUB_REPOSITORY` or `origin`, preventing a renamed or forked checkout from
 publishing metadata to an unintended origin.
 
-For update safety, the manifest URL must use the configured normalized HTTPS
-metadata origin, while `download_url` and `signature_download_url` must use the
-configured normalized HTTPS artifact origin (the GitHub release origin by
-default), including the effective port. The updater also rejects cross-host or
-HTTP-downgrade redirects before opening the next connection. Changing
-`releaseManifestUrl` changes only the trusted metadata endpoint; changing the
-artifact repository requires updating `release.repository` as well.
+The release page URL is derived from `release.repository`, so changing the
+artifact repository requires updating that property as well.
 
 ## Local verification
 

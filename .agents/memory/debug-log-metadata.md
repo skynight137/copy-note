@@ -9,8 +9,8 @@ metadata collection must tolerate those values without preventing ordinary
 ViewModel construction.
 
 Exported metadata must be single-line and bounded for free-form device fields.
-Manifest URLs must be reduced to scheme, host, port, and path so credentials,
-query parameters, and fragments cannot enter the log.
+Release-page URLs must be reduced to scheme, host, port, and path so
+credentials, query parameters, and fragments cannot enter the log.
 
 **Why:** The debug-log path runs during normal app startup/test fixture
 construction, and a platform-stub null caused unrelated ViewModel tests to

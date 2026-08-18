@@ -10,7 +10,6 @@ import android.os.Build
 import android.os.PersistableBundle
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.copynote.app.BuildConfig
 import com.copynote.app.data.AccountPage
 import com.copynote.app.data.AccountRepository
 import com.copynote.app.data.BackupImportPreview
@@ -28,10 +27,6 @@ import com.copynote.app.data.StorageOperation
 import com.copynote.app.debug.DebugLogMetadata
 import com.copynote.app.debug.logLines
 import com.copynote.app.model.Entry
-import com.copynote.app.update.UpdateChecker
-import com.copynote.app.update.UpdateGateway
-import com.copynote.app.update.UpdateResult
-import com.copynote.app.update.UpdateUiState
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -256,7 +251,6 @@ class EntryListViewModel(
     private val clipboard: ClipboardGateway = AndroidClipboardGateway(),
     private val dispatcher: CoroutineDispatcher = Dispatchers.IO,
     initialEntries: List<Entry>? = null,
-    private val updateGateway: UpdateGateway? = null,
     private val repositoryFactory: (() -> AccountRepository)? = null,
     private val debugLogMetadata: DebugLogMetadata = DebugLogMetadata.current(),
 ) : AndroidViewModel(application) {
@@ -269,13 +263,6 @@ class EntryListViewModel(
         dispatcher = Dispatchers.IO,
         initialEntries = null,
         repositoryFactory = { SQLiteAccountRepository(application) },
-        updateGateway =
-            UpdateChecker(
-                manifestUrl = BuildConfig.RELEASE_MANIFEST_URL,
-                artifactOriginUrl = BuildConfig.RELEASE_DOWNLOAD_ORIGIN,
-                installedVersion = BuildConfig.VERSION_NAME,
-                cacheDirectory = java.io.File(application.cacheDir, "updates"),
-            ),
     )
 
     private companion object {
@@ -328,9 +315,6 @@ class EntryListViewModel(
     private val _importPreview = MutableStateFlow<ImportPreviewState?>(null)
     val importPreview: StateFlow<ImportPreviewState?> = _importPreview.asStateFlow()
 
-    private val _updateState = MutableStateFlow<UpdateUiState>(UpdateUiState.Idle)
-    val updateState: StateFlow<UpdateUiState> = _updateState.asStateFlow()
-
     private val requestGeneration = AtomicLong()
     private val importGeneration = AtomicLong()
     private val mutationSequence = AtomicLong()
@@ -339,7 +323,6 @@ class EntryListViewModel(
     private val debugEvents = mutableListOf<String>()
     private var pageJob: Job? = null
     private var importPreviewJob: Job? = null
-    private var updateCheckJob: Job? = null
 
     init {
         if (initialEntries != null) {
@@ -457,7 +440,6 @@ class EntryListViewModel(
         recordDebug("toggle pin requested")
         val entry = findEntry(id) ?: return
         val pinned = !entry.pinned
-        val updated = entry.copy(pinned = pinned)
         persistMutation(
             operation = "set pin",
             action = { accountRepository.setPinned(id, pinned) },
@@ -477,11 +459,14 @@ class EntryListViewModel(
         recordDebug("copy entry field requested")
         clipboard.copy(context, "copy-note", field(entry))
         val now = System.currentTimeMillis()
-        val updated = entry.copy(lastUsedAt = now)
         persistMutation(
             operation = "mark used",
             action = { accountRepository.markUsed(id, now) },
-            onSuccess = { setNotice(StorageNotice("Copied")) },
+            onSuccess = {
+                updateLastUsed(id, now)
+                setNotice(StorageNotice("Copied"))
+            },
+            refreshPage = false,
         )
     }
 
@@ -492,108 +477,6 @@ class EntryListViewModel(
     fun clearNotice() {
         _message.value = null
         _notice.value = null
-    }
-
-    fun checkForUpdates() {
-        recordDebug("update check requested")
-        val gateway = updateGateway
-        if (gateway == null) {
-            recordDebug("update check unavailable")
-            setUpdateFailure("Update checks are unavailable.")
-            return
-        }
-        if (updateCheckJob?.isActive == true) return
-        _updateState.value = UpdateUiState.Checking
-        recordDebug("update check started")
-        updateCheckJob =
-            viewModelScope.launch(dispatcher) {
-                try {
-                    when (val result = gateway.check()) {
-                        is UpdateResult.NoUpdate -> {
-                            _updateState.value = UpdateUiState.Idle
-                            recordDebug(
-                                "update check completed: no update installed_version=" +
-                                    result.installedVersion
-                            )
-                            setNotice(StorageNotice("You're up to date."))
-                        }
-                        is UpdateResult.UpdateAvailable -> {
-                            _updateState.value =
-                                UpdateUiState.Available(
-                                    manifest = result.manifest,
-                                    installedVersion = BuildConfig.VERSION_NAME,
-                                )
-                            recordDebug("update available: version=${result.manifest.version}")
-                        }
-                        is UpdateResult.MetadataFailure -> {
-                            recordDebug("update check failed: metadata kind=${result.kind}")
-                            setUpdateFailure(result.message, result.kind)
-                        }
-                        else -> {
-                            recordDebug("update check failed: unexpected result")
-                            setUpdateFailure("The update could not be checked.")
-                        }
-                    }
-                } catch (error: CancellationException) {
-                    throw error
-                } catch (error: Exception) {
-                    recordDebug("update check failed: exception=${error::class.java.simpleName}")
-                    setUpdateFailure("The update could not be checked.")
-                } finally {
-                    updateCheckJob = null
-                }
-            }
-    }
-
-    fun downloadUpdate() {
-        val gateway = updateGateway
-        if (gateway == null) {
-            recordDebug("update download ignored: gateway unavailable")
-            return
-        }
-        val manifest = (_updateState.value as? UpdateUiState.Available)?.manifest
-        if (manifest == null) {
-            recordDebug("update download ignored: no update available")
-            return
-        }
-        recordDebug("update download requested: version=${manifest.version}")
-        _updateState.value = UpdateUiState.Downloading(manifest)
-        recordDebug("update download started: version=${manifest.version}")
-        viewModelScope.launch(dispatcher) {
-            try {
-                when (val result = gateway.downloadAndVerify(manifest)) {
-                    is UpdateResult.VerifiedUpdate -> {
-                        _updateState.value = UpdateUiState.Ready(result.manifest, result.apk)
-                        recordDebug("update download succeeded: version=${result.manifest.version}")
-                    }
-                    is UpdateResult.DigestMismatch -> {
-                        recordDebug("update download failed: digest mismatch")
-                        setUpdateFailure("The update failed its integrity check and was discarded.")
-                    }
-                    is UpdateResult.SignatureFailure -> {
-                        recordDebug("update download failed: signature reason=${result.reason}")
-                        setUpdateFailure("The update signature could not be verified.")
-                    }
-                    is UpdateResult.DownloadFailure -> {
-                        recordDebug("update download failed: transport or file error")
-                        setUpdateFailure(result.message)
-                    }
-                    else -> {
-                        recordDebug("update download failed: unexpected result")
-                        setUpdateFailure("The update could not be downloaded.")
-                    }
-                }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                recordDebug("update download failed: exception=${error::class.java.simpleName}")
-                setUpdateFailure("The update could not be downloaded.")
-            }
-        }
-    }
-
-    fun dismissUpdate() {
-        _updateState.value = UpdateUiState.Idle
     }
 
     fun prepareImport(uri: Uri, format: FileFormat, merge: Boolean) {
@@ -865,6 +748,7 @@ class EntryListViewModel(
         operation: String,
         action: () -> Unit,
         onSuccess: () -> Unit = {},
+        refreshPage: Boolean = true,
     ) {
         recordDebug("$operation requested")
         val mutationId = mutationSequence.incrementAndGet()
@@ -875,8 +759,10 @@ class EntryListViewModel(
                     recordDebug("$operation started")
                     action()
                     if (mutationId == mutationSequence.get()) {
-                        val refreshGeneration = invalidatePageRequests()
-                        reloadAfterMutation(refreshGeneration)
+                        if (refreshPage) {
+                            val refreshGeneration = invalidatePageRequests()
+                            reloadAfterMutation(refreshGeneration)
+                        }
                     }
                     if (mutationId == mutationSequence.get()) {
                         onSuccess()
@@ -895,6 +781,15 @@ class EntryListViewModel(
                 }
             }
         }
+    }
+
+    private fun updateLastUsed(id: String, timestamp: Long) {
+        val update = { entry: Entry ->
+            if (entry.id == id) entry.copy(lastUsedAt = timestamp) else entry
+        }
+        _page.value = _page.value.copy(rows = _page.value.rows.map(update))
+        _entries.value = _entries.value.map(update)
+        _pinnedEntries.value = _pinnedEntries.value.map(update)
     }
 
     private fun reloadAfterMutation(generation: Long) {
@@ -921,14 +816,6 @@ class EntryListViewModel(
             is EntryStorageException -> error.userNotice()
             else -> StorageNotice(STORAGE_ERROR_MESSAGE)
         }
-
-    private fun setUpdateFailure(
-        message: String,
-        metadataFailureKind: com.copynote.app.update.MetadataFailureKind? = null,
-    ) {
-        _updateState.value = UpdateUiState.Failure(message, metadataFailureKind)
-        setNotice(StorageNotice(message))
-    }
 
     private fun validateEntry(user: String, pass: String): ValidationResult.Invalid? {
         if (user.trim().isEmpty()) return ValidationResult.Invalid("User is required")
