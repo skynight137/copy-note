@@ -608,10 +608,9 @@ private fun ImportPreviewDialog(
         title = {
             Text(
                 when (state) {
-                    ImportPreviewState.Loading -> "Review backup import"
-                    is ImportPreviewState.Ready -> "Review backup import"
                     is ImportPreviewState.Applying -> "Importing backup"
                     is ImportPreviewState.Error -> "Backup could not be reviewed"
+                    else -> "Review backup import"
                 }
             )
         },
