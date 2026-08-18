@@ -398,10 +398,10 @@ class EntryListViewModelTest {
             )
 
             viewModel.loadNextPage()
-            assertTrue(repository.openPageStarted.await(2, TimeUnit.SECONDS))
-            repository.releaseOpenPage.countDown()
+            assertTrue(repository.secondPageStarted.await(2, TimeUnit.SECONDS))
+            repository.releaseSecondPage.countDown()
             assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
-            val expectedLoadedIds = entries.take(100).map(Entry::id)
+            val expectedLoadedIds = entries.sortedBy(Entry::user).take(100).map(Entry::id)
             assertTrue(
                 eventually(2_000) {
                     !viewModel.page.value.isLoading &&
@@ -413,9 +413,19 @@ class EntryListViewModelTest {
 
             viewModel.openEntry("account-120")
             assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
+            assertTrue(viewModel.page.value.isLoading)
+            assertEquals("account-120", viewModel.page.value.openedId)
+            assertNull(viewModel.page.value.openedIndex)
 
             viewModel.togglePin("account-45")
             assertTrue(repository.refreshStarted.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    !viewModel.page.value.isLoading &&
+                        viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size
+                }
+            )
 
             repository.releaseTargetLookup.countDown()
             assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
@@ -431,7 +441,7 @@ class EntryListViewModelTest {
             )
         } finally {
             repository.releaseTargetLookup.countDown()
-            repository.releaseOpenPage.countDown()
+            repository.releaseSecondPage.countDown()
             dispatcher.close()
         }
     }
@@ -1727,8 +1737,8 @@ class EntryListViewModelTest {
     private class DeferredQuickAccessRepository(private val entries: MutableList<Entry>) :
         AccountRepository {
         val firstPageFinished = CountDownLatch(1)
-        val openPageStarted = CountDownLatch(1)
-        val releaseOpenPage = CountDownLatch(1)
+        val secondPageStarted = CountDownLatch(1)
+        val releaseSecondPage = CountDownLatch(1)
         val secondPageFinished = CountDownLatch(1)
         val targetLookupStarted = CountDownLatch(1)
         val releaseTargetLookup = CountDownLatch(1)
@@ -1749,8 +1759,8 @@ class EntryListViewModelTest {
                     )
                 }
                 query.isEmpty() && offset == limit && !mainWindowLoaded -> {
-                    openPageStarted.countDown()
-                    releaseOpenPage.await(2, TimeUnit.SECONDS)
+                    secondPageStarted.countDown()
+                    releaseSecondPage.await(2, TimeUnit.SECONDS)
                     mainWindowLoaded = true
                     secondPageFinished.countDown()
                     AccountPage(
