@@ -1,3 +1,15 @@
+## [1.1.0](https://github.com/skynight137/copy-note/compare/v1.0.4...v1.1.0) (2026-08-18)
+
+### Features
+
+* **diagnostics:** include device and apk metadata in logs ([8ddf8db](https://github.com/skynight137/copy-note/commit/8ddf8db8ef3e96a2f4678fa1f760b4029f1aca5c))
+
+### Bug Fixes
+
+* **release:** derive manifest descriptions from version ([94259b6](https://github.com/skynight137/copy-note/commit/94259b69bac554f1dd1524d4b1964bc2a899c2ab))
+* **ui:** clarify installed and available versions ([44e9f6e](https://github.com/skynight137/copy-note/commit/44e9f6e28cafcf0915850e52e9d84f53f0e97bea))
+* **update:** align release tracks and artifact origins ([5612cfe](https://github.com/skynight137/copy-note/commit/5612cfeeb8c9a17874a108d1eeaba04f2b3d4a78))
+
 ## [1.0.4](https://github.com/skynight137/copy-note/compare/v1.0.3...v1.0.4) (2026-08-18)
 
 ### Bug Fixes
