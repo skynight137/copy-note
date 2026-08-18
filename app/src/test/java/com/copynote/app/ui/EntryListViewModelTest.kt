@@ -1764,7 +1764,7 @@ class EntryListViewModelTest {
         val releaseMutationRefresh = CountDownLatch(1)
         val mutationRefreshFinished = CountDownLatch(1)
         @Volatile private var mainWindowLoaded = false
-        @Volatile private var targetLookupPending = false
+        @Volatile private var targetLookupPending = true
         @Volatile private var mutationRefreshPending = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
@@ -1831,7 +1831,6 @@ class EntryListViewModelTest {
             if (index >= 0) {
                 entries[index] = entries[index].copy(pinned = pinned)
                 if (id == refreshId) mutationRefreshPending = true
-                if (id == targetId) targetLookupPending = true
             }
         }
 
