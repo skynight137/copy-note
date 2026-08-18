@@ -45,7 +45,7 @@ The app uses a deliberately simple update flow: **Open release page** opens
 GitHub Releases, where the user chooses an APK and follows Android's installer
 prompts. Release automation still publishes the APK, detached signature, and
 metadata for release tooling and distribution records. The current app flow is
-documented in [Update flow](updater-comparison.md).
+documented in the [README release instructions](../README.md#releases).
 
 ## Configure release secrets
 
