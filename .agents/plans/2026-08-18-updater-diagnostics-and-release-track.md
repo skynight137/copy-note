@@ -1,5 +1,9 @@
 # Updater, Release Track, and Diagnostic Log Improvements Implementation Plan
 
+> Reconciled on 2026-08-18: Tasks 1–4 are committed in `94259b6`, `5612cfe`,
+> `44e9f6e`, and `8ddf8db`; Task 5 is verified and closed by the reconciliation
+> commit recorded in `.superpowers/sdd/2026-08-18-updater-diagnostics-and-release-track/progress.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Make development/stable updates select the correct release metadata, allow verified GitHub artifacts without weakening host security, remove version/description ambiguity, and add useful sanitized device/APK metadata to exported logs.
@@ -32,7 +36,7 @@
 - Consumes: The `VERSION` argument already passed to `prepare-release.sh`
 - Produces: A manifest whose `description` is derived from `version`, while preserving existing digest, size, URL, and signature fields
 
-- [ ] **Step 1: Write the failing release-artifact assertions**
+- [x] **Step 1: Write the failing release-artifact assertions**
 
 Extend the fixture test so it runs the preparation script for both:
 
@@ -50,7 +54,7 @@ Copy Note 1.0.0-dev.2 development release.
 
 Update the fixture helper so the version argument is configurable instead of always using `1.0.0`.
 
-- [ ] **Step 2: Run the release-artifact test and verify it fails**
+- [x] **Step 2: Run the release-artifact test and verify it fails**
 
 Run:
 
@@ -60,7 +64,7 @@ bash .github/scripts/test-release-artifacts.sh
 
 Expected: the new description assertions fail because the current script preserves the stale fixture description.
 
-- [ ] **Step 3: Implement canonical description generation**
+- [x] **Step 3: Implement canonical description generation**
 
 Inside `.github/scripts/prepare-release.sh`, set `manifest.description` in the existing Node script:
 
@@ -73,7 +77,7 @@ manifest.description = `Copy Note ${version} ${
 
 Do not use the previous manifest description as a fallback.
 
-- [ ] **Step 4: Update the checked-in manifest**
+- [x] **Step 4: Update the checked-in manifest**
 
 Change `app-release.json` so its current `version` and `description` agree:
 
@@ -82,7 +86,7 @@ Change `app-release.json` so its current `version` and `description` agree:
 "description": "Copy Note 1.0.4-dev.3 development release."
 ```
 
-- [ ] **Step 5: Run the release-artifact test and verify it passes**
+- [x] **Step 5: Run the release-artifact test and verify it passes**
 
 Run:
 
@@ -92,7 +96,7 @@ bash .github/scripts/test-release-artifacts.sh
 
 Expected: all release artifact tests pass, including atomic failure behavior and both description cases.
 
-- [ ] **Step 6: Commit the release metadata fix**
+- [x] **Step 6: Commit the release metadata fix**
 
 ```bash
 git add .github/scripts/prepare-release.sh .github/scripts/test-release-artifacts.sh app-release.json
@@ -114,7 +118,7 @@ git commit -m "fix(release): derive manifest descriptions from version"
 - Produces: `BuildConfig.RELEASE_MANIFEST_URL`, `BuildConfig.RELEASE_DOWNLOAD_ORIGIN`, and `BuildConfig.RELEASE_CHANNEL`
 - Produces: `UpdateChecker` validation that separates metadata origin from artifact origin
 
-- [ ] **Step 1: Write failing transport and track tests**
+- [x] **Step 1: Write failing transport and track tests**
 
 Add/update tests so they prove:
 
@@ -124,7 +128,7 @@ Add/update tests so they prove:
 
 Use the existing `RecordingTransport` and test manifest helpers; keep all test URLs on non-production test domains.
 
-- [ ] **Step 2: Run the focused updater tests and verify they fail**
+- [x] **Step 2: Run the focused updater tests and verify they fail**
 
 Run:
 
@@ -136,7 +140,7 @@ source .bin/env.sh
 
 Expected: the explicit artifact-origin test fails because the current checker requires the artifact host to equal the metadata host.
 
-- [ ] **Step 3: Select the manifest branch from the release version**
+- [x] **Step 3: Select the manifest branch from the release version**
 
 In `app/build.gradle.kts`, derive the release branch from the project version:
 
@@ -159,7 +163,7 @@ buildConfigField(
 
 Ensure debug overrides set `RELEASE_CHANNEL` to `development` while retaining the same artifact origin.
 
-- [ ] **Step 4: Separate metadata and artifact origins in `UpdateChecker`**
+- [x] **Step 4: Separate metadata and artifact origins in `UpdateChecker`**
 
 Add an injected artifact-origin URL to `UpdateChecker`, defaulting to the manifest URL for existing same-origin unit fixtures:
 
@@ -175,11 +179,11 @@ Parse both origins once. Require:
 
 Return the existing typed metadata/download/signature failures with messages that identify the configured release artifact host without echoing credentials or arbitrary URL content. Pass `BuildConfig.RELEASE_DOWNLOAD_ORIGIN` from `EntryListViewModel`.
 
-- [ ] **Step 5: Run focused updater tests and verify they pass**
+- [x] **Step 5: Run focused updater tests and verify they pass**
 
 Run the focused command from Step 2. Expected: all update parsing, version comparison, digest, signature, redirect, and origin tests pass.
 
-- [ ] **Step 6: Commit the updater transport and track fix**
+- [x] **Step 6: Commit the updater transport and track fix**
 
 ```bash
 git add app/build.gradle.kts app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/main/java/com/copynote/app/update/UpdateChecker.kt app/src/test/java/com/copynote/app/update/UpdateCheckerTest.kt
@@ -200,7 +204,7 @@ git commit -m "fix(update): align release tracks and artifact origins"
 - Consumes: `BuildConfig.VERSION_NAME`, `ReleaseManifest.version`, and `ReleaseManifest.description`
 - Produces: `UpdateUiState.Available(manifest, installedVersion)` with complete version strings
 
-- [ ] **Step 1: Write the failing Compose regression**
+- [x] **Step 1: Write the failing Compose regression**
 
 Add a screen test for an available development update that asserts the dialog contains:
 
@@ -212,15 +216,15 @@ Copy Note 1.0.4-dev.2 development release.
 
 Assert the old ambiguous sentence `Version 1.0.4 is available.` is not rendered for that state.
 
-- [ ] **Step 2: Run the targeted Compose test and verify it fails**
+- [x] **Step 2: Run the targeted Compose test and verify it fails**
 
 Run the specific `EntryListScreenTest` test using the project’s existing Android-test command. Expected: the current dialog does not expose installed version and renders the old sentence.
 
-- [ ] **Step 3: Carry the installed version into available UI state**
+- [x] **Step 3: Carry the installed version into available UI state**
 
 Change `UpdateUiState.Available` to include `installedVersion: String`, and populate it from `BuildConfig.VERSION_NAME` when the ViewModel receives `UpdateResult.UpdateAvailable`.
 
-- [ ] **Step 4: Replace ambiguous dialog copy**
+- [x] **Step 4: Replace ambiguous dialog copy**
 
 Render labeled rows in the available state:
 
@@ -233,11 +237,11 @@ Download size: <formatted size>
 
 Keep the existing verification statement and Download/Cancel actions. Ensure the full prerelease suffix is always visible.
 
-- [ ] **Step 5: Run the targeted Compose test and verify it passes**
+- [x] **Step 5: Run the targeted Compose test and verify it passes**
 
 Run the new test and the existing update dialog tests. Expected: the labeled installed/available versions and canonical description are visible, with no stale stable-looking copy.
 
-- [ ] **Step 6: Commit the update-dialog fix**
+- [x] **Step 6: Commit the update-dialog fix**
 
 ```bash
 git add app/src/main/java/com/copynote/app/update/UpdateUiState.kt app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/main/java/com/copynote/app/ui/EntryListScreen.kt app/src/androidTest/java/com/copynote/app/ui/EntryListScreenTest.kt
@@ -278,7 +282,7 @@ internal data class DebugLogMetadata(
 
 `DebugLogMetadata.current()` must use only non-secret platform/build values. Normalize whitespace and cap free-form device fields before writing them to the log.
 
-- [ ] **Step 1: Write the failing log-header test**
+- [x] **Step 1: Write the failing log-header test**
 
 Update the ViewModel test factory to inject deterministic metadata and assert an exported log begins with labeled fields for:
 
@@ -299,7 +303,7 @@ supported_abis
 
 Also assert the existing event entries remain present and usernames/passwords remain absent.
 
-- [ ] **Step 2: Run the focused log test and verify it fails**
+- [x] **Step 2: Run the focused log test and verify it fails**
 
 Run:
 
@@ -311,19 +315,19 @@ source .bin/env.sh
 
 Expected: the metadata assertions fail because the current snapshot contains only the title, safety note, and events.
 
-- [ ] **Step 3: Implement the injectable metadata provider**
+- [x] **Step 3: Implement the injectable metadata provider**
 
 Add `DebugLogMetadata.current()` and a `debugLogMetadata` constructor parameter to `EntryListViewModel` with the production default `DebugLogMetadata.current()`. Keep tests deterministic by passing an explicit fixture value.
 
-- [ ] **Step 4: Add the metadata header to `debugSnapshot()`**
+- [x] **Step 4: Add the metadata header to `debugSnapshot()`**
 
 Write a labeled metadata block before the event list. Preserve the existing statement that logs contain no entry contents or passwords. Do not include database paths, account counts tied to user data, credentials, or raw exception payloads beyond the existing sanitized cause chain.
 
-- [ ] **Step 5: Run focused log tests and verify they pass**
+- [x] **Step 5: Run focused log tests and verify they pass**
 
 Run the focused ViewModel test command from Step 2. Expected: metadata and existing privacy assertions pass.
 
-- [ ] **Step 6: Commit the diagnostic log enhancement**
+- [x] **Step 6: Commit the diagnostic log enhancement**
 
 ```bash
 git add app/src/main/java/com/copynote/app/debug/DebugLogMetadata.kt app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt app/src/test/java/com/copynote/app/ui/EntryListViewModelTest.kt
@@ -338,7 +342,7 @@ git commit -m "feat(diagnostics): include device and apk metadata in logs"
 - Modify: `README.md` only if the existing diagnostics/update documentation needs to describe the new metadata and channel behavior
 - Modify: `.agents/plans/2026-08-18-updater-diagnostics-and-release-track.md` checkboxes as tasks complete
 
-- [ ] **Step 1: Run formatting, unit, lint, debug, and Android-test checks**
+- [x] **Step 1: Run formatting, unit, lint, debug, and Android-test checks**
 
 Run:
 
@@ -350,7 +354,7 @@ source .bin/env.sh
 
 Expected: `BUILD SUCCESSFUL`.
 
-- [ ] **Step 2: Run release workflow script checks**
+- [x] **Step 2: Run release workflow script checks**
 
 Run:
 
@@ -361,7 +365,7 @@ bash .github/scripts/test-release-artifacts.sh
 
 Expected: both scripts report success.
 
-- [ ] **Step 3: Run a signed/minified release build**
+- [x] **Step 3: Run a signed/minified release build**
 
 Use the repository’s disposable local-keystore procedure or CI signing environment, then run:
 
@@ -371,11 +375,11 @@ Use the repository’s disposable local-keystore procedure or CI signing environ
 
 Expected: `:app:minifyReleaseWithR8`, signing validation, packaging, and `assembleRelease` all pass. Remove any disposable keystore after verification.
 
-- [ ] **Step 4: Review privacy and transport boundaries**
+- [x] **Step 4: Review privacy and transport boundaries**
 
 Confirm exported logs contain no account credentials, the updater accepts only the configured metadata/artifact origins, and no broad `-dontwarn` or keep rule was added to hide missing classes or cross-origin behavior.
 
-- [ ] **Step 5: Run final repository checks**
+- [x] **Step 5: Run final repository checks**
 
 ```bash
 git diff --check
@@ -384,7 +388,7 @@ git status --short --branch
 
 Expected: no whitespace errors and no uncommitted implementation changes.
 
-- [ ] **Step 6: Commit documentation and plan reconciliation**
+- [x] **Step 6: Commit documentation and plan reconciliation**
 
 ```bash
 git add README.md .agents/plans/2026-08-18-updater-diagnostics-and-release-track.md

@@ -15,9 +15,19 @@
 
 - Ruling: no reachable external spec beyond the approved plan — treat the plan's Global Constraints as binding.
 
-## Task 1
-- Base commit: 1b8f32b4329400b67305859aff7edf252f62820d
-- Status: in progress
-- Task 1: complete (commits 1b8f32b..94259b6, review clean)
-- Task 2: in progress
-- Task 2 base commit: 94259b69bac554f1dd1524d4b1964bc2a899c2ab
+## Reconciliation status
+
+- Task 1: complete in `94259b6` — release descriptions derive from the actual
+  version and the release-artifact fixture passes.
+- Task 2: complete in `5612cfe` — stable/dev manifest tracks and separate
+  metadata/artifact origins are wired and covered by 27 updater tests.
+- Task 3: complete in `44e9f6e` — available-update UI labels installed and
+  available full versions, including prerelease suffixes.
+- Task 4: complete in `8ddf8db` — exported logs include injected, sanitized
+  device/APK metadata while preserving credential-free event logging.
+- Task 5: complete in this reconciliation commit — the full Gradle gate,
+  release script checks, disposable signed/minified release build, privacy and
+  origin review, and final diff checks all passed.
+
+The implementation is reconciled against the current source tree and git
+history. The task plan checkboxes are updated to match these verified stages.
