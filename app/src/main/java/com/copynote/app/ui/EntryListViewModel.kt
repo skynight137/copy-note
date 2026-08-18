@@ -495,19 +495,26 @@ class EntryListViewModel(
     }
 
     fun checkForUpdates() {
+        recordDebug("update check requested")
         val gateway = updateGateway
         if (gateway == null) {
+            recordDebug("update check unavailable")
             setUpdateFailure("Update checks are unavailable.")
             return
         }
         if (updateCheckJob?.isActive == true) return
         _updateState.value = UpdateUiState.Checking
+        recordDebug("update check started")
         updateCheckJob =
             viewModelScope.launch(dispatcher) {
                 try {
                     when (val result = gateway.check()) {
                         is UpdateResult.NoUpdate -> {
                             _updateState.value = UpdateUiState.Idle
+                            recordDebug(
+                                "update check completed: no update installed_version=" +
+                                    result.installedVersion
+                            )
                             setNotice(StorageNotice("You're up to date."))
                         }
                         is UpdateResult.UpdateAvailable -> {
@@ -516,14 +523,21 @@ class EntryListViewModel(
                                     manifest = result.manifest,
                                     installedVersion = BuildConfig.VERSION_NAME,
                                 )
+                            recordDebug("update available: version=${result.manifest.version}")
                         }
-                        is UpdateResult.MetadataFailure ->
+                        is UpdateResult.MetadataFailure -> {
+                            recordDebug("update check failed: metadata kind=${result.kind}")
                             setUpdateFailure(result.message, result.kind)
-                        else -> setUpdateFailure("The update could not be checked.")
+                        }
+                        else -> {
+                            recordDebug("update check failed: unexpected result")
+                            setUpdateFailure("The update could not be checked.")
+                        }
                     }
                 } catch (error: CancellationException) {
                     throw error
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    recordDebug("update check failed: exception=${error::class.java.simpleName}")
                     setUpdateFailure("The update could not be checked.")
                 } finally {
                     updateCheckJob = null
@@ -532,27 +546,47 @@ class EntryListViewModel(
     }
 
     fun downloadUpdate() {
-        val gateway = updateGateway ?: return
-        val manifest = (_updateState.value as? UpdateUiState.Available)?.manifest ?: return
+        val gateway = updateGateway
+        if (gateway == null) {
+            recordDebug("update download ignored: gateway unavailable")
+            return
+        }
+        val manifest = (_updateState.value as? UpdateUiState.Available)?.manifest
+        if (manifest == null) {
+            recordDebug("update download ignored: no update available")
+            return
+        }
+        recordDebug("update download requested: version=${manifest.version}")
         _updateState.value = UpdateUiState.Downloading(manifest)
+        recordDebug("update download started: version=${manifest.version}")
         viewModelScope.launch(dispatcher) {
             try {
                 when (val result = gateway.downloadAndVerify(manifest)) {
                     is UpdateResult.VerifiedUpdate -> {
                         _updateState.value = UpdateUiState.Ready(result.manifest, result.apk)
+                        recordDebug("update download succeeded: version=${result.manifest.version}")
                     }
                     is UpdateResult.DigestMismatch -> {
+                        recordDebug("update download failed: digest mismatch")
                         setUpdateFailure("The update failed its integrity check and was discarded.")
                     }
                     is UpdateResult.SignatureFailure -> {
+                        recordDebug("update download failed: signature reason=${result.reason}")
                         setUpdateFailure("The update signature could not be verified.")
                     }
-                    is UpdateResult.DownloadFailure -> setUpdateFailure(result.message)
-                    else -> setUpdateFailure("The update could not be downloaded.")
+                    is UpdateResult.DownloadFailure -> {
+                        recordDebug("update download failed: transport or file error")
+                        setUpdateFailure(result.message)
+                    }
+                    else -> {
+                        recordDebug("update download failed: unexpected result")
+                        setUpdateFailure("The update could not be downloaded.")
+                    }
                 }
             } catch (error: CancellationException) {
                 throw error
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                recordDebug("update download failed: exception=${error::class.java.simpleName}")
                 setUpdateFailure("The update could not be downloaded.")
             }
         }

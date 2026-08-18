@@ -1097,6 +1097,40 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `debug log export includes updater check and download failure events`() {
+        val store = FakeEntryPersistence()
+        val manifest =
+            ReleaseManifest(
+                version = "1.1.1-dev.1",
+                description = "Development update",
+                downloadUrl = "https://updates.example.test/CopyNote-1.1.1-dev.1.apk",
+                sha256 = "0".repeat(64),
+            )
+        val viewModel =
+            viewModel(
+                store = store,
+                updateGateway =
+                    FakeUpdateGateway(
+                        checkResult = UpdateResult.UpdateAvailable(manifest),
+                        downloadResult =
+                            UpdateResult.DownloadFailure("The update could not be downloaded."),
+                    ),
+            )
+
+        viewModel.checkForUpdates()
+        viewModel.downloadUpdate()
+        viewModel.exportDebugLog(TestUri())
+
+        val debugLog = store.exportedDebugLog.orEmpty()
+        assertTrue(debugLog.contains("update check requested"))
+        assertTrue(debugLog.contains("update check started"))
+        assertTrue(debugLog.contains("update available: version=1.1.1-dev.1"))
+        assertTrue(debugLog.contains("update download requested: version=1.1.1-dev.1"))
+        assertTrue(debugLog.contains("update download started: version=1.1.1-dev.1"))
+        assertTrue(debugLog.contains("update download failed: transport or file error"))
+    }
+
+    @Test
     fun `debug log metadata is bounded and redacts manifest credentials`() {
         val longDeviceValue = "x".repeat(200)
         val metadata =
