@@ -1,3 +1,14 @@
+## [1.1.5](https://github.com/skynight137/copy-note/compare/v1.1.4...v1.1.5) (2026-08-18)
+
+### Bug Fixes
+
+* preserve quick access list during navigation ([6bba821](https://github.com/skynight137/copy-note/commit/6bba8216cafa914825f5862c39f1fa00d464d63c))
+* preserve quick access list during navigation ([753a37e](https://github.com/skynight137/copy-note/commit/753a37e07301d2cf37791c715adc4af448c68bcc))
+
+### Performance Improvements
+
+* removing unneeded ([a82788d](https://github.com/skynight137/copy-note/commit/a82788d435caf74326ac8806af2cc8420b5b2eeb))
+
 ## [1.1.4](https://github.com/skynight137/copy-note/compare/v1.1.3...v1.1.4) (2026-08-18)
 
 ### Bug Fixes
