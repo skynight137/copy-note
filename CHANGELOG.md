@@ -1,3 +1,9 @@
+## [1.1.4-dev.1](https://github.com/skynight137/copy-note/compare/v1.1.3...v1.1.4-dev.1) (2026-08-18)
+
+### Bug Fixes
+
+* **ui:** preserve full list for quick access navigation ([c0522d3](https://github.com/skynight137/copy-note/commit/c0522d305b2e703d9733812537c6a57fe055e458))
+
 ## [1.1.3](https://github.com/skynight137/copy-note/compare/v1.1.2...v1.1.3) (2026-08-18)
 
 ### Bug Fixes
