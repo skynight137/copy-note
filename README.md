@@ -20,8 +20,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   Pin each account once with the pin button, then tap **Open** to jump to it or
   **User**/**Pass** to copy credentials without searching. Opening an account
   clears the search, preserves the main list and its ordering, and moves the
-  scroll target to that account so you can continue to the next account. The
-  panel stays at the top of the screen and marks the account most recently
+  scroll target to that account on every Open tap so you can continue to the
+  next account. Pinning or unpinning also keeps the loaded list window in place.
+  The panel stays at the top of the screen and marks the account most recently
   used.
 - Import YAML or CSV files with replace or merge behavior.
 - Validate backup previews and reject malformed, empty, or oversized input

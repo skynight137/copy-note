@@ -368,6 +368,62 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `opening the same quick access entry creates a new navigation request`() {
+        val entries =
+            (0..50).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 50,
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.openEntry("account-50")
+        val firstRequest = viewModel.page.value.openRequestId
+
+        viewModel.openEntry("account-50")
+
+        assertTrue(viewModel.page.value.openRequestId > firstRequest)
+        assertEquals(50, viewModel.page.value.openedIndex)
+    }
+
+    @Test
+    fun `pinning preserves the loaded main list order and range`() {
+        val entries =
+            (0..99).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.loadNextPage()
+        val loadedIds = viewModel.visibleEntries.map(Entry::id)
+
+        viewModel.togglePin("account-75")
+
+        assertEquals(loadedIds, viewModel.visibleEntries.map(Entry::id))
+        assertEquals(100, viewModel.visibleEntries.size)
+        assertTrue(viewModel.visibleEntries.first { it.id == "account-75" }.pinned)
+    }
+
+    @Test
     fun `mutation reload does not add a non matching row to the active search`() {
         val existing = Entry(id = "existing", user = "alice@example.test", pass = "secret")
         val viewModel = viewModel(initialEntries = listOf(existing))

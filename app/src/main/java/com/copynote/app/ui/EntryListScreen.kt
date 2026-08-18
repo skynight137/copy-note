@@ -155,7 +155,7 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         viewModel.setQuery(searchText)
     }
 
-    LaunchedEffect(page.openedId, page.openedIndex, page.isLoading) {
+    LaunchedEffect(page.openRequestId, page.openedIndex, page.isLoading) {
         val openedIndex = page.openedIndex
         if (!page.isLoading && page.openedId != null && openedIndex != null) {
             listState.animateScrollToItem(openedIndex)

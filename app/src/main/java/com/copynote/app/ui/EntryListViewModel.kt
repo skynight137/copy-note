@@ -127,6 +127,7 @@ data class AccountPageState(
     val isLoading: Boolean = false,
     val openedId: String? = null,
     val openedIndex: Int? = null,
+    val openRequestId: Long = 0,
     val error: String? = null,
 )
 
@@ -366,6 +367,7 @@ class EntryListViewModel(
         pageJob?.cancel()
         val currentPage = _page.value
         _query.value = ""
+        val openRequestId = currentPage.openRequestId + 1
         val currentIndex =
             currentPage.rows
                 .indexOfFirst { it.id == id }
@@ -379,6 +381,7 @@ class EntryListViewModel(
                     isLoading = false,
                     openedId = id,
                     openedIndex = currentIndex,
+                    openRequestId = openRequestId,
                     error = null,
                 )
             return
@@ -389,6 +392,7 @@ class EntryListViewModel(
                 isLoading = true,
                 openedId = id,
                 openedIndex = null,
+                openRequestId = openRequestId,
                 error = null,
                 rows = emptyList(),
             )
@@ -828,7 +832,13 @@ class EntryListViewModel(
 
     private fun reloadAfterMutation(generation: Long) {
         if (generation != requestGeneration.get()) return
-        val refreshed = accountRepository.page(_page.value.query, 0, PAGE_SIZE)
+        val currentPage = _page.value
+        val refreshed =
+            accountRepository.page(
+                query = currentPage.query,
+                offset = currentPage.offset,
+                limit = maxOf(PAGE_SIZE, currentPage.rows.size),
+            )
         if (generation != requestGeneration.get()) return
         applyPage(refreshed, openedId = null, openedIndex = null)
         if (preserveLegacyEntriesSnapshot) {
