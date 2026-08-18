@@ -394,46 +394,46 @@ class EntryListViewModel(
                 openedIndex = null,
                 openRequestId = openRequestId,
                 error = null,
-                rows = emptyList(),
             )
-        viewModelScope.launch(dispatcher) {
-            try {
-                var offset = 0
-                var loadedRows = emptyList<Entry>()
-                while (true) {
-                    val result = accountRepository.page("", offset, PAGE_SIZE)
-                    if (generation != requestGeneration.get()) return@launch
-                    val rows = (loadedRows + result.entries).takeLast(MAX_RENDERED_ROWS)
-                    val targetIndex = rows.indexOfFirst { it.id == id }
-                    if (targetIndex >= 0 || !result.hasNext || result.entries.isEmpty()) {
-                        applyPage(
-                            result.copy(
-                                entries = rows,
-                                offset =
-                                    (offset + result.entries.size - rows.size).coerceAtLeast(0),
-                            ),
-                            openedId = id,
-                            openedIndex = targetIndex.takeIf { it >= 0 },
-                        )
-                        recordDebug(
-                            if (targetIndex >= 0) {
-                                "open account succeeded"
-                            } else {
-                                "open account target not found"
-                            }
-                        )
-                        return@launch
+        pageJob =
+            viewModelScope.launch(dispatcher) {
+                try {
+                    var offset = 0
+                    var loadedRows = emptyList<Entry>()
+                    while (true) {
+                        val result = accountRepository.page("", offset, PAGE_SIZE)
+                        if (generation != requestGeneration.get()) return@launch
+                        val rows = (loadedRows + result.entries).takeLast(MAX_RENDERED_ROWS)
+                        val targetIndex = rows.indexOfFirst { it.id == id }
+                        if (targetIndex >= 0 || !result.hasNext || result.entries.isEmpty()) {
+                            applyPage(
+                                result.copy(
+                                    entries = rows,
+                                    offset =
+                                        (offset + result.entries.size - rows.size).coerceAtLeast(0),
+                                ),
+                                openedId = id,
+                                openedIndex = targetIndex.takeIf { it >= 0 },
+                            )
+                            recordDebug(
+                                if (targetIndex >= 0) {
+                                    "open account succeeded"
+                                } else {
+                                    "open account target not found"
+                                }
+                            )
+                            return@launch
+                        }
+                        loadedRows = rows
+                        offset += result.entries.size
                     }
-                    loadedRows = rows
-                    offset += result.entries.size
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (generation == requestGeneration.get())
+                        handleStorageFailure("open failed", error)
                 }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                if (generation == requestGeneration.get())
-                    handleStorageFailure("open failed", error)
             }
-        }
     }
 
     fun addEntry(user: String, pass: String): ValidationResult {
@@ -770,6 +770,7 @@ class EntryListViewModel(
                 isLoading = false,
                 openedId = openedId,
                 openedIndex = openedIndex,
+                openRequestId = _page.value.openRequestId,
                 error = null,
             )
         if (!preserveLegacyEntriesSnapshot) {
