@@ -370,12 +370,12 @@ class EntryListViewModelTest {
     @Test
     fun `quick access open interrupted by pin mutation keeps the loaded window stable`() {
         val entries =
-            (0..74).map { index ->
+            (0..124).map { index ->
                 Entry(
                     id = "account-$index",
                     user = "account-%03d@example.test".format(index),
                     pass = "password-$index",
-                    pinned = index == 62,
+                    pinned = index == 120,
                 )
             }
         val repository = DeferredQuickAccessRepository(entries.toMutableList())
@@ -391,15 +391,27 @@ class EntryListViewModelTest {
 
         try {
             assertTrue(repository.firstPageFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    !viewModel.page.value.isLoading && viewModel.page.value.hasNext
+                }
+            )
 
             viewModel.loadNextPage()
             assertTrue(repository.openPageStarted.await(2, TimeUnit.SECONDS))
             repository.releaseOpenPage.countDown()
             assertTrue(repository.secondPageFinished.await(2, TimeUnit.SECONDS))
+            val expectedLoadedIds = entries.take(100).map(Entry::id)
+            assertTrue(
+                eventually(2_000) {
+                    !viewModel.page.value.isLoading &&
+                        viewModel.visibleEntries.map(Entry::id) == expectedLoadedIds
+                }
+            )
             val loadedIds = viewModel.visibleEntries.map(Entry::id)
-            assertTrue(loadedIds.none { it == "account-62" })
+            assertTrue(loadedIds.none { it == "account-120" })
 
-            viewModel.openEntry("account-62")
+            viewModel.openEntry("account-120")
             assertTrue(repository.targetLookupStarted.await(2, TimeUnit.SECONDS))
 
             viewModel.togglePin("account-45")
@@ -1722,14 +1734,19 @@ class EntryListViewModelTest {
         val releaseTargetLookup = CountDownLatch(1)
         val targetLookupFinished = CountDownLatch(1)
         val refreshStarted = CountDownLatch(1)
-        private var mainWindowLoaded = false
-        private var mutationInFlight = false
+        @Volatile private var mainWindowLoaded = false
+        @Volatile private var mutationInFlight = false
 
         override fun page(query: String, offset: Int, limit: Int): AccountPage =
             when {
                 query.isEmpty() && offset == 0 && !mainWindowLoaded -> {
                     firstPageFinished.countDown()
-                    AccountPage(entries.sortedBy(Entry::user).take(limit), entries.size, 0, true)
+                    AccountPage(
+                        entries.sortedBy(Entry::user).take(limit),
+                        entries.size,
+                        0,
+                        entries.size > limit,
+                    )
                 }
                 query.isEmpty() && offset == limit && !mainWindowLoaded -> {
                     openPageStarted.countDown()
@@ -1743,15 +1760,17 @@ class EntryListViewModelTest {
                         hasNext = offset + limit < entries.size,
                     )
                 }
-                query.isEmpty() && mainWindowLoaded && !mutationInFlight && offset == 0 -> {
-                    targetLookupStarted.countDown()
-                    releaseTargetLookup.await(2, TimeUnit.SECONDS)
-                    targetLookupFinished.countDown()
+                query.isEmpty() && mainWindowLoaded && !mutationInFlight -> {
+                    if (offset == 0) {
+                        targetLookupStarted.countDown()
+                        releaseTargetLookup.await(2, TimeUnit.SECONDS)
+                        targetLookupFinished.countDown()
+                    }
                     AccountPage(
-                        entries = entries.sortedBy(Entry::user).take(limit),
+                        entries = entries.sortedBy(Entry::user).drop(offset).take(limit),
                         totalMatches = entries.size,
-                        offset = 0,
-                        hasNext = entries.size > limit,
+                        offset = offset,
+                        hasNext = offset + limit < entries.size,
                     )
                 }
                 query.isEmpty() && mutationInFlight && offset == 0 -> {
