@@ -1,6 +1,7 @@
 - [Patch-added file endings](patch-file-newline.md) — verify terminal newlines because newly added Kotlin files can fail Spotless after compiling.
 - [Compose account list performance](compose-account-list-performance.md) — keep LazyColumn; bounded pages and guarded query/prefetch work are the scalability boundary.
 - [Gradle verification settings](gradle-verification-resource-pressure.md) — normal commands rely on gradle.properties; use bounded retries only after daemon-loss evidence.
+- [Gradle shell environment](gradle-shell-environment.md) — source the repository environment helper before Gradle verification in a fresh shell.
 - [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow targets and documented compatibility commands synchronized.
 - [Review plan status semantics](review-plan-status-semantics.md) — `status: done` closes a report artifact; implementation progress requires source and git evidence.
 - [Backup import contract](backup-import-contract.md) — malformed and oversized plaintext backups must fail closed and preview/confirm must share one validated snapshot.
