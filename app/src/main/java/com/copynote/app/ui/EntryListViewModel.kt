@@ -440,7 +440,6 @@ class EntryListViewModel(
         recordDebug("toggle pin requested")
         val entry = findEntry(id) ?: return
         val pinned = !entry.pinned
-        val updated = entry.copy(pinned = pinned)
         persistMutation(
             operation = "set pin",
             action = { accountRepository.setPinned(id, pinned) },
@@ -460,7 +459,6 @@ class EntryListViewModel(
         recordDebug("copy entry field requested")
         clipboard.copy(context, "copy-note", field(entry))
         val now = System.currentTimeMillis()
-        val updated = entry.copy(lastUsedAt = now)
         persistMutation(
             operation = "mark used",
             action = { accountRepository.markUsed(id, now) },
