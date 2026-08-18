@@ -340,6 +340,34 @@ class EntryListViewModelTest {
     }
 
     @Test
+    fun `opening a quick access entry preserves ordered rows and loads through the target`() {
+        val entries =
+            (0..50).map { index ->
+                Entry(
+                    id = "account-$index",
+                    user = "account-%03d@example.test".format(index),
+                    pass = "password-$index",
+                    pinned = index == 50,
+                )
+            }
+        val viewModel =
+            EntryListViewModel(
+                application = application,
+                repository = PagedAccountRepository(entries),
+                clipboard = FakeClipboard(),
+                dispatcher = Dispatchers.Unconfined,
+            )
+
+        viewModel.openEntry("account-50")
+
+        assertEquals(entries.map(Entry::id), viewModel.visibleEntries.map(Entry::id))
+        assertEquals("", viewModel.query.value)
+        assertEquals("account-50", viewModel.page.value.openedId)
+        assertEquals(50, viewModel.page.value.openedIndex)
+        assertFalse(viewModel.page.value.isLoading)
+    }
+
+    @Test
     fun `mutation reload does not add a non matching row to the active search`() {
         val existing = Entry(id = "existing", user = "alice@example.test", pass = "secret")
         val viewModel = viewModel(initialEntries = listOf(existing))
