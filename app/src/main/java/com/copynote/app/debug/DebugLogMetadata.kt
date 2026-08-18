@@ -12,7 +12,7 @@ data class DebugLogMetadata(
     val versionCode: Long,
     val buildType: String,
     val updateChannel: String,
-    val manifestUrl: String,
+    val releasePageUrl: String,
     val manufacturer: String,
     val model: String,
     val product: String,
@@ -28,7 +28,7 @@ data class DebugLogMetadata(
                 versionCode = BuildConfig.VERSION_CODE.toLong(),
                 buildType = BuildConfig.BUILD_TYPE,
                 updateChannel = BuildConfig.RELEASE_CHANNEL,
-                manifestUrl = sanitizedManifestUrl(BuildConfig.RELEASE_MANIFEST_URL),
+                releasePageUrl = sanitizedReleasePageUrl(BuildConfig.RELEASE_PAGE_URL),
                 manufacturer = normalizedDeviceField(android.os.Build.MANUFACTURER.orEmpty()),
                 model = normalizedDeviceField(android.os.Build.MODEL.orEmpty()),
                 product = normalizedDeviceField(android.os.Build.PRODUCT.orEmpty()),
@@ -49,7 +49,7 @@ internal fun DebugLogMetadata.logLines(): List<String> =
         "version_code: $versionCode",
         "build_type: ${normalizedField(buildType)}",
         "update_channel: ${normalizedField(updateChannel)}",
-        "manifest_url: ${sanitizedManifestUrl(manifestUrl)}",
+        "release_page_url: ${sanitizedReleasePageUrl(releasePageUrl)}",
         "device_manufacturer: ${normalizedDeviceField(manufacturer)}",
         "device_model: ${normalizedDeviceField(model)}",
         "device_product: ${normalizedDeviceField(product)}",
@@ -70,7 +70,7 @@ private fun normalizedDeviceField(value: String): String =
 private fun normalizedField(value: String, maxLength: Int = MAX_GENERAL_FIELD_LENGTH): String =
     value.replace(Regex("\\s+"), " ").trim().take(maxLength).ifBlank { "unknown" }
 
-private fun sanitizedManifestUrl(value: String): String =
+private fun sanitizedReleasePageUrl(value: String): String =
     runCatching {
             val uri = URI(value)
             require(!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank())

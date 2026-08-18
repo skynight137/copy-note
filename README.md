@@ -27,8 +27,10 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   instead of silently treating it as an empty import.
 - Export YAML or CSV files through Android's file picker.
 - Export a credential-free app log for troubleshooting through the labeled
-  **Export app log** action. The log includes updater check/download lifecycle
-  events and safe result classifications.
+  **Export app log** action. The log includes safe package, build, device, and
+  release-page metadata.
+- Open the repository's GitHub Releases page from **Open release page** in the
+  More actions menu to download and install updates manually.
 - Keep entries in app-private local data between app launches.
 
 ## Security and privacy
@@ -47,9 +49,9 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
 - YAML and CSV files explicitly exported by the user are plaintext backups.
 - Copy Note does not send entries to a server or log credential values. The
   optional app log contains labeled package, version, build, update-channel,
-  manifest, device, and ABI metadata plus sanitized error details only.
-  Device fields are normalized and bounded; manifest credentials, query values,
-  and fragments are removed before logging.
+  release-page, device, and ABI metadata plus sanitized error details only.
+  Device fields are normalized and bounded; release-page credentials, query
+  values, and fragments are removed before logging.
 
 ## Troubleshooting local storage
 
@@ -63,8 +65,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   credential backup.
 - If support asks for diagnostics, use **Export app log** in the top bar and
   share only the resulting log file.
-- If an update check or download fails, export the app log after the failure so
-  the updater request, start, result, and failure classification are included.
+- To update the app, open **Open release page**, download the desired APK from
+  GitHub Releases, and follow Android's installer prompts.
 - Clearing app data or uninstalling the app removes the app-private entries.
 
 ## Requirements
@@ -119,7 +121,7 @@ The test suite covers:
 - App-private local storage persistence.
 - Entry ordering, search, copy state, import, and persistence transitions.
 - Add, edit, delete, and Android ViewModel construction behavior.
-- Encrypted account-database migration and verified update transport behavior.
+- Encrypted account-database migration and release-page update navigation.
 - Compose UI smoke coverage for the empty state and accessible entry actions.
 
 ## Releases
@@ -136,13 +138,11 @@ The release pipeline:
 1. Calculates the next version from commit messages.
 2. Updates the Android version and changelog.
 3. Builds and signs `CopyNote-<version>.apk`.
-4. Publishes the APK, detached signature, and release metadata.
+4. Publishes the APK, detached signature, and release metadata to GitHub.
 
-Stable release versions use the `main` update manifest, while semantic-version
-prereleases use `dev`. Debug builds always use the `dev` manifest. Release
-metadata is fetched from the configured manifest origin and APK/signature
-artifacts are fetched from the configured GitHub release origin; both origins
-are HTTPS-only and validated before transport.
+Use **Open release page** in the app's More actions menu to open the GitHub
+Releases page for manual update downloads. Android handles the APK installation
+and package-signature checks.
 
 Release builds require the configured Android signing keystore and release
 secrets. See [docs/releasing.md](docs/releasing.md) for the complete release

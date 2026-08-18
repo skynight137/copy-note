@@ -1,5 +1,6 @@
 package com.copynote.app.ui
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,13 +33,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.copynote.app.BuildConfig
 import com.copynote.app.data.FileFormat
 import com.copynote.app.model.Entry
-import com.copynote.app.update.UpdateUiState
-import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
@@ -83,8 +81,8 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     val entries by viewModel.entries.collectAsState()
     val pinnedEntries by viewModel.pinnedEntries.collectAsState()
     val importPreview by viewModel.importPreview.collectAsState()
-    val updateState by viewModel.updateState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
 
     var step by remember { mutableStateOf<Step>(Step.None) }
     var pendingFormat by remember { mutableStateOf(FileFormat.YAML) }
@@ -95,7 +93,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     var pinnedExpanded by rememberSaveable { mutableStateOf(true) }
     var actionsMenuOpen by rememberSaveable { mutableStateOf(false) }
     var searchText by rememberSaveable { mutableStateOf(query) }
-    var installError by remember { mutableStateOf<String?>(null) }
     val listState = rememberLazyListState()
 
     val importLauncher =
@@ -224,14 +221,30 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Check for updates") },
+                                text = { Text("Open release page") },
                                 leadingIcon = {
-                                    Icon(Icons.Filled.Refresh, contentDescription = null)
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                    )
                                 },
                                 onClick = {
                                     actionsMenuOpen = false
-                                    installError = null
-                                    viewModel.checkForUpdates()
+                                    try {
+                                        context.startActivity(
+                                            Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(BuildConfig.RELEASE_PAGE_URL),
+                                                )
+                                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        snackbarScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                "Could not open the release page."
+                                            )
+                                        }
+                                    }
                                 },
                             )
                             DropdownMenuItem(
@@ -362,46 +375,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         )
     }
 
-    if (updateState !is UpdateUiState.Idle) {
-        UpdateDialog(
-            state = updateState,
-            installError = installError,
-            onDismiss = {
-                installError = null
-                viewModel.dismissUpdate()
-            },
-            onDownload = {
-                installError = null
-                viewModel.downloadUpdate()
-            },
-            onInstall = { apk ->
-                try {
-                    val updateDirectory = File(context.cacheDir, "updates").canonicalFile
-                    val canonicalApk = apk.canonicalFile
-                    require(
-                        canonicalApk.parentFile == updateDirectory &&
-                            canonicalApk.extension.equals("apk", ignoreCase = true) &&
-                            canonicalApk.isFile
-                    )
-                    val uri =
-                        FileProvider.getUriForFile(
-                            context,
-                            "${context.packageName}.fileprovider",
-                            canonicalApk,
-                        )
-                    context.startActivity(
-                        Intent(Intent.ACTION_VIEW)
-                            .setDataAndType(uri, "application/vnd.android.package-archive")
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    )
-                    viewModel.dismissUpdate()
-                } catch (_: Exception) {
-                    installError = "Android could not start the verified installer."
-                }
-            },
-        )
-    }
-
     editorMode?.let { mode ->
         val entry = (mode as? EditorMode.Edit)?.entry
         EntryEditorDialog(
@@ -440,95 +413,6 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
         )
     }
 }
-
-@Composable
-private fun UpdateDialog(
-    state: UpdateUiState,
-    installError: String?,
-    onDismiss: () -> Unit,
-    onDownload: () -> Unit,
-    onInstall: (File) -> Unit,
-) {
-    val isBusy = state is UpdateUiState.Checking || state is UpdateUiState.Downloading
-    AlertDialog(
-        onDismissRequest = { if (!isBusy) onDismiss() },
-        title = {
-            Text(
-                when (state) {
-                    UpdateUiState.Checking -> "Checking for updates"
-                    is UpdateUiState.Available -> "Update available"
-                    is UpdateUiState.Downloading -> "Downloading update"
-                    is UpdateUiState.Ready -> "Update verified"
-                    is UpdateUiState.Failure -> "Update unavailable"
-                    UpdateUiState.Idle -> "Updates"
-                }
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                when (state) {
-                    UpdateUiState.Checking -> {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Checking the release manifest…")
-                    }
-                    is UpdateUiState.Available -> {
-                        Text("Installed version: ${state.installedVersion}")
-                        Text("Available version: ${state.manifest.version}")
-                        Text(
-                            state.manifest.description.ifBlank {
-                                "No release notes were provided."
-                            }
-                        )
-                        Text("Download size: ${formatByteCount(state.manifest.sizeBytes)}")
-                        Text("The APK will be downloaded and verified before installation.")
-                    }
-                    is UpdateUiState.Downloading -> {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Downloading and checking the APK digest…")
-                    }
-                    is UpdateUiState.Ready -> {
-                        Text("The APK passed its SHA-256 integrity check.")
-                        Text("Android will verify the package signature before installing it.")
-                        installError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                    is UpdateUiState.Failure -> {
-                        Text(state.message)
-                        installError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                    UpdateUiState.Idle -> Unit
-                }
-            }
-        },
-        confirmButton = {
-            when (state) {
-                is UpdateUiState.Available -> {
-                    Button(onClick = onDownload) { Text("Download") }
-                }
-                is UpdateUiState.Ready -> {
-                    Button(onClick = { onInstall(state.apk) }) { Text("Install") }
-                }
-                is UpdateUiState.Failure -> {
-                    TextButton(onClick = onDismiss) { Text("Close") }
-                }
-                else -> Unit
-            }
-        },
-        dismissButton = {
-            if (!isBusy && state !is UpdateUiState.Failure) {
-                TextButton(onClick = onDismiss) { Text("Cancel") }
-            }
-        },
-    )
-}
-
-private fun formatByteCount(bytes: Long?): String =
-    when {
-        bytes == null -> "not provided"
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        bytes < 1024 * 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
-        else -> String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
-    }
 
 @Composable
 private fun PinnedEntriesPanel(

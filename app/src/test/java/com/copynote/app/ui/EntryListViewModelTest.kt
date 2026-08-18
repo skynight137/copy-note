@@ -18,11 +18,6 @@ import com.copynote.app.data.StorageOperation
 import com.copynote.app.debug.DebugLogMetadata
 import com.copynote.app.debug.logLines
 import com.copynote.app.model.Entry
-import com.copynote.app.update.MetadataFailureKind
-import com.copynote.app.update.ReleaseManifest
-import com.copynote.app.update.UpdateGateway
-import com.copynote.app.update.UpdateResult
-import com.copynote.app.update.UpdateUiState
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -218,33 +213,6 @@ class EntryListViewModelTest {
             repository.releaseFirstPage.countDown()
             assertTrue(repository.firstPageReturned.await(2, TimeUnit.SECONDS))
             assertFalse(eventually(2_000) { viewModel.visibleEntries == listOf(existing) })
-        } finally {
-            dispatcher.close()
-        }
-    }
-
-    @Test
-    fun `duplicate update checks share the active gateway request`() {
-        val gateway = BlockingUpdateGateway()
-        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
-        val viewModel =
-            EntryListViewModel(
-                application = application,
-                clipboard = FakeClipboard(),
-                dispatcher = dispatcher,
-                initialEntries = emptyList(),
-                updateGateway = gateway,
-            )
-
-        try {
-            viewModel.checkForUpdates()
-            assertTrue(gateway.checkStarted.await(2, TimeUnit.SECONDS))
-
-            viewModel.checkForUpdates()
-
-            assertEquals(1, gateway.checkCalls.get())
-            gateway.releaseCheck.countDown()
-            assertTrue(gateway.checkFinished.await(2, TimeUnit.SECONDS))
         } finally {
             dispatcher.close()
         }
@@ -870,83 +838,6 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `manual update check exposes release notes before download`() {
-        val manifest =
-            ReleaseManifest(
-                version = "1.1.0",
-                description = "Faster account search",
-                downloadUrl = "https://example.test/update.apk",
-                sha256 = "0".repeat(64),
-            )
-        val viewModel =
-            viewModel(updateGateway = FakeUpdateGateway(UpdateResult.UpdateAvailable(manifest)))
-
-        viewModel.checkForUpdates()
-
-        val state = viewModel.updateState.value
-        assertTrue(state is UpdateUiState.Available)
-        assertEquals(
-            "Faster account search",
-            (state as UpdateUiState.Available).manifest.description,
-        )
-    }
-
-    @Test
-    fun `manual update check reports no update without blocking the app`() {
-        val viewModel = viewModel(updateGateway = FakeUpdateGateway(UpdateResult.NoUpdate("1.0.3")))
-
-        viewModel.checkForUpdates()
-
-        assertEquals("You're up to date.", viewModel.message.value)
-        assertEquals(UpdateUiState.Idle, viewModel.updateState.value)
-    }
-
-    @Test
-    fun `digest failure never exposes an install action`() {
-        val manifest =
-            ReleaseManifest(
-                version = "1.1.0",
-                description = "Update",
-                downloadUrl = "https://example.test/update.apk",
-                sha256 = "0".repeat(64),
-            )
-        val viewModel =
-            viewModel(
-                updateGateway =
-                    FakeUpdateGateway(
-                        checkResult = UpdateResult.UpdateAvailable(manifest),
-                        downloadResult =
-                            UpdateResult.DigestMismatch(manifest.sha256, "1".repeat(64)),
-                    )
-            )
-
-        viewModel.checkForUpdates()
-        viewModel.downloadUpdate()
-
-        assertTrue(viewModel.updateState.value is UpdateUiState.Failure)
-    }
-
-    @Test
-    fun `metadata failure kind is retained in update ui state`() {
-        val viewModel =
-            viewModel(
-                updateGateway =
-                    FakeUpdateGateway(
-                        checkResult =
-                            UpdateResult.MetadataFailure(
-                                message = "Release metadata is invalid.",
-                                kind = MetadataFailureKind.MANIFEST,
-                            )
-                    )
-            )
-
-        viewModel.checkForUpdates()
-
-        val failure = viewModel.updateState.value as UpdateUiState.Failure
-        assertEquals(MetadataFailureKind.MANIFEST, failure.metadataFailureKind)
-    }
-
-    @Test
     fun `merge import appends imported rows and persists the combined list`() {
         val existing = Entry(id = "old", user = "old@example.test", pass = "pass")
         val imported = Entry(id = "imported", user = "imported@example.test", pass = "pass")
@@ -1060,7 +951,7 @@ class EntryListViewModelTest {
                         versionCode = 42,
                         buildType = "debug",
                         updateChannel = "development",
-                        manifestUrl = "https://updates.example.test/dev/app-release.json",
+                        releasePageUrl = "https://github.com/example/copy-note/releases",
                         manufacturer = "Test Manufacturer",
                         model = "Test Model",
                         product = "test_product",
@@ -1081,7 +972,7 @@ class EntryListViewModelTest {
         assertTrue(debugLog.contains("build_type: debug"))
         assertTrue(debugLog.contains("update_channel: development"))
         assertTrue(
-            debugLog.contains("manifest_url: https://updates.example.test/dev/app-release.json")
+            debugLog.contains("release_page_url: https://github.com/example/copy-note/releases")
         )
         assertTrue(debugLog.contains("device_manufacturer: Test Manufacturer"))
         assertTrue(debugLog.contains("device_model: Test Model"))
@@ -1097,40 +988,6 @@ class EntryListViewModelTest {
     }
 
     @Test
-    fun `debug log export includes updater check and download failure events`() {
-        val store = FakeEntryPersistence()
-        val manifest =
-            ReleaseManifest(
-                version = "1.1.1-dev.1",
-                description = "Development update",
-                downloadUrl = "https://updates.example.test/CopyNote-1.1.1-dev.1.apk",
-                sha256 = "0".repeat(64),
-            )
-        val viewModel =
-            viewModel(
-                store = store,
-                updateGateway =
-                    FakeUpdateGateway(
-                        checkResult = UpdateResult.UpdateAvailable(manifest),
-                        downloadResult =
-                            UpdateResult.DownloadFailure("The update could not be downloaded."),
-                    ),
-            )
-
-        viewModel.checkForUpdates()
-        viewModel.downloadUpdate()
-        viewModel.exportDebugLog(TestUri())
-
-        val debugLog = store.exportedDebugLog.orEmpty()
-        assertTrue(debugLog.contains("update check requested"))
-        assertTrue(debugLog.contains("update check started"))
-        assertTrue(debugLog.contains("update available: version=1.1.1-dev.1"))
-        assertTrue(debugLog.contains("update download requested: version=1.1.1-dev.1"))
-        assertTrue(debugLog.contains("update download started: version=1.1.1-dev.1"))
-        assertTrue(debugLog.contains("update download failed: transport or file error"))
-    }
-
-    @Test
     fun `debug log metadata is bounded and redacts manifest credentials`() {
         val longDeviceValue = "x".repeat(200)
         val metadata =
@@ -1140,8 +997,8 @@ class EntryListViewModelTest {
                 versionCode = 1,
                 buildType = "release",
                 updateChannel = "stable",
-                manifestUrl =
-                    "https://release-user:release-password@updates.example.test/app.json" +
+                releasePageUrl =
+                    "https://release-user:release-password@github.com/copy-note/releases" +
                         "?token=release-token",
                 manufacturer = "Test\nManufacturer $longDeviceValue",
                 model = longDeviceValue,
@@ -1153,7 +1010,7 @@ class EntryListViewModelTest {
 
         val debugLog = metadata.logLines().joinToString("\n")
 
-        assertTrue(debugLog.contains("manifest_url: https://updates.example.test/app.json"))
+        assertTrue(debugLog.contains("release_page_url: https://github.com/copy-note/releases"))
         assertFalse(debugLog.contains("release-user"))
         assertFalse(debugLog.contains("release-password"))
         assertFalse(debugLog.contains("release-token"))
@@ -1295,7 +1152,6 @@ class EntryListViewModelTest {
         initialEntries: List<Entry> = emptyList(),
         store: EntryPersistence = FakeEntryPersistence(),
         clipboard: FakeClipboard = FakeClipboard(),
-        updateGateway: UpdateGateway? = null,
         debugLogMetadata: DebugLogMetadata = DebugLogMetadata.current(),
     ): EntryListViewModel =
         EntryListViewModel(
@@ -1304,7 +1160,6 @@ class EntryListViewModelTest {
             clipboard = clipboard,
             dispatcher = Dispatchers.Unconfined,
             initialEntries = initialEntries,
-            updateGateway = updateGateway,
             debugLogMetadata = debugLogMetadata,
         )
 
@@ -1351,33 +1206,6 @@ class EntryListViewModelTest {
         override fun copy(context: Context, label: String, text: String) {
             wasUsed = true
         }
-    }
-
-    private class FakeUpdateGateway(
-        private val checkResult: UpdateResult,
-        private val downloadResult: UpdateResult = checkResult,
-    ) : UpdateGateway {
-        override fun check(): UpdateResult = checkResult
-
-        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult = downloadResult
-    }
-
-    private class BlockingUpdateGateway : UpdateGateway {
-        val checkStarted = CountDownLatch(1)
-        val releaseCheck = CountDownLatch(1)
-        val checkFinished = CountDownLatch(1)
-        val checkCalls = AtomicInteger()
-
-        override fun check(): UpdateResult {
-            checkCalls.incrementAndGet()
-            checkStarted.countDown()
-            releaseCheck.await(2, TimeUnit.SECONDS)
-            checkFinished.countDown()
-            return UpdateResult.NoUpdate("1.0.0")
-        }
-
-        override fun downloadAndVerify(manifest: ReleaseManifest): UpdateResult =
-            error("download should not be called")
     }
 
     private class PageDuringSaveRepository(private val initialEntry: Entry) : AccountRepository {
