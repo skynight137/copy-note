@@ -34,6 +34,7 @@ dependencies {
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.bcpg)
+    implementation(libs.bcutil)
     implementation(libs.sqlite)
 }
 
