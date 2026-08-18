@@ -41,6 +41,13 @@ GPG fingerprint format without printing secret values, then verifies that the
 decoded keystore is non-empty. A missing or malformed release input fails the
 job before any release build or signing step begins.
 
+The updater's extra verification layers are intentional: Copy Note validates
+the manifest and configured origins, verifies the APK digest and detached GPG
+signature before installation, and then relies on Android package-signature
+verification during install. The comparison with the Morphe Manager reference
+and the reasons this is not equivalent to a simple release-asset download are
+documented in [Updater architecture](updater-comparison.md).
+
 ## Configure release secrets
 
 Configure these values in the GitHub repository that owns the release
