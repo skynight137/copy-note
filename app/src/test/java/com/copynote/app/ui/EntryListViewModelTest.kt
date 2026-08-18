@@ -436,6 +436,17 @@ class EntryListViewModelTest {
                 }
             )
 
+            assertTrue(repository.refreshFinished.await(2, TimeUnit.SECONDS))
+            assertTrue(
+                eventually(2_000) {
+                    viewModel.visibleEntries.map(Entry::id) == loadedIds &&
+                        viewModel.visibleEntries.size == loadedIds.size &&
+                        !viewModel.page.value.isLoading &&
+                        viewModel.page.value.openedId == null &&
+                        viewModel.page.value.openedIndex == null
+                }
+            )
+
             repository.releaseTargetLookup.countDown()
             assertTrue(repository.targetLookupFinished.await(2, TimeUnit.SECONDS))
 
