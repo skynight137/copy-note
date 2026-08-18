@@ -26,6 +26,7 @@ fi
 
 DOWNLOAD_URL="$(read_field download_url)"
 SIGNATURE_URL="$(read_field signature_download_url)"
+SIGNATURE_FINGERPRINT="$(read_field signature_key_fingerprint)"
 SHA256="$(read_field sha256)"
 if [ -z "${DOWNLOAD_URL}" ]; then
   echo "ERROR: ${RELEASE_JSON} has no download_url" >&2
@@ -33,6 +34,10 @@ if [ -z "${DOWNLOAD_URL}" ]; then
 fi
 if [[ ! "${SHA256}" =~ ^[0-9a-f]{64}$ ]]; then
   echo "ERROR: ${RELEASE_JSON} has no valid lowercase sha256 digest" >&2
+  exit 1
+fi
+if [ -n "${SIGNATURE_URL}" ] && [[ ! "${SIGNATURE_FINGERPRINT}" =~ ^[A-Fa-f0-9]{40}$ ]]; then
+  echo "ERROR: ${RELEASE_JSON} has no valid signature_key_fingerprint" >&2
   exit 1
 fi
 

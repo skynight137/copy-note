@@ -236,6 +236,7 @@ The app update metadata is stored in `/app-release.json`:
   "description": "Release notes in Markdown.",
   "download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk",
   "signature_download_url": "https://github.com/<owner>/<repository>/releases/download/v1.0.3/CopyNote-1.0.3.apk.asc",
+  "signature_key_fingerprint": "0123456789ABCDEF0123456789ABCDEF01234567",
   "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
   "size_bytes": 1351621,
   "version": "1.0.3"
@@ -244,8 +245,9 @@ The app update metadata is stored in `/app-release.json`:
 
 `version`, `download_url`, and `sha256` are required. `sha256` must be the
 lowercase SHA-256 digest of the exact APK at `download_url`. `size_bytes` is the
-APK size advertised to the app before download. The signature URL, description,
-size, and creation timestamp are optional.
+APK size advertised to the app before download. A detached signature must be
+paired with the 40-character `signature_key_fingerprint`; the signature URL and
+fingerprint are optional only when no detached signature is published.
 
 Stable builds read the manifest from the `main` branch, while semantic-version
 prereleases read it from `dev`. Debug builds also read the `dev` branch
