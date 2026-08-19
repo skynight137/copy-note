@@ -137,7 +137,7 @@ jobs:
           }
 
       - name: Release
-        uses: cycjimmy/semantic-release-action@v5
+        uses: cycjimmy/semantic-release-action@v6
         id: release
         env:
           GITHUB_ACTOR: ${{ github.actor }}
