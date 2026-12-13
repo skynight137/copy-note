@@ -126,6 +126,14 @@ The test suite covers:
 - Encrypted account-database migration and release-page update navigation.
 - Compose UI smoke coverage for the empty state and accessible entry actions.
 
+Run the Android instrumentation and Compose tests with a connected device or
+emulator:
+
+```bash
+source .bin/env.sh
+./gradlew :app:connectedDebugAndroidTest
+```
+
 ## Releases
 
 Releases use Conventional Commits and semantic-release:

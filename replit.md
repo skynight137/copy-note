@@ -37,7 +37,8 @@ generated skill contents are intentionally excluded by [[.gitignore]].
   backup files and an Android clipboard gateway
 - **Updates:** GitHub Releases page opened for manual APK downloads
 - **Testing:** JVM unit tests under
-  [[app/src/test/java/com/copynote/app]]
+  [[app/src/test/java/com/copynote/app]] and Android instrumentation/Compose
+  tests under [[app/src/androidTest/java/com/copynote/app]]
 - **Dependency and plugin source of truth:** [[gradle/libs.versions.toml]]
 - **Module/build configuration:** [[settings.gradle.kts]] and
   [[app/build.gradle.kts]]
@@ -54,10 +55,14 @@ CopyNote/
 │   │   ├── AndroidManifest.xml
 │   │   ├── java/com/copynote/app/
 │   │   │   ├── MainActivity.kt
+│   │   │   ├── debug/
 │   │   │   ├── model/
 │   │   │   ├── data/
 │   │   │   ├── ui/
-│   │   └── res/values/strings.xml
+│   │   └── res/
+│   │       ├── values/strings.xml
+│   │       └── xml/
+│   ├── src/androidTest/java/
 │   ├── src/test/java/
 │   ├── build.gradle.kts
 │   └── proguard-rules.pro
@@ -87,8 +92,9 @@ CopyNote/
   and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
 - **Application composition root:** [[app/src/main/java/com/copynote/app/MainActivity.kt]]
 - **Release-page update action:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
-- **Tests:** mirror the production package under
-  [[app/src/test/java/com/copynote/app]]
+- **Tests:** JVM tests mirror the production package under
+  [[app/src/test/java/com/copynote/app]]; Android instrumentation and Compose
+  tests live under [[app/src/androidTest/java/com/copynote/app]]
 
 ## Architecture decisions
 
@@ -108,11 +114,13 @@ The user-facing security and recovery implications belong in
 
 ### 2. Keep format codecs separate from storage orchestration
 
-`AccountRepository` and `AccountDatabase` coordinate indexed local storage,
-while `EntryStore` and the user-selected document boundary handle backup I/O.
-`YamlCodec` and `CsvCodec` encode/decode entry lists independently of Android
-UI state. Adding a format should follow the existing `FileFormat` plus codec
-pattern and include round-trip tests.
+`SQLiteAccountRepository` and `AccountDatabase` coordinate the default indexed
+local storage path, while the user-selected document boundary handles current
+backup I/O. `EntryStore` and `LegacyAccountRepository` remain compatibility
+code for the legacy file-backed storage path. `YamlCodec` and `CsvCodec`
+encode/decode entry lists independently of Android UI state. Adding a format
+should follow the existing `FileFormat` plus codec pattern and include
+round-trip tests.
 
 **Why:** format parsing stays deterministic and testable, while Android
 `Context`, `Uri`, and file-provider concerns remain in the data boundary.
