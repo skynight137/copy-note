@@ -17,7 +17,7 @@ require_env() {
 }
 
 command -v keytool >/dev/null 2>&1 ||
-    fail "keytool not found; run 'source .bin/env.sh' first"
+    fail "keytool not found; install a JDK and put it on PATH first"
 
 require_env KEYSTORE_PASSWORD
 require_env KEYSTORE_ENTRY_ALIAS

@@ -68,7 +68,6 @@ root. It generates the keystore without prompts, creates a single-line
 `KEYSTORE_B64`, and uploads the keystore values to GitHub:
 
 ```bash
-source .bin/env.sh
 export KEYSTORE_PASSWORD="$(openssl rand -hex 32)"
 export KEYSTORE_ENTRY_ALIAS="copynote-release"
 export KEYSTORE_ENTRY_PASSWORD="${KEYSTORE_PASSWORD}"
@@ -176,7 +175,6 @@ device and emulator compatibility loss.
 To inspect a release artifact locally:
 
 ```bash
-source .bin/env.sh
 ./gradlew :app:assembleRelease
 stat -c '%s bytes' app/build/outputs/apk/release/CopyNote-release.apk
 unzip -lv app/build/outputs/apk/release/CopyNote-release.apk \
@@ -257,17 +255,16 @@ artifact repository requires updating that property as well.
 
 ## Local verification
 
-Run the repository-managed toolchain before opening a release pull request:
+Run the local verification suite before opening a release pull request:
 
 ```bash
-source .bin/env.sh 2>/dev/null || true
 ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug
 npm ci --include=dev
 node -e "JSON.parse(require('fs').readFileSync('app-release.json', 'utf8')); console.log('release JSON valid')"
 node -e 'const m=require("./app-release.json"); if (!m.version || !m.download_url || !/^[0-9a-f]{64}$/.test(m.sha256)) process.exit(1); console.log("release metadata valid")'
 node -e 'const m=require("./app-release.json"); if (m.signature_download_url && !/^[A-Fa-f0-9]{40}$/.test(m.signature_key_fingerprint || "")) process.exit(1); console.log("release signature metadata valid")'
 node -e "JSON.parse(require('fs').readFileSync('.releaserc', 'utf8')); console.log('semantic-release config valid')"
-bash -n scripts/setup.sh .github/scripts/*.sh
+bash -n scripts/*.sh .github/scripts/*.sh
 bash .github/scripts/test-release-workflow.sh
 bash .github/scripts/test-release-artifacts.sh
 ```
@@ -284,7 +281,7 @@ changelog rendering and release-note output without publishing anything or
 depending on authenticated release access.
 
 For a real signed preparation test, configure the release secrets in the
-environment, source `.bin/env.sh`, and run:
+environment and run:
 
 ```bash
 bash .github/scripts/prepare-release.sh 0.1.1

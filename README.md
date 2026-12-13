@@ -89,7 +89,6 @@ For development:
 Clone the repository and build the debug APK:
 
 ```bash
-source .bin/env.sh
 ./gradlew :app:assembleDebug
 ```
 
@@ -113,7 +112,6 @@ Development Gradle commands use the persistent daemon for faster repeat runs.
 Run the unit tests, Android lint, and debug build together:
 
 ```bash
-source .bin/env.sh
 ./gradlew check :app:assembleDebug
 ```
 
@@ -130,7 +128,6 @@ Run the Android instrumentation and Compose tests with a connected device or
 emulator:
 
 ```bash
-source .bin/env.sh
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
