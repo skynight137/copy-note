@@ -185,8 +185,9 @@ class AccountDatabaseTest {
     @Test
     fun failedMigrationKeepsLegacyFileAndClassifiesTheRead() {
         legacyFile.mkdir()
-        val exception =
-            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+        val exception = runCatching {
+            SQLiteAccountRepository(context).page("", 0, 50)
+        }.exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         assertEquals(
@@ -208,8 +209,9 @@ class AccountDatabaseTest {
             StandardCharsets.UTF_8,
         )
 
-        val firstFailure =
-            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+        val firstFailure = runCatching {
+            SQLiteAccountRepository(context).page("", 0, 50)
+        }.exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         legacyFile.writeText(YamlCodec.encode(listOf(entry)), StandardCharsets.UTF_8)
@@ -230,8 +232,9 @@ class AccountDatabaseTest {
             StandardCharsets.UTF_8,
         )
 
-        val firstFailure =
-            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+        val firstFailure = runCatching {
+            SQLiteAccountRepository(context).page("", 0, 50)
+        }.exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         legacyFile.writeText(
@@ -247,8 +250,9 @@ class AccountDatabaseTest {
         val entry = Entry(id = "legacy-account", user = "5010", pass = "secret")
         createPlaintextDatabaseWithIncompleteMetadata(entry)
 
-        val firstFailure =
-            runCatching { SQLiteAccountRepository(context).page("", 0, 50) }.exceptionOrNull()
+        val firstFailure = runCatching {
+            SQLiteAccountRepository(context).page("", 0, 50)
+        }.exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         assertTrue(context.getDatabasePath(databaseName).readHeader().isPlaintextSqlite())

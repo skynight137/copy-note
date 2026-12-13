@@ -122,39 +122,36 @@ class CsvCodecTest {
 
     @Test
     fun `validated decode rejects missing headers malformed rows and blank credentials`() {
-        val missingHeaderFailure =
-            runCatching {
-                    CsvCodec.decodeValidated(
-                        """
-                        username,password
-                        alice@example.test,secret
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
-        val malformedFailure =
-            runCatching {
-                    CsvCodec.decodeValidated(
-                        """
-                        user,pass
-                        "alice@example.test,secret
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
-        val blankFailure =
-            runCatching {
-                    CsvCodec.decodeValidated(
-                        """
-                        user,pass
-                        alice@example.test,
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
+        val missingHeaderFailure = runCatching {
+            CsvCodec.decodeValidated(
+                """
+                username,password
+                alice@example.test,secret
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
+        val malformedFailure = runCatching {
+            CsvCodec.decodeValidated(
+                """
+                user,pass
+                "alice@example.test,secret
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
+        val blankFailure = runCatching {
+            CsvCodec.decodeValidated(
+                """
+                user,pass
+                alice@example.test,
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
 
         assertEquals(
             BackupImportValidationReason.MISSING_REQUIRED_HEADER,
@@ -199,14 +196,14 @@ class CsvCodecTest {
     fun `preview reports missing required header without a storage error`() {
         val failure =
             runCatching {
-                    CsvCodec.decodePreview(
-                        """
-                        username,password
-                        alice@example.test,secret
-                        """
-                            .trimIndent()
-                    )
-                }
+                CsvCodec.decodePreview(
+                    """
+                    username,password
+                    alice@example.test,secret
+                    """
+                        .trimIndent()
+                )
+            }
                 .exceptionOrNull() as BackupImportValidationException
 
         assertEquals(BackupImportValidationReason.MISSING_REQUIRED_HEADER, failure.reason)
@@ -215,17 +212,16 @@ class CsvCodecTest {
 
     @Test
     fun `rejects duplicate headers`() {
-        val failure =
-            runCatching {
-                    CsvCodec.decodeValidated(
-                        """
-                        user,pass,user
-                        alice@example.test,secret,alice@example.test
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
+        val failure = runCatching {
+            CsvCodec.decodeValidated(
+                """
+                user,pass,user
+                alice@example.test,secret,alice@example.test
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
 
         assertEquals(
             BackupImportValidationReason.DUPLICATE_HEADER,
@@ -235,17 +231,16 @@ class CsvCodecTest {
 
     @Test
     fun `rejects blank headers`() {
-        val failure =
-            runCatching {
-                    CsvCodec.decodeValidated(
-                        """
-                        user,,pass
-                        alice@example.test,ignored,secret
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
+        val failure = runCatching {
+            CsvCodec.decodeValidated(
+                """
+                user,,pass
+                alice@example.test,ignored,secret
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
 
         assertEquals(
             BackupImportValidationReason.BLANK_HEADER,

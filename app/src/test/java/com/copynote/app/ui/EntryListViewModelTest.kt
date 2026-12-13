@@ -1747,8 +1747,7 @@ class EntryListViewModelTest {
         private val entries: MutableList<Entry>,
         private val targetId: String,
         private val refreshId: String,
-    ) :
-        AccountRepository {
+    ) : AccountRepository {
         val firstPageFinished = CountDownLatch(1)
         val secondPageStarted = CountDownLatch(1)
         val releaseSecondPage = CountDownLatch(1)

@@ -29,8 +29,9 @@ object YamlCodec {
         }
     }
 
-    fun decode(text: String): List<Entry> =
-        runCatching { decodePreview(text).entries }.getOrDefault(emptyList())
+    fun decode(text: String): List<Entry> = runCatching {
+        decodePreview(text).entries
+    }.getOrDefault(emptyList())
 
     fun decodeValidated(text: String): List<Entry> {
         BackupImportLimits.validateDocument(text)

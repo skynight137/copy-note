@@ -63,16 +63,15 @@ class YamlCodecTest {
     @Test
     fun `validated decode rejects empty and incomplete backups`() {
         val emptyFailure = runCatching { YamlCodec.decodeValidated("") }.exceptionOrNull()
-        val incompleteFailure =
-            runCatching {
-                    YamlCodec.decodeValidated(
-                        """
-                        - user: "alice@example.test"
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
+        val incompleteFailure = runCatching {
+            YamlCodec.decodeValidated(
+                """
+                - user: "alice@example.test"
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
 
         assertEquals(
             BackupImportValidationReason.EMPTY_BACKUP,
@@ -117,19 +116,18 @@ class YamlCodecTest {
 
     @Test
     fun `validated decode rejects truncated legacy yaml`() {
-        val failure =
-            runCatching {
-                    YamlCodec.decodeValidated(
-                        """
-                        - user: "alice@example.test"
-                          pass: "secret"
-                        - user: "truncated@example.test
-                          pass: "lost"
-                        """
-                            .trimIndent()
-                    )
-                }
-                .exceptionOrNull()
+        val failure = runCatching {
+            YamlCodec.decodeValidated(
+                """
+                - user: "alice@example.test"
+                  pass: "secret"
+                - user: "truncated@example.test
+                  pass: "lost"
+                """
+                    .trimIndent()
+            )
+        }
+            .exceptionOrNull()
 
         assertEquals(
             BackupImportValidationReason.MALFORMED_ROW,
