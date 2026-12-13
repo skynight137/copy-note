@@ -603,31 +603,6 @@ class EntryListViewModel(
         recordDebug("import preview cancelled")
     }
 
-    /** merge = false replaces the whole store; true appends imported rows in one transaction. */
-    @Deprecated("Use prepareImport and confirmImport")
-    @Suppress("DEPRECATION")
-    fun importFrom(uri: Uri, format: FileFormat, merge: Boolean) {
-        recordDebug("import requested: format=$format merge=$merge")
-        viewModelScope.launch(dispatcher) {
-            try {
-                val preview = accountRepository.previewImport(uri, format)
-                val model =
-                    ImportPreviewModel.from(preview, format, merge)
-                        .withReplaceConfirmation(confirmed = !merge)
-                val imported = model.selectedEntries
-                if (imported.isEmpty()) return@launch
-                val legacyBeforeImport = if (preserveLegacyEntriesSnapshot) _entries.value else null
-                val count = commitImport(model, legacyBeforeImport)
-                recordDebug("import succeeded: $count entries")
-                setNotice(StorageNotice("Imported $count entries"))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                handleStorageFailure("import failed", error)
-            }
-        }
-    }
-
     private suspend fun commitImport(
         model: ImportPreviewModel,
         legacyBeforeImport: List<Entry>?,

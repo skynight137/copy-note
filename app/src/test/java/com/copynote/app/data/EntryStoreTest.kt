@@ -90,7 +90,7 @@ class EntryStoreTest {
             kotlin
                 .runCatching {
                     entryStore(FakeLocalTextStore(), FakeDocumentStore())
-                        .importFrom(TestUri(), FileFormat.YAML)
+                        .previewImport(TestUri(), FileFormat.YAML)
                 }
                 .exceptionOrNull()
 
@@ -136,7 +136,7 @@ class EntryStoreTest {
         val uri = TestUri()
         documentStore.documents[uri.toString()] = YamlCodec.encode(entries)
 
-        val imported = store.importFrom(uri, FileFormat.YAML)
+        val imported = store.previewImport(uri, FileFormat.YAML).entries
         store.exportTo(uri, FileFormat.YAML, imported)
 
         val exported = documentStore.documents[uri.toString()]!!
@@ -160,7 +160,7 @@ class EntryStoreTest {
         val uri = TestUri()
         documentStore.documents[uri.toString()] = CsvCodec.encode(entries)
 
-        val imported = store.importFrom(uri, FileFormat.CSV)
+        val imported = store.previewImport(uri, FileFormat.CSV).entries
         store.exportTo(uri, FileFormat.CSV, imported)
 
         val exported = documentStore.documents[uri.toString()]!!

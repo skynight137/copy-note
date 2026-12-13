@@ -168,37 +168,6 @@ private constructor(
             count
         }
 
-    @Deprecated("Use previewImport followed by replaceAll or appendAll")
-    override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> {
-        val reader =
-            try {
-                importReader(uri)
-            } catch (error: EntryStorageException) {
-                throw error
-            } catch (error: Exception) {
-                throw EntryStorageException(
-                    operation = StorageOperation.BACKUP_READ,
-                    reason = StorageFailureReason.BACKUP_READ_FAILED,
-                    cause = error,
-                )
-            }
-        return try {
-            val text = reader.use { BackupImportLimits.readText(it) }
-            when (format) {
-                FileFormat.YAML -> YamlCodec.decodeValidated(text).asSequence()
-                FileFormat.CSV -> CsvCodec.decodeValidated(text).asSequence()
-            }
-        } catch (error: BackupImportValidationException) {
-            throw error
-        } catch (error: Exception) {
-            throw EntryStorageException(
-                operation = StorageOperation.BACKUP_READ,
-                reason = StorageFailureReason.BACKUP_READ_FAILED,
-                cause = error,
-            )
-        }
-    }
-
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
         val preview =
             try {

@@ -107,10 +107,6 @@ internal class LegacyAccountRepository(
         return imported.size
     }
 
-    @Deprecated("Use previewImport followed by replaceAll or appendAll")
-    override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> =
-        @Suppress("DEPRECATION") store.importFrom(uri, format).asSequence()
-
     override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
         store.previewImport(uri, format).withCurrentCount(currentEntries().size)
 

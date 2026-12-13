@@ -211,9 +211,6 @@ class EntryListScreenTest {
             savedEntries = entries
         }
 
-        @Deprecated("Use previewImport followed by save")
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
-
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(
                 entries = listOf(Entry(user = "import", pass = "secret")),
