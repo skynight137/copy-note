@@ -3,8 +3,12 @@ name: Build pull request
 on:
   workflow_dispatch:
   pull_request:
+    # main included: dependabot PRs target main, and they must not merge
+    # unbuilt/untested — this build (incl. unit tests) is the gate the
+    # dependabot auto-merge workflow waits for.
     branches:
       - dev
+      - main
 
 permissions:
   contents: read
@@ -21,20 +25,23 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      # Fork PRs cannot access repository secrets by design, so we detect them
-      # here and fall back to an unsigned debug build instead of a signed release.
-      - name: Determine if PR is from a fork
+      # Fork and dependabot PRs cannot access repository secrets by design
+      # (dependabot runs only see dependabot secrets), so we detect them
+      # here and fall back to an unsigned debug build instead of a signed
+      # release. Signing material must never reach those runs.
+      - name: Determine if PR is untrusted
         id: fork_check
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ] \
-             && [ "${{ github.event.pull_request.head.repo.fork }}" = "true" ]; then
-            echo "is_fork=true" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.actor }}" = "dependabot[bot]" ] \
+             || { [ "${{ github.event_name }}" = "pull_request" ] \
+             && [ "${{ github.event.pull_request.head.repo.fork }}" = "true" ]; }; then
+            echo "is_untrusted=true" >> "$GITHUB_OUTPUT"
             echo "gradle_task=assembleDebug" >> "$GITHUB_OUTPUT"
             echo "apk_dir=app/build/outputs/apk/debug" >> "$GITHUB_OUTPUT"
             echo "apk_suffix=-debug" >> "$GITHUB_OUTPUT"
-            echo "PR from fork detected: building unsigned debug APK"
+            echo "Fork/dependabot PR detected: building unsigned debug APK"
           else
-            echo "is_fork=false" >> "$GITHUB_OUTPUT"
+            echo "is_untrusted=false" >> "$GITHUB_OUTPUT"
             echo "gradle_task=assembleRelease" >> "$GITHUB_OUTPUT"
             echo "apk_dir=app/build/outputs/apk/release" >> "$GITHUB_OUTPUT"
             echo "apk_suffix=-release" >> "$GITHUB_OUTPUT"
@@ -42,7 +49,7 @@ jobs:
           fi
 
       - name: Restore release keystore
-        if: steps.fork_check.outputs.is_fork == 'false'
+        if: steps.fork_check.outputs.is_untrusted == 'false'
         run: |
           echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > app/keystore.jks
           ls -la app/keystore.jks
@@ -53,6 +60,13 @@ jobs:
           distribution: 'temurin'
           java-version: '24'
           cache: gradle
+
+      - name: Unit tests
+        env:
+          _JAVA_OPTIONS: "-Djava.awt.headless=true"
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:testDebugUnitTest --stacktrace
 
       - name: Build APK
         env:
