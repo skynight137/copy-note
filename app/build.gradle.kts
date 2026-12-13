@@ -144,9 +144,9 @@ spotless {
         // Pin trailing-comma handling: Spotless's bundled ktfmt defaults
         // to COMPLETE (adds a trailing comma after a lone multiline
         // argument), which the ktfmt CLI does not reproduce, so local
-        // formatting could never match CI. NONE keeps authored commas.
+        // formatting could never match CI. ONLY_ADD matches the CLI.
         ktfmt().kotlinlangStyle().configure {
-            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.NONE)
+            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.ONLY_ADD)
         }
     }
     kotlinGradle {
@@ -155,9 +155,9 @@ spotless {
         // Pin trailing-comma handling: Spotless's bundled ktfmt defaults
         // to COMPLETE (adds a trailing comma after a lone multiline
         // argument), which the ktfmt CLI does not reproduce, so local
-        // formatting could never match CI. NONE keeps authored commas.
+        // formatting could never match CI. ONLY_ADD matches the CLI.
         ktfmt().kotlinlangStyle().configure {
-            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.NONE)
+            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.ONLY_ADD)
         }
     }
     // Beyond Kotlin/Gradle-DSL: every other tracked file type, kept to
