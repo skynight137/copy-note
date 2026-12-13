@@ -9,11 +9,11 @@ plugins {
 }
 
 dependencies {
-    testImplementation("junit:junit:4.13.2")
+    testImplementation(libs.junit)
     testImplementation(libs.json)
-    androidTestImplementation("androidx.test:core:1.6.1")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
-    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
@@ -27,8 +27,10 @@ dependencies {
 
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
-    implementation(libs.compose.ui.preview)
-    implementation(libs.compose.ui.tooling)
+    // Preview/tooling are debug-only: no @Preview in main sources, and
+    // they must not ship in the release APK.
+    debugImplementation(libs.compose.ui.preview)
+    debugImplementation(libs.compose.ui.tooling)
     implementation(libs.compose.material3)
     implementation(libs.compose.material.icons.extended)
 
@@ -55,7 +57,17 @@ android {
         minSdk = 26
         targetSdk = 37
         versionName = version.toString()
-        versionCode = 1
+        // Derive versionCode from the semver core (1.1.5 -> 1001005) so
+        // every release is a strictly newer install than the previous
+        // one; prereleases share the code of their target stable.
+        val versionParts = version.toString().substringBefore('-').substringBefore('+').split('.')
+        require(versionParts.size == 3 && versionParts.all { it.toIntOrNull() != null }) {
+            "version must be semver MAJOR.MINOR.PATCH, was: $version"
+        }
+        versionCode =
+            versionParts[0].toInt() * 1_000_000 +
+                versionParts[1].toInt() * 1_000 +
+                versionParts[2].toInt()
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
         buildConfigField(
