@@ -1,8 +1,8 @@
 - [Patch-added file endings](patch-file-newline.md) — verify terminal newlines because newly added Kotlin files can fail Spotless after compiling.
 - [Compose account list performance](compose-account-list-performance.md) — keep LazyColumn; bounded pages and guarded query/prefetch work are the scalability boundary.
 - [Gradle verification settings](gradle-verification-resource-pressure.md) — normal commands rely on gradle.properties; use bounded retries only after daemon-loss evidence.
-- [Gradle shell environment](gradle-shell-environment.md) — source the repository environment helper before Gradle verification in a fresh shell.
-- [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow targets and documented compatibility commands synchronized.
+- [Gradle shell environment](gradle-shell-environment.md) — operator-provided toolchain (toolskit), no repo setup script; CI is authoritative.
+- [Workflow entrypoint names](workflow-entrypoint-names.md) — keep renamed workflow names and documented commands synchronized.
 - [Review plan status semantics](review-plan-status-semantics.md) — `status: done` closes a report artifact; implementation progress requires source and git evidence.
 - [Backup import contract](backup-import-contract.md) — malformed and oversized plaintext backups must fail closed and preview/confirm must share one validated snapshot.
 - [Diagnostic metadata boundary](debug-log-metadata.md) — Android platform stubs can be null in JVM tests; normalize bounded fields and redact manifest URL credentials before export.

@@ -1,4 +1,4 @@
-# Copy Note — Project Context
+# Copy Note — Agent Context
 
 Short, implementation-focused context for working in this repository. Keep
 product behavior, requirements, release instructions, and contribution policy
@@ -7,23 +7,26 @@ in their canonical documents instead of duplicating them here.
 ## Canonical references
 
 - Product scope, behavior, privacy, requirements, build, and verification:
-  [[README]]
-- Documentation index: [[docs/README]]
-- Release automation and signing: [[docs/releasing]]
-- Contribution workflow: [[CONTRIBUTING]]
-- Replit environment and workflows: [[.replit]]
+  `README.md`
+- Documentation index: `docs/README.md`
+- Release automation and signing: `docs/releasing.md`
+- Contribution workflow: `CONTRIBUTING.md`
+- Repository memory (lessons from earlier work, read before touching the
+  areas they cover): `.agents/memory/MEMORY.md`
 
-## Skill bootstrap
+## Toolchain
 
-[[scripts/setup.sh]] installs external skill repositories by owner under
-`.agents/skills/<owner>` and organizes the existing Replit trees under
-`.agents/skills/replit/skills` and `.agents/skills/replit/secondary_skills`.
-References in the copied Replit tree are normalized to those destinations;
-generated skill contents are intentionally excluded by [[.gitignore]].
+There is no repo-managed setup script. The local toolchain (JDK 24, Android
+SDK platform 37, Node.js/npm for release tooling) is provided by the
+operator's environment (toolskit); use the versions in `README.md`
+Requirements and do not maintain a second version list here. CI is the
+authoritative build/test verification: `build_pull_request.yml` gates on
+Spotless (ktfmt, pinned in `app/build.gradle.kts` — bump the pin together
+with any local ktfmt CLI), Android lint, unit tests, and the APK build.
 
 ## Stack
 
-- **Platform:** Android application, module [[app]]
+- **Platform:** Android application, module `app`
 - **Language:** Kotlin; Gradle Kotlin DSL
 - **UI:** Jetpack Compose with Material 3
 - **State:** AndroidX Lifecycle `ViewModel` with Kotlin `StateFlow`
@@ -32,19 +35,16 @@ generated skill contents are intentionally excluded by [[.gitignore]].
   remain explicit backup formats.
 - **Import/export:** YAML and CSV codecs using Kotlin serialization where
   applicable; codec implementations live in
-  [[app/src/main/java/com/copynote/app/data]]
+  `app/src/main/java/com/copynote/app/data`
 - **System integration:** Android Storage Access Framework for user-selected
   backup files and an Android clipboard gateway
 - **Updates:** GitHub Releases page opened for manual APK downloads
-- **Testing:** JVM unit tests under
-  [[app/src/test/java/com/copynote/app]] and Android instrumentation/Compose
-  tests under [[app/src/androidTest/java/com/copynote/app]]
-- **Dependency and plugin source of truth:** [[gradle/libs.versions.toml]]
-- **Module/build configuration:** [[settings.gradle.kts]] and
-  [[app/build.gradle.kts]]
-
-Use [[README#Requirements|development requirements]] for the supported JDK,
-Android SDK, and tooling versions. Do not maintain a second version list here.
+- **Testing:** JVM unit tests under `app/src/test/java/com/copynote/app` and
+  Android instrumentation/Compose tests under
+  `app/src/androidTest/java/com/copynote/app`
+- **Dependency and plugin source of truth:** `gradle/libs.versions.toml`
+- **Module/build configuration:** `settings.gradle.kts` and
+  `app/build.gradle.kts`
 
 ## Project structure
 
@@ -68,7 +68,6 @@ CopyNote/
 │   └── proguard-rules.pro
 ├── gradle/libs.versions.toml
 ├── scripts/
-│   ├── setup.sh
 │   └── generate-keystore.sh
 ├── docs/
 ├── build.gradle.kts
@@ -79,22 +78,36 @@ CopyNote/
 
 ### Where changes belong
 
-- **Domain model:** [[app/src/main/java/com/copynote/app/model/Entry.kt]]
-- **Local storage and document I/O:** [[app/src/main/java/com/copynote/app/data/AccountRepository.kt]],
-  [[app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt]],
-  [[app/src/main/java/com/copynote/app/data/AccountDatabase.kt]], and the other
-  files in [[app/src/main/java/com/copynote/app/data]]
-- **Serialization formats:** [[app/src/main/java/com/copynote/app/data/YamlCodec.kt]]
-  and [[app/src/main/java/com/copynote/app/data/CsvCodec.kt]]
-- **Screen state, validation, persistence coordination, and clipboard actions:**
-  [[app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt]]
-- **Compose rendering and user interaction:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
-  and [[app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt]]
-- **Application composition root:** [[app/src/main/java/com/copynote/app/MainActivity.kt]]
-- **Release-page update action:** [[app/src/main/java/com/copynote/app/ui/EntryListScreen.kt]]
+- **Domain model:** `app/src/main/java/com/copynote/app/model/Entry.kt`
+- **Local storage and document I/O:**
+  `app/src/main/java/com/copynote/app/data/AccountRepository.kt`,
+  `app/src/main/java/com/copynote/app/data/SQLiteAccountRepository.kt`,
+  `app/src/main/java/com/copynote/app/data/AccountDatabase.kt`, and the other
+  files in `app/src/main/java/com/copynote/app/data`
+- **Serialization formats:**
+  `app/src/main/java/com/copynote/app/data/YamlCodec.kt` and
+  `app/src/main/java/com/copynote/app/data/CsvCodec.kt`
+- **Screen state, validation, persistence coordination, and clipboard
+  actions:** `app/src/main/java/com/copynote/app/ui/EntryListViewModel.kt`
+- **Compose rendering and user interaction:**
+  `app/src/main/java/com/copynote/app/ui/EntryListScreen.kt` and
+  `app/src/main/java/com/copynote/app/ui/EntryEditorDialog.kt`
+- **Application composition root:**
+  `app/src/main/java/com/copynote/app/MainActivity.kt`
+- **Release-page update action:**
+  `app/src/main/java/com/copynote/app/ui/EntryListScreen.kt`
 - **Tests:** JVM tests mirror the production package under
-  [[app/src/test/java/com/copynote/app]]; Android instrumentation and Compose
-  tests live under [[app/src/androidTest/java/com/copynote/app]]
+  `app/src/test/java/com/copynote/app`; Android instrumentation and Compose
+  tests live under `app/src/androidTest/java/com/copynote/app`
+
+## Branches and releases
+
+`dev` is the development/prerelease branch, `main` carries stable releases
+via semantic-release (see `docs/releasing.md`). Pushes to `dev` auto-open a
+draft `dev` → `main` pull request; merging it never deletes `dev`.
+Dependabot pull requests target `main` and auto-merge for patch/minor
+updates only after the build workflow (Spotless, lint, unit tests, APK) is
+green; major updates wait for manual review.
 
 ## Architecture decisions
 
@@ -108,9 +121,8 @@ account, or sync layer. YAML/CSV backup access happens only after an explicit
 user file picker action.
 
 **Why:** privacy and reliable offline access are core product constraints.
-The user-facing security and recovery implications belong in
-[[README#Security and privacy|security and privacy]] and
-[[README#Troubleshooting local storage|storage troubleshooting]].
+The user-facing security and recovery implications belong in the
+`README.md` security/privacy and storage-troubleshooting sections.
 
 ### 2. Keep format codecs separate from storage orchestration
 
@@ -120,7 +132,8 @@ backup I/O. `EntryStore` and `LegacyAccountRepository` remain compatibility
 code for the legacy file-backed storage path. `YamlCodec` and `CsvCodec`
 encode/decode entry lists independently of Android UI state. Adding a format
 should follow the existing `FileFormat` plus codec pattern and include
-round-trip tests.
+round-trip tests. Imports always go through `previewImport` and commit the
+retained selection; there is no direct-import path.
 
 **Why:** format parsing stays deterministic and testable, while Android
 `Context`, `Uri`, and file-provider concerns remain in the data boundary.
@@ -171,7 +184,5 @@ drifting away from the build.
 3. Add or update tests beside the layer whose behavior changed.
 4. Update this file only when stack, structure, or an architectural decision
    changes; link to other Markdown documents instead of copying their content.
-
-## User preferences
-
-No additional user preferences recorded.
+5. Record durable lessons in `.agents/memory/` and index them in
+   `.agents/memory/MEMORY.md`.
