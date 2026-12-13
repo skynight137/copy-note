@@ -187,7 +187,8 @@ class AccountDatabaseTest {
         legacyFile.mkdir()
         val exception = runCatching {
             SQLiteAccountRepository(context).page("", 0, 50)
-        }.exceptionOrNull()
+        }
+            .exceptionOrNull()
 
         assertTrue(exception is EntryStorageException)
         assertEquals(
@@ -211,7 +212,8 @@ class AccountDatabaseTest {
 
         val firstFailure = runCatching {
             SQLiteAccountRepository(context).page("", 0, 50)
-        }.exceptionOrNull()
+        }
+            .exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         legacyFile.writeText(YamlCodec.encode(listOf(entry)), StandardCharsets.UTF_8)
@@ -234,7 +236,8 @@ class AccountDatabaseTest {
 
         val firstFailure = runCatching {
             SQLiteAccountRepository(context).page("", 0, 50)
-        }.exceptionOrNull()
+        }
+            .exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         legacyFile.writeText(
@@ -252,7 +255,8 @@ class AccountDatabaseTest {
 
         val firstFailure = runCatching {
             SQLiteAccountRepository(context).page("", 0, 50)
-        }.exceptionOrNull()
+        }
+            .exceptionOrNull()
 
         assertTrue(firstFailure is EntryStorageException)
         assertTrue(context.getDatabasePath(databaseName).readHeader().isPlaintextSqlite())
