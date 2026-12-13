@@ -1,4 +1,3 @@
-import com.diffplug.spotless.kotlin.KtfmtStep.TrailingCommaManagementStrategy
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -141,24 +140,20 @@ spotless {
     kotlin {
         target("**/*.kt")
         targetExclude("**/build/**/*.kt")
-        // Pin trailing-comma handling: Spotless's bundled ktfmt defaults
-        // to COMPLETE (adds a trailing comma after a lone multiline
-        // argument), which the ktfmt CLI does not reproduce, so local
-        // formatting could never match CI. ONLY_ADD matches the CLI.
-        ktfmt().kotlinlangStyle().configure {
-            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.ONLY_ADD)
-        }
+        // Pin the ktfmt version: Spotless's bundled default is older and
+        // formats trailing commas differently from the current ktfmt CLI,
+        // so local formatting could never match CI. Bump together with
+        // the CLI used locally.
+        ktfmt("0.64").kotlinlangStyle()
     }
     kotlinGradle {
         target("**/*.kts")
         targetExclude("**/build/**/*.kts")
-        // Pin trailing-comma handling: Spotless's bundled ktfmt defaults
-        // to COMPLETE (adds a trailing comma after a lone multiline
-        // argument), which the ktfmt CLI does not reproduce, so local
-        // formatting could never match CI. ONLY_ADD matches the CLI.
-        ktfmt().kotlinlangStyle().configure {
-            it.setTrailingCommaManagementStrategy(TrailingCommaManagementStrategy.ONLY_ADD)
-        }
+        // Pin the ktfmt version: Spotless's bundled default is older and
+        // formats trailing commas differently from the current ktfmt CLI,
+        // so local formatting could never match CI. Bump together with
+        // the CLI used locally.
+        ktfmt("0.64").kotlinlangStyle()
     }
     // Beyond Kotlin/Gradle-DSL: every other tracked file type, kept to
     // trailing-whitespace + final-newline hygiene rather than a full
