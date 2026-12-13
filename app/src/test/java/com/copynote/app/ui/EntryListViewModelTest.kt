@@ -816,33 +816,12 @@ class EntryListViewModelTest {
                 store = store,
             )
 
-        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.prepareImport(TestUri(), FileFormat.YAML, merge = false)
+        viewModel.setReplaceConfirmed(true)
+        viewModel.confirmImport()
 
         assertEquals(imported, viewModel.entries.value)
         assertEquals(imported, store.savedEntries.last())
-    }
-
-    @Test
-    fun `deprecated direct import commits the validated preview snapshot`() {
-        val imported = listOf(Entry(id = "imported", user = "imported@example.test", pass = "pass"))
-        val store =
-            FakeEntryPersistence(
-                importedEntries = imported,
-                rejectDirectImport = true,
-            )
-        val viewModel =
-            viewModel(
-                initialEntries =
-                    listOf(Entry(id = "old", user = "old@example.test", pass = "pass")),
-                store = store,
-            )
-
-        viewModel.importFrom(TestUri(), FileFormat.YAML, merge = false)
-
-        assertEquals(imported, viewModel.entries.value)
-        assertEquals(imported, store.savedEntries.last())
-        assertEquals(1, store.previewImportCalls)
-        assertEquals(0, store.directImportCalls)
     }
 
     @Test
@@ -1044,7 +1023,8 @@ class EntryListViewModelTest {
         val store = FakeEntryPersistence(importedEntries = listOf(imported))
         val viewModel = viewModel(initialEntries = listOf(existing), store = store)
 
-        viewModel.importFrom(TestUri(), FileFormat.CSV, merge = true)
+        viewModel.prepareImport(TestUri(), FileFormat.CSV, merge = true)
+        viewModel.confirmImport()
 
         assertEquals(listOf(existing, imported), viewModel.entries.value)
         assertEquals(listOf(existing, imported), store.savedEntries.last())
@@ -1366,13 +1346,9 @@ class EntryListViewModelTest {
     private class FakeEntryPersistence(
         private val importedEntries: List<Entry> = emptyList(),
         private val importPreview: BackupImportPreview? = null,
-        private val rejectDirectImport: Boolean = false,
     ) : EntryPersistence {
         val savedEntries = mutableListOf<List<Entry>>()
         var exportedDebugLog: String? = null
-        var directImportCalls = 0
-            private set
-
         var previewImportCalls = 0
             private set
 
@@ -1380,11 +1356,6 @@ class EntryListViewModelTest {
 
         override fun save(entries: List<Entry>) {
             savedEntries += entries
-        }
-
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = importedEntries.also {
-            directImportCalls += 1
-            if (rejectDirectImport) error("direct import must not be used")
         }
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
@@ -1454,9 +1425,6 @@ class EntryListViewModelTest {
             return imported.size
         }
 
-        @Suppress("DEPRECATION")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
-
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(emptyList(), entries.size)
 
@@ -1516,9 +1484,6 @@ class EntryListViewModelTest {
         override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
 
         override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
-
-        @Deprecated("Use previewImport followed by replaceAll or appendAll")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(emptyList(), currentCount = 0)
@@ -1582,9 +1547,6 @@ class EntryListViewModelTest {
         }
 
         override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
-
-        @Deprecated("Use previewImport followed by replaceAll or appendAll")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(listOf(importedEntry), currentCount = 1)
@@ -1658,9 +1620,6 @@ class EntryListViewModelTest {
             return imported.size
         }
 
-        @Suppress("DEPRECATION")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
-
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(emptyList(), entries.size)
 
@@ -1729,9 +1688,6 @@ class EntryListViewModelTest {
         override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
 
         override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
-
-        @Suppress("DEPRECATION")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(emptyList(), 0)
@@ -1835,9 +1791,6 @@ class EntryListViewModelTest {
 
         override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
 
-        @Suppress("DEPRECATION")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
-
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview =
             BackupImportPreview.fromEntries(emptyList(), 0)
 
@@ -1876,9 +1829,6 @@ class EntryListViewModelTest {
         override fun replaceAll(entries: Sequence<Entry>): Int = entries.count()
 
         override fun appendAll(entries: Sequence<Entry>): Int = entries.count()
-
-        @Suppress("DEPRECATION")
-        override fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry> = emptySequence()
 
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
             val call = previewCalls.incrementAndGet()
@@ -1965,8 +1915,6 @@ class EntryListViewModelTest {
             }
         }
 
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
-
         override fun previewImport(
             uri: Uri,
             format: FileFormat,
@@ -1997,11 +1945,6 @@ class EntryListViewModelTest {
             saveFailure?.let { throw it }
         }
 
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> {
-            importFailure?.let { throw it }
-            return importedEntries
-        }
-
         override fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview {
             importFailure?.let { throw it }
             return BackupImportPreview.fromEntries(importedEntries, currentCount = 0)
@@ -2023,8 +1966,6 @@ class EntryListViewModelTest {
         }
 
         override fun save(entries: List<Entry>) = Unit
-
-        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
         override fun previewImport(
             uri: Uri,

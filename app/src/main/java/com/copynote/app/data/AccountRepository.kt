@@ -34,13 +34,6 @@ interface AccountRepository {
 
     fun appendAll(entries: Sequence<Entry>): Int
 
-    /**
-     * Compatibility-only direct import path. Interactive imports use [previewImport] and commit the
-     * retained selection.
-     */
-    @Deprecated("Use previewImport followed by replaceAll or appendAll")
-    fun importFrom(uri: Uri, format: FileFormat): Sequence<Entry>
-
     fun previewImport(uri: Uri, format: FileFormat): BackupImportPreview
 
     fun export(format: FileFormat, sink: Appendable)

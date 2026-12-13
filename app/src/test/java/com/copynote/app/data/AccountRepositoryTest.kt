@@ -89,9 +89,6 @@ class AccountRepositoryTest {
 
                         override fun save(entries: List<Entry>) = Unit
 
-                        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
-                            emptyList()
-
                         override fun previewImport(
                             uri: Uri,
                             format: FileFormat,
@@ -136,9 +133,6 @@ class AccountRepositoryTest {
 
                         override fun save(entries: List<Entry>) = Unit
 
-                        override fun importFrom(uri: Uri, format: FileFormat): List<Entry> =
-                            error("preview must not use direct import")
-
                         override fun previewImport(
                             uri: Uri,
                             format: FileFormat,
@@ -171,8 +165,6 @@ class AccountRepositoryTest {
                     override fun save(entries: List<Entry>) {
                         saved = entries
                     }
-
-                    override fun importFrom(uri: Uri, format: FileFormat): List<Entry> = emptyList()
 
                     override fun previewImport(
                         uri: Uri,
