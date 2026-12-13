@@ -162,12 +162,11 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
     LaunchedEffect(listState, visible.size, page.hasNext, page.isLoading) {
         if (!page.hasNext || page.isLoading || visible.isEmpty()) return@LaunchedEffect
         snapshotFlow {
-                isWithinPrefetchBoundary(
-                    lastVisibleIndex =
-                        listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
-                    rowCount = visible.size,
-                )
-            }
+            isWithinPrefetchBoundary(
+                lastVisibleIndex = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1,
+                rowCount = visible.size,
+            )
+        }
             .distinctUntilChanged()
             .filter { it }
             .collect {

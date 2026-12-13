@@ -70,10 +70,9 @@ private fun normalizedDeviceField(value: String): String =
 private fun normalizedField(value: String, maxLength: Int = MAX_GENERAL_FIELD_LENGTH): String =
     value.replace(Regex("\\s+"), " ").trim().take(maxLength).ifBlank { "unknown" }
 
-private fun sanitizedReleasePageUrl(value: String): String =
-    runCatching {
-            val uri = URI(value)
-            require(!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank())
-            URI(uri.scheme, null, uri.host, uri.port, uri.path, null, null).toString()
-        }
-        .getOrDefault("redacted")
+private fun sanitizedReleasePageUrl(value: String): String = runCatching {
+    val uri = URI(value)
+    require(!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank())
+    URI(uri.scheme, null, uri.host, uri.port, uri.path, null, null).toString()
+}
+    .getOrDefault("redacted")

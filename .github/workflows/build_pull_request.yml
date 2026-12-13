@@ -61,6 +61,24 @@ jobs:
           java-version: '24'
           cache: gradle
 
+      # Spotless (ktfmt) and Android lint are configured in
+      # app/build.gradle.kts (lint abortOnError=true) but nothing ran
+      # them in CI until now — same gate as the unit tests below, and
+      # part of what dependabot auto-merge waits for.
+      - name: Spotless check
+        env:
+          _JAVA_OPTIONS: "-Djava.awt.headless=true"
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:spotlessCheck --stacktrace
+
+      - name: Lint
+        env:
+          _JAVA_OPTIONS: "-Djava.awt.headless=true"
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:lintDebug --stacktrace
+
       - name: Unit tests
         env:
           _JAVA_OPTIONS: "-Djava.awt.headless=true"

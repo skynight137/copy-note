@@ -140,12 +140,20 @@ spotless {
     kotlin {
         target("**/*.kt")
         targetExclude("**/build/**/*.kt")
-        ktfmt().kotlinlangStyle()
+        // Pin the ktfmt version: Spotless's bundled default is older and
+        // formats trailing commas differently from the current ktfmt CLI,
+        // so local formatting could never match CI. Bump together with
+        // the CLI used locally.
+        ktfmt("0.64").kotlinlangStyle()
     }
     kotlinGradle {
         target("**/*.kts")
         targetExclude("**/build/**/*.kts")
-        ktfmt().kotlinlangStyle()
+        // Pin the ktfmt version: Spotless's bundled default is older and
+        // formats trailing commas differently from the current ktfmt CLI,
+        // so local formatting could never match CI. Bump together with
+        // the CLI used locally.
+        ktfmt("0.64").kotlinlangStyle()
     }
     // Beyond Kotlin/Gradle-DSL: every other tracked file type, kept to
     // trailing-whitespace + final-newline hygiene rather than a full
