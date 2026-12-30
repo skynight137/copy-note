@@ -107,7 +107,7 @@ via semantic-release (see `docs/releasing.md`). The `dev` → `main` pull
 request is opened manually (the "Open a PR to main" workflow is
 `workflow_dispatch`-only since 2026-12-31); merging it never deletes `dev`.
 Dependabot version updates are off (`open-pull-requests-limit: 0`) and the
-Dependabot auto-merge workflow is manual-only and disabled; only the CI
+Dependabot auto-merge workflow was removed; only the CI
 test (build) and Release workflows run automatically.
 
 ## Architecture decisions
