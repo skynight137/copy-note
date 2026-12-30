@@ -1,3 +1,10 @@
+## [1.1.6](https://github.com/skynight137/copy-note/compare/v1.1.5...v1.1.6) (2026-12-30)
+
+### Bug Fixes
+
+* **ci:** dependabot auto-merge gate permissions and GH_REPO ([0f08961](https://github.com/skynight137/copy-note/commit/0f08961741f30c81657c729efe54df61698b237c)), closes [90/#91](https://github.com/90/copy-note/issues/91)
+* **ci:** dependabot auto-merge gate permissions and GH_REPO ([64dedba](https://github.com/skynight137/copy-note/commit/64dedba7030d804b80a6dc8b1467cf55a7d5ab36)), closes [90/#91](https://github.com/90/copy-note/issues/91)
+
 ## [1.1.5](https://github.com/skynight137/copy-note/compare/v1.1.4...v1.1.5) (2026-08-18)
 
 ### Bug Fixes
