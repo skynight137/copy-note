@@ -103,11 +103,12 @@ CopyNote/
 ## Branches and releases
 
 `dev` is the development/prerelease branch, `main` carries stable releases
-via semantic-release (see `docs/releasing.md`). Pushes to `dev` auto-open a
-draft `dev` → `main` pull request; merging it never deletes `dev`.
-Dependabot pull requests target `main` and auto-merge for patch/minor
-updates only after the build workflow (Spotless, lint, unit tests, APK) is
-green; major updates wait for manual review.
+via semantic-release (see `docs/releasing.md`). The `dev` → `main` pull
+request is opened manually (the "Open a PR to main" workflow is
+`workflow_dispatch`-only since 2026-12-31); merging it never deletes `dev`.
+Dependabot version updates are off (`open-pull-requests-limit: 0`) and the
+Dependabot auto-merge workflow is manual-only and disabled; only the CI
+test (build) and Release workflows run automatically.
 
 ## Architecture decisions
 
