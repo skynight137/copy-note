@@ -8,6 +8,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Version updates OFF (Xi order 2026-12-31): limit 0 opens no PRs.
+    open-pull-requests-limit: 0
 
   # GitHub Actions workflow dependencies (actions/checkout, setup-node, etc. pinned in
   # .github/workflows/*.yml).
@@ -16,6 +18,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Version updates OFF (Xi order 2026-12-31): limit 0 opens no PRs.
+    open-pull-requests-limit: 0
 
   # npm dependencies in package.json — semantic-release and its plugins, used only for
   # release tooling (see AGENTS.md), not shipped in the app.
@@ -24,6 +28,8 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Version updates OFF (Xi order 2026-12-31): limit 0 opens no PRs.
+    open-pull-requests-limit: 0
     ignore:
       # semantic-release v26 removed lib/get-git-auth-url.js, which
       # @cleyrop-org/semantic-release-backmerge imports at load time — every
