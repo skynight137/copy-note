@@ -21,6 +21,7 @@ body:
     validations:
       required: true
   - type: textarea
+    id: environment
     attributes:
       label: App version and environment
     validations:

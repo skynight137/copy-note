@@ -3,6 +3,7 @@ package com.copynote.app.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
@@ -261,6 +262,42 @@ fun EntryListScreen(viewModel: EntryListViewModel = viewModel()) {
                                         snackbarScope.launch {
                                             snackbarHostState.showSnackbar(
                                                 "Could not open the release page."
+                                            )
+                                        }
+                                    }
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(ReportIssue.label) },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.OpenInNew,
+                                        contentDescription = null,
+                                    )
+                                },
+                                onClick = {
+                                    actionsMenuOpen = false
+                                    try {
+                                        context.startActivity(
+                                            Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse(
+                                                        ReportIssue.url(
+                                                            versionName = BuildConfig.VERSION_NAME,
+                                                            device =
+                                                                "${Build.MANUFACTURER} ${Build.MODEL}",
+                                                            androidVersion =
+                                                                "${Build.VERSION.RELEASE} " +
+                                                                    "(SDK ${Build.VERSION.SDK_INT})",
+                                                        )
+                                                    ),
+                                                )
+                                                .addCategory(Intent.CATEGORY_BROWSABLE)
+                                        )
+                                    } catch (_: ActivityNotFoundException) {
+                                        snackbarScope.launch {
+                                            snackbarHostState.showSnackbar(
+                                                "Could not open the issue form."
                                             )
                                         }
                                     }
