@@ -3,9 +3,9 @@ package com.copynote.app.ui
 import java.net.URLEncoder
 
 /**
- * Builds the prefilled GitHub bug-report form URL for the "Report Issues" menu action.
- * The `environment` query parameter matches the field id in
- * `.github/ISSUE_TEMPLATE/bug_report.yml`; keep both in sync.
+ * Builds the prefilled GitHub bug-report form URL for the "Report Issues" menu action. The
+ * `environment` query parameter matches the field id in `.github/ISSUE_TEMPLATE/bug_report.yml`;
+ * keep both in sync.
  */
 internal object ReportIssue {
     const val label = "Report Issues"
