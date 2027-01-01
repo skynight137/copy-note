@@ -43,7 +43,7 @@ android {
     compileSdk = 37
 
     val releaseRepository =
-        providers.gradleProperty("release.repository").orElse("skynight137/copy-note").get().trim()
+        providers.gradleProperty("release.repository").orElse("xi-mobiles/copy-note").get().trim()
     require(releaseRepository.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))) {
         "release.repository must use the OWNER/REPOSITORY format"
     }

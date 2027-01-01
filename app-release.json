@@ -1,8 +1,8 @@
 {
   "created_at": "2026-12-30T02:06:26.336Z",
   "description": "Copy Note 1.1.6 stable release.",
-  "download_url": "https://github.com/skynight137/copy-note/releases/download/v1.1.6/CopyNote-1.1.6.apk",
-  "signature_download_url": "https://github.com/skynight137/copy-note/releases/download/v1.1.6/CopyNote-1.1.6.apk.asc",
+  "download_url": "https://github.com/xi-mobiles/copy-note/releases/download/v1.1.6/CopyNote-1.1.6.apk",
+  "signature_download_url": "https://github.com/xi-mobiles/copy-note/releases/download/v1.1.6/CopyNote-1.1.6.apk.asc",
   "sha256": "b293652e42f1567074c3fcd409704bad821e96053c113ae5d234bc5292fb227c",
   "signature_key_fingerprint": "384AF0D568380F237C0C4813E43BF7291B1BBB90",
   "size_bytes": 9060895,
