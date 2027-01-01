@@ -33,6 +33,8 @@ edited, copied one field at a time, and backed up through YAML or CSV files.
   release-page metadata.
 - Open the repository's GitHub Releases page from **Open release page** in the
   More actions menu to download and install updates manually.
+- Report a bug from **Report Issues** in the More actions menu; it opens the
+  GitHub bug form with the app version and device prefilled.
 - Keep entries in app-private local data between app launches.
 
 ## Security and privacy
